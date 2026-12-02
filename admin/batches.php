@@ -168,4 +168,5 @@ require_once '../includes/header.php';
     </div>
 </div>
 
+<script><?php if (isset($_GET['modal'])): ?>window.addEventListener('DOMContentLoaded', () => openModal('addBatchModal'));<?php endif; ?></script>
 <?php require_once '../includes/footer.php'; ?>

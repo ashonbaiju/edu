@@ -3,6 +3,23 @@ require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/auth.php';
 requireRole('student');
 
+// Ensure messages table supports group chat (batch_id + nullable receiver_id)
+$colCheck = $conn->query("SELECT COLUMN_NAME, IS_NULLABLE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'messages' AND COLUMN_NAME IN ('batch_id', 'receiver_id')");
+$hasBatchId = false;
+$receiverNullable = false;
+if ($colCheck) {
+    while ($col = $colCheck->fetch_assoc()) {
+        if ($col['COLUMN_NAME'] === 'batch_id') $hasBatchId = true;
+        if ($col['COLUMN_NAME'] === 'receiver_id' && strtoupper($col['IS_NULLABLE']) === 'YES') $receiverNullable = true;
+    }
+}
+if (!$hasBatchId) {
+    $conn->query("ALTER TABLE messages ADD COLUMN batch_id INT(11) DEFAULT NULL AFTER receiver_id");
+}
+if (!$receiverNullable) {
+    $conn->query("ALTER TABLE messages MODIFY COLUMN receiver_id INT(11) DEFAULT NULL");
+}
+
 // ── Self-contained Chat API (bypasses InfinityFree blocking) ──
 $action = $_POST['action'] ?? '';
 if ($action === 'fetch' || $action === 'send') {
@@ -66,7 +83,7 @@ $groups = $conn->query("
 
 // Fetch Contacts (Teachers)
 $contacts = $conn->query("
-    SELECT DISTINCT u.id, u.name, u.role,
+    SELECT DISTINCT u.id, u.name, u.role, u.avatar,
            (SELECT COUNT(*) FROM messages WHERE sender_id=u.id AND receiver_id=$me AND is_read=0) as unread
     FROM batch_students bs
     JOIN batches b ON bs.batch_id=b.id
@@ -84,7 +101,7 @@ $chat_subtitle = "DMs or Group Chats";
 $chat_id_type = ""; 
 
 if ($with) {
-    $chat_user = $conn->query("SELECT id, name, role FROM users WHERE id=$with")->fetch_assoc();
+    $chat_user = $conn->query("SELECT id, name, role, avatar FROM users WHERE id=$with")->fetch_assoc();
     $chat_title = $chat_user['name'];
     $chat_subtitle = ucfirst($chat_user['role']);
     $chat_id_type = "with";
@@ -155,7 +172,7 @@ require_once __DIR__ . '/../includes/header.php';
             <?php else: ?>
             <?php while ($c = $contacts->fetch_assoc()): ?>
             <a href="?with=<?= $c['id'] ?>" class="sidebar-chat-item <?= $with === $c['id'] ? 'active-chat' : '' ?>">
-                <img src="https://i.pravatar.cc/40?u=<?= $c['id'] ?>" style="width:40px;height:40px;border-radius:50%;object-fit:cover;box-shadow:var(--neu-sm);">
+                <?= renderAvatar($c['avatar'] ?? '', $c['name'], 40) ?>
                 <div style="flex:1;">
                     <strong style="font-size:0.88rem;color:var(--text-primary);"><?= htmlspecialchars($c['name']) ?></strong><br>
                     <small style="color:var(--text-secondary);"><?= ucfirst($c['role']) ?></small>
@@ -177,7 +194,7 @@ require_once __DIR__ . '/../includes/header.php';
             <?php if($batch_id): ?>
                 <div style="width:40px;height:40px;border-radius:12px;background:var(--secondary);display:flex;align-items:center;justify-content:center;color:#fff;"><i class="fa-solid fa-users"></i></div>
             <?php else: ?>
-                <img src="https://i.pravatar.cc/40?u=<?= $with ?>" style="width:40px;height:40px;border-radius:50%;object-fit:cover;">
+                <?= renderAvatar($chat_user['avatar'] ?? '', $chat_title, 40) ?>
             <?php endif; ?>
             <div><strong style="font-size:1rem;color:var(--text-primary);"><?= htmlspecialchars($chat_title) ?></strong><br><small style="color:var(--text-secondary);"><?= $chat_subtitle ?></small></div>
         </div>

@@ -15,7 +15,7 @@ if (!$sid) {
 
 // Fetch student details if they are in one of the teacher's batches
 $student = $conn->query("
-    SELECT s.*, u.name, u.email, u.status, u.created_at as joined_at,
+    SELECT s.*, u.name, u.email, u.avatar, u.status, u.created_at as joined_at,
            (SELECT COUNT(*) FROM batch_students bs JOIN batches b ON bs.batch_id=b.id WHERE bs.student_id=s.id AND b.teacher_id=$tid) as is_my_student
     FROM students s
     JOIN users u ON s.user_id = u.id
@@ -83,7 +83,7 @@ $results = $conn->query("
     <!-- Profile Info Card -->
     <div>
         <div class="form-card" style="text-align:center;padding:30px 20px;">
-            <img src="https://i.pravatar.cc/120?u=<?= $student['roll_number'] ?>" style="width:120px;height:120px;border-radius:50%;margin-bottom:15px;box-shadow:var(--neu-md);border:4px solid var(--background);">
+            <?= renderAvatar($student['avatar'] ?? '', $student['name'], 120, '', 'margin:0 auto 15px;box-shadow:var(--neu-md);border:4px solid var(--background);') ?>
             <h3 style="margin:0;"><?= htmlspecialchars($student['name']) ?></h3>
             <p style="color:var(--text-secondary);font-size:0.9rem;margin:5px 0 15px;"><?= $student['roll_number'] ?></p>
             <span class="badge-pill <?= $student['status']==='active'?'badge-success':'badge-danger' ?>"><?= ucfirst($student['status']) ?> Student</span>

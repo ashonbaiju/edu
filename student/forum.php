@@ -28,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $view_post = (int)($_GET['post'] ?? 0);
 $cat_f     = $_GET['cat'] ?? '';
 $where     = $cat_f ? "WHERE category='" . $conn->real_escape_string($cat_f) . "'" : '';
-$posts     = $conn->query("SELECT fp.*, u.name as author_name, u.role as author_role FROM forum_posts fp JOIN users u ON fp.user_id=u.id $where ORDER BY fp.is_pinned DESC, fp.created_at DESC");
+$posts     = $conn->query("SELECT fp.*, u.name as author_name, u.role as author_role, u.avatar as author_avatar FROM forum_posts fp JOIN users u ON fp.user_id=u.id $where ORDER BY fp.is_pinned DESC, fp.created_at DESC");
 $categories = ['General','Academic','Announcements','Help','Off-Topic'];
 ?>
 <div class="page-header">
@@ -38,10 +38,10 @@ $categories = ['General','Academic','Announcements','Help','Off-Topic'];
 <?= $msg ?>
 
 <?php if ($view_post):
-    $post_res = $conn->query("SELECT fp.*, u.name as author_name FROM forum_posts fp JOIN users u ON fp.user_id=u.id WHERE fp.id=$view_post");
+    $post_res = $conn->query("SELECT fp.*, u.name as author_name, u.avatar as author_avatar FROM forum_posts fp JOIN users u ON fp.user_id=u.id WHERE fp.id=$view_post");
     $post = $post_res ? $post_res->fetch_assoc() : null;
     if ($post):
-    $replies = $conn->query("SELECT fr.*, u.name as author_name, u.role FROM forum_replies fr JOIN users u ON fr.user_id=u.id WHERE fr.post_id=$view_post ORDER BY fr.created_at ASC");
+    $replies = $conn->query("SELECT fr.*, u.name as author_name, u.role, u.avatar as author_avatar FROM forum_replies fr JOIN users u ON fr.user_id=u.id WHERE fr.post_id=$view_post ORDER BY fr.created_at ASC");
 ?>
 <div class="form-card" style="margin-bottom:20px;">
     <a href="forum.php" style="color:var(--primary);text-decoration:none;font-size:0.85rem;"><i class="fa-solid fa-arrow-left"></i> Back to Forum</a>
@@ -61,7 +61,7 @@ $categories = ['General','Academic','Announcements','Help','Off-Topic'];
     <?php elseif ($replies): ?>
     <?php while ($r = $replies->fetch_assoc()): ?>
     <div style="display:flex;gap:14px;margin-bottom:16px;padding-bottom:16px;border-bottom:1px solid var(--shadow-dark);">
-        <img src="https://i.pravatar.cc/36?u=<?= $r['user_id'] ?>" style="width:36px;height:36px;border-radius:50%;flex-shrink:0;">
+        <?= renderAvatar($r['author_avatar'] ?? '', $r['author_name'], 36) ?>
         <div>
             <strong style="font-size:0.88rem;"><?= htmlspecialchars($r['author_name']) ?></strong>
             <span class="badge-pill badge-info" style="font-size:0.7rem;margin-left:8px;"><?= ucfirst($r['role']) ?></span>
@@ -96,7 +96,7 @@ $categories = ['General','Academic','Announcements','Help','Off-Topic'];
 <?php while ($p = $posts->fetch_assoc()): ?>
 <div class="form-card" style="margin-bottom:14px;">
     <div style="display:flex;align-items:flex-start;gap:14px;">
-        <img src="https://i.pravatar.cc/40?u=<?= $p['user_id'] ?>" style="width:40px;height:40px;border-radius:50%;">
+        <?= renderAvatar($p['author_avatar'] ?? '', $p['author_name'], 40) ?>
         <div style="flex:1;">
             <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap;">
                 <?php if ($p['is_pinned']): ?><span class="badge-pill badge-danger" style="font-size:0.7rem;">📌 PINNED</span><?php endif; ?>

@@ -305,6 +305,7 @@ textarea.form-control { resize: vertical; min-height: 100px; }
 .avatar { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; }
 .avatar-sm { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; }
 .avatar-lg { width: 60px; height: 60px; border-radius: 50%; object-fit: cover; }
+.avatar-initial { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: linear-gradient(135deg, var(--secondary), #a09af5); color: #fff; font-weight: 700; flex-shrink: 0; user-select: none; text-transform: uppercase; box-shadow: var(--neu-sm); }
 
 /* Progress Bar */
 .progress-bar-wrap { background: var(--shadow-dark); border-radius: 10px; height: 8px; overflow: hidden; }

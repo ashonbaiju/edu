@@ -48,7 +48,7 @@ if ($tid > 0) {
 <div class="charts-grid">
     <!-- Upcoming Classes -->
     <div class="chart-card">
-        <div class="chart-title">Upcoming Live Classes <a href="/project/teacher/live-class.php" style="font-size:0.8rem;color:var(--primary);text-decoration:none;">Manage</a></div>
+        <div class="chart-title">Upcoming Live Classes <a href="<?= BASE_URL ?>teacher/live-class.php" style="font-size:0.8rem;color:var(--primary);text-decoration:none;">Manage</a></div>
         <?php if ($upcoming->num_rows === 0): ?>
         <p class="empty-msg">No upcoming classes scheduled.</p>
         <?php else: ?>
@@ -60,12 +60,12 @@ if ($tid > 0) {
         </div>
         <?php endwhile; ?>
         <?php endif; ?>
-        <div style="margin-top:15px;"><a href="/project/teacher/live-class.php" class="btn btn-primary btn-sm"><i class="fa-solid fa-video"></i> Start Live Class</a></div>
+        <div style="margin-top:15px;"><a href="<?= BASE_URL ?>teacher/live-class.php" class="btn btn-primary btn-sm"><i class="fa-solid fa-video"></i> Start Live Class</a></div>
     </div>
 
     <!-- My Batches -->
     <div class="chart-card">
-        <div class="chart-title">My Batches <a href="/project/teacher/batches.php" style="font-size:0.8rem;color:var(--primary);text-decoration:none;">View All</a></div>
+        <div class="chart-title">My Batches <a href="<?= BASE_URL ?>teacher/batches.php" style="font-size:0.8rem;color:var(--primary);text-decoration:none;">View All</a></div>
         <?php if ($batches->num_rows === 0): ?>
         <p class="empty-msg">No batches assigned yet.</p>
         <?php else: ?>
@@ -88,14 +88,14 @@ if ($tid > 0) {
 <div class="chart-card">
     <div class="chart-title">Quick Actions</div>
     <div style="display:flex;gap:12px;flex-wrap:wrap;">
-        <a href="/project/teacher/attendance.php" class="btn btn-primary btn-sm"><i class="fa-solid fa-calendar-check"></i> Mark Attendance</a>
-        <a href="/project/teacher/assignments.php" class="btn btn-secondary btn-sm"><i class="fa-solid fa-pen-to-square"></i> Create Assignment</a>
-        <a href="/project/teacher/exams.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-file-alt"></i> Create Exam</a>
-        <a href="/project/teacher/materials.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-upload"></i> Upload Material</a>
-        <a href="/project/teacher/doubts.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-question-circle"></i> Answer Doubts (<?= $pending_doubts ?>)</a>
-        <a href="/project/teacher/requests.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-user-plus"></i> Enrollment Requests (<?= $pending_requests ?>)</a>
-        <a href="/project/teacher/messages.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-comment-dots"></i> Messages</a>
-        <a href="/project/teacher/aptitude-reports.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-brain"></i> Aptitude Reports</a>
+        <a href="<?= BASE_URL ?>teacher/attendance.php" class="btn btn-primary btn-sm"><i class="fa-solid fa-calendar-check"></i> Mark Attendance</a>
+        <a href="<?= BASE_URL ?>teacher/assignments.php" class="btn btn-secondary btn-sm"><i class="fa-solid fa-pen-to-square"></i> Create Assignment</a>
+        <a href="<?= BASE_URL ?>teacher/exams.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-file-alt"></i> Create Exam</a>
+        <a href="<?= BASE_URL ?>teacher/materials.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-upload"></i> Upload Material</a>
+        <a href="<?= BASE_URL ?>teacher/doubts.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-question-circle"></i> Answer Doubts (<?= $pending_doubts ?>)</a>
+        <a href="<?= BASE_URL ?>teacher/requests.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-user-plus"></i> Enrollment Requests (<?= $pending_requests ?>)</a>
+        <a href="<?= BASE_URL ?>teacher/messages.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-comment-dots"></i> Messages</a>
+        <a href="<?= BASE_URL ?>teacher/aptitude-reports.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-brain"></i> Aptitude Reports</a>
     </div>
 </div>
 

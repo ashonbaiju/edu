@@ -13,7 +13,7 @@ if (isset($_GET['download'])) {
     $mat_res = $conn->query("SELECT file_path, type FROM study_materials WHERE id=$mid");
     $mat = $mat_res ? $mat_res->fetch_assoc() : null;
     if ($mat && $mat['file_path']) {
-        $url = ($mat['type'] === 'link') ? $mat['file_path'] : '/project/uploads/materials/' . $mat['file_path'];
+        $url = ($mat['type'] === 'link') ? $mat['file_path'] : BASE_URL . 'uploads/materials/' . $mat['file_path'];
         echo "<script>window.location.href='$url';</script>";
         exit;
     }

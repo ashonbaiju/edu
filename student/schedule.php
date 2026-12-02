@@ -89,7 +89,7 @@ $live = $conn->query("
 <div class="chart-card" style="text-align:center;margin-top:20px;">
     <i class="fa-solid fa-calendar-xmark" style="font-size:2.5rem;opacity:0.2;margin-bottom:12px;"></i>
     <p class="empty-msg">No schedule available yet. Your teachers will add class schedules soon.</p>
-    <a href="/project/student/classes.php" class="btn btn-primary btn-sm">Browse Batches</a>
+    <a href="<?= BASE_URL ?>student/classes.php" class="btn btn-primary btn-sm">Browse Batches</a>
 </div>
 <?php endif; ?>
 <?php require_once '../includes/footer.php'; ?>

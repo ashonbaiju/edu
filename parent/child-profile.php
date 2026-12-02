@@ -21,8 +21,7 @@ $batches = $conn->query("
     <div class="chart-card">
         <div class="chart-title">Personal Information</div>
         <div style="display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap;">
-            <img src="<?= $child['child_avatar'] ? BASE_URL . 'uploads/avatars/' . htmlspecialchars($child['child_avatar']) : 'https://i.pravatar.cc/100?u=' . $child['child_uid'] ?>"
-                 style="width:80px;height:80px;border-radius:50%;box-shadow:var(--neu-md);" alt="">
+            <?= renderAvatar($child['child_avatar'] ?? '', $child_name, 80, '', 'box-shadow:var(--neu-md);') ?>
             <div style="flex:1;min-width:200px;">
                 <table style="width:100%;font-size:0.88rem;">
                     <tr><td style="padding:6px 0;color:var(--text-secondary);width:140px;"><i class="fa-solid fa-user" style="width:18px;"></i> Name</td><td style="font-weight:600;"><?= htmlspecialchars($child_name) ?></td></tr>

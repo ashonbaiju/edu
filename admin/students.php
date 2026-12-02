@@ -34,7 +34,7 @@ $where = "WHERE u.role='student'";
 if ($search) { $se = $conn->real_escape_string($search); $where .= " AND (u.name LIKE '%$se%' OR u.email LIKE '%$se%' OR s.roll_number LIKE '%$se%')"; }
 if ($grade_filter) { $gf = $conn->real_escape_string($grade_filter); $where .= " AND s.grade = '$gf'"; }
 
-$students = $conn->query("SELECT u.id as user_id, u.name, u.email, u.status, s.roll_number, s.grade, s.phone, s.parent_name, s.admission_date FROM students s JOIN users u ON s.user_id=u.id $where ORDER BY s.id DESC");
+$students = $conn->query("SELECT u.id as user_id, u.name, u.email, u.avatar, u.status, s.roll_number, s.grade, s.phone, s.parent_name, s.admission_date FROM students s JOIN users u ON s.user_id=u.id $where ORDER BY s.id DESC");
 $grades = $conn->query("SELECT DISTINCT grade FROM students WHERE grade IS NOT NULL ORDER BY grade");
 ?>
 <div class="page-header">
@@ -80,7 +80,7 @@ $grades = $conn->query("SELECT DISTINCT grade FROM students WHERE grade IS NOT N
                 <?php else: ?>
                 <?php while ($s = $students->fetch_assoc()): ?>
                 <tr>
-                    <td><div style="display:flex;align-items:center;gap:10px;"><img src="https://i.pravatar.cc/35?u=<?= $s['email'] ?>" class="avatar-sm"><div><strong><?= htmlspecialchars($s['name']) ?></strong><br><small style="color:var(--text-secondary);"><?= htmlspecialchars($s['email']) ?></small></div></div></td>
+                    <td><div style="display:flex;align-items:center;gap:10px;"><?= renderAvatar($s['avatar'] ?? '', $s['name'], 30, 'avatar-sm') ?><div><strong><?= htmlspecialchars($s['name']) ?></strong><br><small style="color:var(--text-secondary);"><?= htmlspecialchars($s['email']) ?></small></div></div></td>
                     <td><?= $s['roll_number'] ?></td>
                     <td><?= $s['grade'] ?? '-' ?></td>
                     <td><?= $s['phone'] ?? '-' ?></td>

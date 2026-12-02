@@ -51,7 +51,7 @@ if ($action === 'fetch' || $action === 'send') {
 
 // All users (students + teachers) for contacts
 $contacts = $conn->query("
-    SELECT u.id, u.name, u.role,
+    SELECT u.id, u.name, u.role, u.avatar,
            (SELECT COUNT(*) FROM messages WHERE sender_id=u.id AND receiver_id=$me AND is_read=0) as unread,
            (SELECT message FROM messages WHERE (sender_id=u.id AND receiver_id=$me) OR (sender_id=$me AND receiver_id=u.id) ORDER BY sent_at DESC LIMIT 1) as last_msg
     FROM users u
@@ -62,7 +62,7 @@ $contacts = $conn->query("
 $with = (int)($_GET['with'] ?? 0);
 $chat_user = null;
 if ($with) {
-    $chat_user = $conn->query("SELECT id, name, role FROM users WHERE id=$with")->fetch_assoc();
+    $chat_user = $conn->query("SELECT id, name, role, avatar FROM users WHERE id=$with")->fetch_assoc();
 }
 
 // Unread count for stats
@@ -123,7 +123,7 @@ require_once __DIR__ . '/../includes/header.php';
             <div style="padding:8px 16px 4px;font-size:0.7rem;font-weight:700;text-transform:uppercase;color:var(--text-secondary);letter-spacing:0.08em;"><?= ucfirst($c['role']) ?>s</div>
             <?php endif; ?>
             <a href="?with=<?= $c['id'] ?>" style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--shadow-dark);text-decoration:none;background:<?= $with === $c['id'] ? 'rgba(108,99,255,0.08)' : 'transparent' ?>;">
-                <img src="https://i.pravatar.cc/36?u=<?= $c['id'] ?>" style="width:36px;height:36px;border-radius:50%;object-fit:cover;">
+                <?= renderAvatar($c['avatar'] ?? '', $c['name'], 36) ?>
                 <div style="flex:1;min-width:0;">
                     <strong style="font-size:0.85rem;color:var(--text-primary);"><?= htmlspecialchars($c['name']) ?></strong><br>
                     <?php if ($c['last_msg']): ?>
@@ -141,7 +141,7 @@ require_once __DIR__ . '/../includes/header.php';
         <?php if ($chat_user): ?>
         <div style="padding:16px;border-bottom:1px solid var(--shadow-dark);display:flex;align-items:center;gap:12px;">
             <a href="messages.php" class="btn btn-outline btn-sm msg-back-btn"><i class="fa-solid fa-arrow-left"></i></a>
-            <img src="https://i.pravatar.cc/36?u=<?= $chat_user['id'] ?>" style="width:36px;height:36px;border-radius:50%;object-fit:cover;">
+            <?= renderAvatar($chat_user['avatar'] ?? '', $chat_user['name'], 36) ?>
             <div><strong><?= htmlspecialchars($chat_user['name']) ?></strong><br><small style="color:var(--text-secondary);"><?= ucfirst($chat_user['role']) ?></small></div>
         </div>
 

@@ -62,7 +62,7 @@ $results = $conn->query("SELECT r.*, e.title as exam_title, sub.name as subject_
 <div class="charts-grid">
     <!-- Upcoming Classes -->
     <div class="chart-card">
-        <div class="chart-title">Live & Upcoming Classes <a href="/project/student/classes.php" style="font-size:0.8rem;color:var(--primary);text-decoration:none;">View All</a></div>
+        <div class="chart-title">Live & Upcoming Classes <a href="<?= BASE_URL ?>student/classes.php" style="font-size:0.8rem;color:var(--primary);text-decoration:none;">View All</a></div>
         <?php if ($upcoming->num_rows === 0): ?>
         <p class="empty-msg">No upcoming classes scheduled.</p>
         <?php else: ?>
@@ -83,7 +83,7 @@ $results = $conn->query("SELECT r.*, e.title as exam_title, sub.name as subject_
 
     <!-- Notices -->
     <div class="chart-card">
-        <div class="chart-title">Notice Board <a href="/project/student/notices.php" style="font-size:0.8rem;color:var(--primary);text-decoration:none;">View All</a></div>
+        <div class="chart-title">Notice Board <a href="<?= BASE_URL ?>student/notices.php" style="font-size:0.8rem;color:var(--primary);text-decoration:none;">View All</a></div>
         <?php if ($notices->num_rows === 0): ?>
         <p class="empty-msg">No notices at this time.</p>
         <?php else: ?>
@@ -103,9 +103,9 @@ $results = $conn->query("SELECT r.*, e.title as exam_title, sub.name as subject_
 
 <!-- My Batches -->
 <div class="chart-card" style="margin-bottom:25px;">
-    <div class="chart-title">My Enrolled Batches <a href="/project/student/classes.php" style="font-size:0.8rem;color:var(--primary);text-decoration:none;">View All</a></div>
+    <div class="chart-title">My Enrolled Batches <a href="<?= BASE_URL ?>student/classes.php" style="font-size:0.8rem;color:var(--primary);text-decoration:none;">View All</a></div>
     <?php if ($my_batches->num_rows === 0): ?>
-    <p class="empty-msg">Not enrolled in any batch. <a href="/project/student/classes.php">Browse batches</a></p>
+    <p class="empty-msg">Not enrolled in any batch. <a href="<?= BASE_URL ?>student/classes.php">Browse batches</a></p>
     <?php else: ?>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:15px;margin-top:5px;">
         <?php while ($b = $my_batches->fetch_assoc()): ?>
@@ -122,7 +122,7 @@ $results = $conn->query("SELECT r.*, e.title as exam_title, sub.name as subject_
 
 <!-- Recent Results -->
 <div class="table-card">
-    <div class="table-header"><h3>Recent Exam Results</h3><a href="/project/student/results.php" class="btn btn-primary btn-sm">View All</a></div>
+    <div class="table-header"><h3>Recent Exam Results</h3><a href="<?= BASE_URL ?>student/results.php" class="btn btn-primary btn-sm">View All</a></div>
     <div class="table-responsive">
         <table>
             <thead><tr><th>Exam</th><th>Subject</th><th>Marks</th><th>Grade</th><th>Date</th></tr></thead>
@@ -144,7 +144,7 @@ $results = $conn->query("SELECT r.*, e.title as exam_title, sub.name as subject_
 
 <!-- Pending Fees Section -->
 <div class="chart-card" style="margin-top:25px;">
-    <div class="chart-title">Unpaid & Overdue Fees <a href="/project/student/fees.php" style="font-size:0.8rem;color:var(--primary);text-decoration:none;">Go to Billing</a></div>
+    <div class="chart-title">Unpaid & Overdue Fees <a href="<?= BASE_URL ?>student/fees.php" style="font-size:0.8rem;color:var(--primary);text-decoration:none;">Go to Billing</a></div>
     <?php
     $pending_fees_list = $conn->query("SELECT * FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue') ORDER BY due_date ASC LIMIT 3");
     if ($pending_fees_list->num_rows === 0):
@@ -161,7 +161,7 @@ $results = $conn->query("SELECT r.*, e.title as exam_title, sub.name as subject_
         </div>
         <div style="text-align:right;">
             <div style="font-weight:700;color:var(--text-primary);margin-bottom:5px;">₹<?= number_format($f['amount']) ?></div>
-            <a href="/project/student/fees.php" class="btn btn-primary btn-sm">Pay Now</a>
+            <a href="<?= BASE_URL ?>student/fees.php" class="btn btn-primary btn-sm">Pay Now</a>
         </div>
     </div>
     <?php endwhile; endif; ?>
@@ -171,10 +171,10 @@ $results = $conn->query("SELECT r.*, e.title as exam_title, sub.name as subject_
 <div class="chart-card" style="margin-top:25px;">
     <div class="chart-title">Quick Actions</div>
     <div style="display:flex;gap:12px;flex-wrap:wrap;">
-        <a href="/project/student/book-session.php" class="btn btn-primary btn-sm"><i class="fa-solid fa-calendar-plus"></i> Book 1:1 Session</a>
-        <a href="/project/student/doubts.php" class="btn btn-secondary btn-sm"><i class="fa-solid fa-question-circle"></i> Ask a Doubt</a>
-        <a href="/project/student/ai-prediction.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-brain"></i> AI Study Insights</a>
-        <a href="/project/student/materials.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-book-open"></i> Browse Materials</a>
+        <a href="<?= BASE_URL ?>student/book-session.php" class="btn btn-primary btn-sm"><i class="fa-solid fa-calendar-plus"></i> Book 1:1 Session</a>
+        <a href="<?= BASE_URL ?>student/doubts.php" class="btn btn-secondary btn-sm"><i class="fa-solid fa-question-circle"></i> Ask a Doubt</a>
+        <a href="<?= BASE_URL ?>student/ai-prediction.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-brain"></i> AI Study Insights</a>
+        <a href="<?= BASE_URL ?>student/materials.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-book-open"></i> Browse Materials</a>
     </div>
 </div>
 

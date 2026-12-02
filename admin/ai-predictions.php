@@ -4,21 +4,44 @@ requireRole('admin');
 
 $msg = '';
 
-// Generate predictions for all students (dummy AI logic)
-if (isset($_POST['generate'])) {
-    $students = $conn->query("SELECT s.id FROM students s");
-    while ($s = $students->fetch_assoc()) {
-        $sid = $s['id'];
-        // Gather inputs
-        $att_r = $conn->query("SELECT COUNT(*) as total, SUM(status='present') as present FROM attendance WHERE student_id=$sid")->fetch_assoc();
-        $att_pct = $att_r['total'] > 0 ? round(($att_r['present']/$att_r['total'])*100) : 50;
+// Ensure ai_predictions table exists
+$conn->query("
+    CREATE TABLE IF NOT EXISTS `ai_predictions` (
+        `id` INT AUTO_INCREMENT PRIMARY KEY,
+        `student_id` INT NOT NULL,
+        `prediction_type` VARCHAR(50) NOT NULL DEFAULT 'performance',
+        `predicted_value` VARCHAR(100) NOT NULL,
+        `confidence_score` DECIMAL(5,2) NOT NULL DEFAULT 0,
+        `factors` TEXT NULL,
+        `generated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        KEY `idx_student_type` (`student_id`, `prediction_type`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+");
 
-        $avg_marks_r = $conn->query("SELECT AVG(r.marks_obtained/e.total_marks)*100 as avg_pct FROM results r JOIN exams e ON r.exam_id=e.id WHERE r.student_id=$sid")->fetch_assoc();
+/**
+ * Compute and upsert performance predictions for the given students (or all students).
+ */
+function generateStudentPerformancePredictions(mysqli $conn, ?array $studentIds = null): int {
+    if ($studentIds === null) {
+        $res = $conn->query("SELECT id FROM students");
+        $studentIds = [];
+        while ($row = $res->fetch_assoc()) {
+            $studentIds[] = (int)$row['id'];
+        }
+    }
+
+    $count = 0;
+    foreach ($studentIds as $sid) {
+        $sid = (int)$sid;
+
+        $att_r = $conn->query("SELECT COUNT(*) as total, COALESCE(SUM(status='present'), 0) as present FROM attendance WHERE student_id=$sid")->fetch_assoc();
+        $att_pct = $att_r['total'] > 0 ? round(($att_r['present'] / $att_r['total']) * 100) : 50;
+
+        $avg_marks_r = $conn->query("SELECT AVG(r.marks_obtained / NULLIF(e.total_marks, 0)) * 100 as avg_pct FROM results r JOIN exams e ON r.exam_id=e.id WHERE r.student_id=$sid")->fetch_assoc();
         $avg_pct = round($avg_marks_r['avg_pct'] ?? 60);
 
-        $pending_assign = $conn->query("SELECT COUNT(*) as cnt FROM assignments a JOIN batch_students bs ON bs.batch_id=a.batch_id WHERE bs.student_id=$sid AND a.id NOT IN (SELECT assignment_id FROM submissions WHERE student_id=$sid)")->fetch_assoc()['cnt'];
+        $pending_assign = (int)($conn->query("SELECT COUNT(*) as cnt FROM assignments a JOIN batch_students bs ON bs.batch_id=a.batch_id WHERE bs.student_id=$sid AND a.id NOT IN (SELECT assignment_id FROM submissions WHERE student_id=$sid)")->fetch_assoc()['cnt'] ?? 0);
 
-        // Dummy AI scoring
         $score = ($att_pct * 0.4) + ($avg_pct * 0.5) + (max(0, 10 - $pending_assign) * 1);
         $score = min(100, max(0, round($score)));
         $risk  = $score >= 75 ? 'Low Risk' : ($score >= 50 ? 'Medium Risk' : 'High Risk');
@@ -29,9 +52,8 @@ if (isset($_POST['generate'])) {
             'pending_assignments' => $pending_assign,
         ]);
 
-        // Upsert prediction
         $check = $conn->query("SELECT id FROM ai_predictions WHERE student_id=$sid AND prediction_type='performance'");
-        if ($check->num_rows > 0) {
+        if ($check && $check->num_rows > 0) {
             $stmt = $conn->prepare("UPDATE ai_predictions SET predicted_value=?, confidence_score=?, factors=?, generated_at=NOW() WHERE student_id=? AND prediction_type='performance'");
             $stmt->bind_param('sdsi', $risk, $score, $factors, $sid);
         } else {
@@ -40,8 +62,29 @@ if (isset($_POST['generate'])) {
             $stmt->bind_param('issds', $sid, $ptype, $risk, $score, $factors);
         }
         $stmt->execute();
+        $count++;
     }
-    $msg = '<div class="alert alert-success"><i class="fa-solid fa-brain"></i> AI predictions generated for all students!</div>';
+    return $count;
+}
+
+if (isset($_POST['generate'])) {
+    $generated_count = generateStudentPerformancePredictions($conn);
+    $msg = '<div class="alert alert-success"><i class="fa-solid fa-brain"></i> AI predictions generated for all ' . $generated_count . ' students!</div>';
+} else {
+    // Auto-generate predictions for any students who don't have one yet
+    $missing_res = $conn->query("
+        SELECT s.id
+        FROM students s
+        LEFT JOIN ai_predictions ap ON ap.student_id = s.id AND ap.prediction_type = 'performance'
+        WHERE ap.id IS NULL
+    ");
+    if ($missing_res && $missing_res->num_rows > 0) {
+        $missing_ids = [];
+        while ($row = $missing_res->fetch_assoc()) {
+            $missing_ids[] = (int)$row['id'];
+        }
+        generateStudentPerformancePredictions($conn, $missing_ids);
+    }
 }
 
 $predictions = $conn->query("

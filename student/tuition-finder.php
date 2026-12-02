@@ -13,6 +13,44 @@ $subject = isset($_GET['subject']) ? (int)$_GET['subject'] : 0;
 
 $msg = '';
 
+// Ensure offline tuition tables exist
+$conn->query("
+    CREATE TABLE IF NOT EXISTS `teacher_locations` (
+        `id` INT AUTO_INCREMENT PRIMARY KEY,
+        `teacher_id` INT NOT NULL,
+        `latitude` DECIMAL(10,7) NOT NULL,
+        `longitude` DECIMAL(10,7) NOT NULL,
+        `address` VARCHAR(255) DEFAULT NULL,
+        `is_offline_active` TINYINT(1) NOT NULL DEFAULT 0,
+        `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY `uniq_teacher` (`teacher_id`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+");
+$conn->query("
+    CREATE TABLE IF NOT EXISTS `offline_batches` (
+        `id` INT AUTO_INCREMENT PRIMARY KEY,
+        `teacher_id` INT NOT NULL,
+        `subject_id` INT NOT NULL,
+        `grade` VARCHAR(50) DEFAULT NULL,
+        `timings` VARCHAR(150) DEFAULT NULL,
+        `fees` DECIMAL(10,2) DEFAULT 0,
+        `total_seats` INT DEFAULT 10,
+        `available_seats` INT DEFAULT 10,
+        `status` ENUM('active','inactive') DEFAULT 'active',
+        `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+");
+$conn->query("
+    CREATE TABLE IF NOT EXISTS `offline_batch_requests` (
+        `id` INT AUTO_INCREMENT PRIMARY KEY,
+        `student_id` INT NOT NULL,
+        `batch_id` INT NOT NULL,
+        `request_note` TEXT DEFAULT NULL,
+        `status` ENUM('pending','approved','rejected') DEFAULT 'pending',
+        `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+");
+
 // Handle Enrollment Request
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'request_join') {
     $batch_id = (int)$_POST['batch_id'];

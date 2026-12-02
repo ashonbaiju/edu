@@ -5,7 +5,7 @@ $teacher = $conn->query("SELECT t.id FROM teachers t WHERE t.user_id={$_SESSION[
 $tid = (int)($teacher['id'] ?? 0);
 
 $students = $conn->query("
-    SELECT DISTINCT s.id, u.name, u.email, s.roll_number, s.grade,
+    SELECT DISTINCT s.id, u.name, u.email, u.avatar, s.roll_number, s.grade,
            (SELECT COUNT(*) FROM attendance WHERE student_id=s.id) as att_total,
            (SELECT COUNT(*) FROM attendance WHERE student_id=s.id AND status='present') as att_present,
            (SELECT COUNT(*) FROM submissions sub2 JOIN assignments a2 ON sub2.assignment_id=a2.id WHERE sub2.student_id=s.id AND a2.batch_id IN (SELECT id FROM batches WHERE teacher_id=$tid)) as submissions_count,
@@ -37,7 +37,7 @@ $students = $conn->query("
                 <tr>
                     <td>
                         <div style="display:flex;align-items:center;gap:10px;">
-                            <img src="https://i.pravatar.cc/35?u=<?= $s['roll_number'] ?>" class="avatar-sm">
+                            <?= renderAvatar($s['avatar'] ?? '', $s['name'], 30, 'avatar-sm') ?>
                             <div><strong><?= htmlspecialchars($s['name']) ?></strong><br><small style="color:var(--text-secondary);"><?= htmlspecialchars($s['email'] ?? '') ?></small></div>
                         </div>
                     </td>

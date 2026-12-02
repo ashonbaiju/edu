@@ -5,15 +5,29 @@ $uid     = $_SESSION['user_id'];
 $student = $conn->query("SELECT s.id FROM students s WHERE s.user_id=$uid")->fetch_assoc();
 $sid     = $student['id'];
 $msg     = '';
+if (isset($_GET['paid_txn'])) {
+    $msg = '<div class="alert alert-success"><i class="fa-solid fa-check-circle"></i> Payment successful! TXN ID: <strong>' . htmlspecialchars($_GET['paid_txn']) . '</strong></div>';
+}
 
 // Demo payment
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'pay') {
     $fid = (int)$_POST['fee_id'];
-    $pay_method = $conn->real_escape_string($_POST['payment_method'] ?? 'Online');
-    $txn = 'TXN'.strtoupper(substr(uniqid(), -8));
-    $conn->query("UPDATE fees SET status='paid', paid_date=CURDATE(), payment_method='$pay_method', transaction_id='$txn' WHERE id=$fid AND student_id=$sid");
-    $conn->prepare("INSERT INTO transactions (user_id, amount, type, description, status) SELECT ?, amount, 'fee_payment', description, 'success' FROM fees WHERE id=?")->bind_param('ii', $uid, $fid);
-    $msg = '<div class="alert alert-success"><i class="fa-solid fa-check-circle"></i> Payment successful! TXN ID: <strong>'.$txn.'</strong></div>';
+    $pay_method = trim($_POST['payment_method'] ?? 'Online');
+    $txn = 'TXN' . strtoupper(substr(uniqid(), -8));
+
+    $upd = $conn->prepare("UPDATE fees SET status='paid', paid_date=CURDATE(), payment_method=?, transaction_id=? WHERE id=? AND student_id=? AND status != 'paid'");
+    $upd->bind_param('ssii', $pay_method, $txn, $fid, $sid);
+    $upd->execute();
+
+    if ($upd->affected_rows > 0) {
+        $txStmt = $conn->prepare("INSERT INTO transactions (user_id, amount, type, description, reference_id, status) SELECT ?, amount, 'fee_payment', description, ?, 'success' FROM fees WHERE id=?");
+        $txStmt->bind_param('iii', $uid, $fid, $fid);
+        $txStmt->execute();
+        header("Location: fees.php?paid_txn=" . urlencode($txn));
+        exit;
+    }
+    header("Location: fees.php");
+    exit;
 }
 
 $fees = $conn->query("SELECT * FROM fees WHERE student_id=$sid ORDER BY status DESC, due_date ASC");

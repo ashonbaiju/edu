@@ -77,8 +77,7 @@ function childParam($extra = '') {
               <?= $c['sid'] == $active_child_id
                   ? 'background:var(--secondary);color:#fff;box-shadow:0 2px 8px rgba(108,99,255,.3);'
                   : 'background:var(--background);color:var(--text-primary);box-shadow:var(--neu-sm);' ?>">
-        <img src="<?= $c['child_avatar'] ? BASE_URL . 'uploads/avatars/' . htmlspecialchars($c['child_avatar']) : 'https://i.pravatar.cc/30?u=' . $c['child_uid'] ?>"
-             style="width:22px;height:22px;border-radius:50%;" alt="">
+        <?= renderAvatar($c['child_avatar'] ?? '', $c['child_name'], 22) ?>
         <?= htmlspecialchars($c['child_name']) ?>
     </a>
     <?php endforeach; ?>

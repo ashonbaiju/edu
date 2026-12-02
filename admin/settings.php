@@ -104,7 +104,7 @@ $user = $conn->query("SELECT * FROM users WHERE id=$uid")->fetch_assoc();
         </div>
 
         <div style="margin-top:20px;">
-            <a href="/project/php/logout.php" class="btn btn-danger" style="width:100%;"><i class="fa-solid fa-right-from-bracket"></i> Logout</a>
+            <a href="<?= BASE_URL ?>php/logout.php" class="btn btn-danger" style="width:100%;"><i class="fa-solid fa-right-from-bracket"></i> Logout</a>
         </div>
     </div>
 </div>

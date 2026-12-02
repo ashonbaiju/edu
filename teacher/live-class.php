@@ -89,7 +89,7 @@ $classes = $conn->query("
             </thead>
             <tbody>
                 <?php if ($classes->num_rows === 0): ?>
-                <tr><td colspan="7" style="text-align:center;padding:30px;color:var(--text-secondary);">No classes scheduled yet.</td></tr>
+                <tr><td colspan="7" style="text-align:center;padding:30px;color:var(--text-secondary);">No live class now.</td></tr>
                 <?php else: ?>
                 <?php while ($lc = $classes->fetch_assoc()): ?>
                 <tr>

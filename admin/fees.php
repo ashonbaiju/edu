@@ -2,6 +2,11 @@
 require_once '../includes/header.php';
 requireRole('admin');
 $msg = '';
+if (isset($_GET['msg'])) {
+    if ($_GET['msg'] === 'added') $msg = '<div class="alert alert-success">Fee record added!</div>';
+    elseif ($_GET['msg'] === 'paid') $msg = '<div class="alert alert-success"><i class="fa-solid fa-check"></i> Fee marked as paid!</div>';
+    elseif ($_GET['msg'] === 'undone') $msg = '<div class="alert alert-warning"><i class="fa-solid fa-rotate-left"></i> Payment undone! Status is now unpaid.</div>';
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     $action = $_POST['action'];
@@ -11,17 +16,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $sid = (int)$_POST['student_id']; $amount = floatval($_POST['amount']); $desc = $_POST['description']; $due = $_POST['due_date'];
         $stmt = $conn->prepare("INSERT INTO fees (student_id,amount,description,due_date) VALUES (?,?,?,?)");
         $stmt->bind_param('idss', $sid, $amount, $desc, $due); $stmt->execute();
-        $msg = '<div class="alert alert-success">Fee record added!</div>';
+        header("Location: fees.php?msg=added");
+        exit;
     } elseif ($action === 'mark_paid') {
         $stmt = $conn->prepare("UPDATE fees SET status='paid', paid_date=CURRENT_DATE WHERE id=?");
         $stmt->bind_param('i', $fee_id);
         $stmt->execute();
-        $msg = '<div class="alert alert-success"><i class="fa-solid fa-check"></i> Fee marked as paid!</div>';
+        header("Location: fees.php?msg=paid");
+        exit;
     } elseif ($action === 'undo_payment') {
         $stmt = $conn->prepare("UPDATE fees SET status='unpaid', paid_date=NULL WHERE id=?");
         $stmt->bind_param('i', $fee_id);
         $stmt->execute();
-        $msg = '<div class="alert alert-warning"><i class="fa-solid fa-rotate-left"></i> Payment undone! Status is now unpaid.</div>';
+        header("Location: fees.php?msg=undone");
+        exit;
     }
 }
 

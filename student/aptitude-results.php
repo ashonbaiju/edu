@@ -1,5 +1,7 @@
 <?php
 require_once '../includes/header.php';
+require_once '../includes/ensure_aptitude_tables.php';
+ensureAptitudeTables($conn);
 
 $role = $_SESSION['role'];
 $uid  = $_SESSION['user_id'];

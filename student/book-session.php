@@ -8,6 +8,21 @@ $sid = $student['id'];
 
 $msg = '';
 
+// Ensure session_bookings table exists
+$conn->query("
+    CREATE TABLE IF NOT EXISTS `session_bookings` (
+        `id` INT AUTO_INCREMENT PRIMARY KEY,
+        `student_id` INT NOT NULL,
+        `teacher_id` INT NOT NULL,
+        `title` VARCHAR(255) NOT NULL,
+        `scheduled_at` DATETIME NOT NULL,
+        `duration` INT NOT NULL DEFAULT 30,
+        `status` ENUM('pending','approved','rejected','completed') DEFAULT 'pending',
+        `meeting_id` VARCHAR(100) DEFAULT NULL,
+        `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+");
+
 // Handle booking request
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'book_session') {
     $teacher_id = (int)$_POST['teacher_id'];

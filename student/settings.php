@@ -66,8 +66,8 @@ $user = $conn->query("SELECT * FROM users WHERE id=$uid")->fetch_assoc();
             </div>
         </div>
         <div style="margin-top:20px;">
-            <a href="/project/student/profile.php" class="btn btn-outline" style="width:100%;margin-bottom:10px;"><i class="fa-solid fa-user"></i> Edit Profile</a>
-            <a href="/project/php/logout.php" class="btn btn-danger" style="width:100%;"><i class="fa-solid fa-right-from-bracket"></i> Logout</a>
+            <a href="<?= BASE_URL ?>student/profile.php" class="btn btn-outline" style="width:100%;margin-bottom:10px;"><i class="fa-solid fa-user"></i> Edit Profile</a>
+            <a href="<?= BASE_URL ?>php/logout.php" class="btn btn-danger" style="width:100%;"><i class="fa-solid fa-right-from-bracket"></i> Logout</a>
         </div>
     </div>
 </div>

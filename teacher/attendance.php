@@ -159,7 +159,7 @@ function setAll(val) {
 }
 </script>
 <?php elseif ($selected_batch): ?>
-<div class="chart-card"><p class="empty-msg">No students enrolled in this batch yet. <a href="/project/teacher/batches.php">Manage batches</a></p></div>
+<div class="chart-card"><p class="empty-msg">No students enrolled in this batch yet. <a href="<?= BASE_URL ?>teacher/batches.php">Manage batches</a></p></div>
 <?php else: ?>
 <div class="chart-card"><p class="empty-msg">Please select a batch and date to mark attendance.</p></div>
 <?php endif; ?>

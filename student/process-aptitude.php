@@ -2,6 +2,8 @@
 require_once '../includes/auth.php';
 require_once '../config/db.php';
 requireRole('student');
+require_once '../includes/ensure_aptitude_tables.php';
+ensureAptitudeTables($conn);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !isset($_POST['answer'])) {
     header("Location: dashboard.php");

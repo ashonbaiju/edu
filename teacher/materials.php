@@ -87,7 +87,7 @@ $subjects  = $conn->query("SELECT * FROM subjects ORDER BY name");
                             <?php if (str_starts_with($m['file_path'], 'http')): ?>
                             <a href="<?= htmlspecialchars($m['file_path']) ?>" target="_blank" class="btn btn-outline btn-sm"><i class="fa-solid fa-external-link-alt"></i></a>
                             <?php else: ?>
-                            <a href="/project/uploads/materials/<?= $m['file_path'] ?>" target="_blank" class="btn btn-outline btn-sm"><i class="fa-solid fa-download"></i></a>
+                            <a href="<?= BASE_URL ?>uploads/materials/<?= $m['file_path'] ?>" target="_blank" class="btn btn-outline btn-sm"><i class="fa-solid fa-download"></i></a>
                             <?php endif; ?>
                             <?php endif; ?>
                             <form method="POST" onsubmit="return confirm('Delete material?')" style="display:inline;">

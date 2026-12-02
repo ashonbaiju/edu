@@ -1,6 +1,8 @@
 <?php
 require_once '../includes/header.php';
 requireRole('student');
+require_once '../includes/ensure_aptitude_tables.php';
+ensureAptitudeTables($conn);
 
 $uid = $_SESSION['user_id'];
 $student = $conn->query("SELECT s.id FROM students s WHERE s.user_id=$uid")->fetch_assoc();

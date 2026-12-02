@@ -2,6 +2,12 @@
 require_once '../includes/header.php';
 requireRole('teacher');
 
+// Ensure test_questions has the 'type' column for MCQ/Text questions
+$tqCol = $conn->query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'test_questions' AND COLUMN_NAME = 'type'");
+if ($tqCol && $tqCol->num_rows === 0) {
+    $conn->query("ALTER TABLE test_questions ADD COLUMN type ENUM('mcq','text') NOT NULL DEFAULT 'mcq' AFTER exam_id");
+}
+
 if (!isset($_GET['exam_id'])) {
     die("Exam ID required");
 }
@@ -13,7 +19,7 @@ $teacher_id = $_SESSION['user_id'];
 $tid_q = $conn->query("SELECT id FROM teachers WHERE user_id=$teacher_id")->fetch_assoc();
 $tid = $tid_q['id'] ?? 0;
 
-$exam = $conn->query("SELECT e.* FROM examinations e LEFT JOIN batches b ON e.batch_id=b.id WHERE e.id=$exam_id AND (b.teacher_id=$tid OR e.created_by=$teacher_id)")->fetch_assoc();
+$exam = $conn->query("SELECT e.* FROM exams e LEFT JOIN batches b ON e.batch_id=b.id WHERE e.id=$exam_id AND (b.teacher_id=$tid OR e.created_by=$teacher_id)")->fetch_assoc();
 
 if (!$exam) {
     die("Exam not found or you don't have permission.");
@@ -47,6 +53,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $msg = '<div class="alert alert-danger">Error adding question: '.$conn->error.'</div>';
         }
+    } elseif (isset($_POST['action']) && $_POST['action'] === 'edit_question') {
+        $qid = (int)$_POST['question_id'];
+        $type = $_POST['type'];
+        $question = $_POST['question'];
+        $marks = (int)$_POST['marks'];
+
+        if ($type === 'mcq') {
+            $opt_a = $_POST['option_a'];
+            $opt_b = $_POST['option_b'];
+            $opt_c = $_POST['option_c'];
+            $opt_d = $_POST['option_d'];
+            $correct = $_POST['correct_answer_mcq'];
+
+            $stmt = $conn->prepare("UPDATE test_questions SET type='mcq', question=?, option_a=?, option_b=?, option_c=?, option_d=?, correct_answer=?, marks=? WHERE id=? AND exam_id=?");
+            $stmt->bind_param('ssssssiii', $question, $opt_a, $opt_b, $opt_c, $opt_d, $correct, $marks, $qid, $exam_id);
+        } else {
+            $stmt = $conn->prepare("UPDATE test_questions SET type='text', question=?, option_a=NULL, option_b=NULL, option_c=NULL, option_d=NULL, correct_answer=NULL, marks=? WHERE id=? AND exam_id=?");
+            $stmt->bind_param('siii', $question, $marks, $qid, $exam_id);
+        }
+
+        if ($stmt->execute()) {
+            $msg = '<div class="alert alert-success">Question updated successfully!</div>';
+        } else {
+            $msg = '<div class="alert alert-danger">Error updating question: '.$conn->error.'</div>';
+        }
     } elseif (isset($_POST['action']) && $_POST['action'] === 'delete_question') {
         $qid = (int)$_POST['question_id'];
         $conn->query("DELETE FROM test_questions WHERE id=$qid AND exam_id=$exam_id");
@@ -63,7 +94,7 @@ $questions = $conn->query("SELECT * FROM test_questions WHERE exam_id=$exam_id O
         <p>Add Google Form-style MCQ or Text Box questions</p>
     </div>
     <div class="page-actions">
-        <button class="btn btn-primary" onclick="openModal('addQuestionModal')"><i class="fa-solid fa-plus"></i> Add Question</button>
+        <button class="btn btn-primary" onclick="openAddQuestionModal()"><i class="fa-solid fa-plus"></i> Add Question</button>
     </div>
 </div>
 
@@ -76,11 +107,14 @@ $questions = $conn->query("SELECT * FROM test_questions WHERE exam_id=$exam_id O
     <?php else: ?>
         <?php $num=1; while($q = $questions->fetch_assoc()): ?>
             <div style="background:var(--background);border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:var(--neu-sm);position:relative;">
-                <form method="POST" style="position:absolute;top:18px;right:18px;" onsubmit="return confirm('Delete this question?');">
-                    <input type="hidden" name="action" value="delete_question">
-                    <input type="hidden" name="question_id" value="<?= $q['id'] ?>">
-                    <button type="submit" class="btn btn-sm" style="color:var(--danger);background:transparent;border:none;"><i class="fa-solid fa-trash"></i></button>
-                </form>
+                <div style="position:absolute;top:18px;right:18px;display:flex;gap:6px;">
+                    <button type="button" class="btn btn-sm" style="color:var(--primary);background:transparent;border:none;" onclick='openEditQuestionModal(<?= htmlspecialchars(json_encode($q), ENT_QUOTES) ?>)' title="Edit Question"><i class="fa-solid fa-pen"></i></button>
+                    <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this question?');">
+                        <input type="hidden" name="action" value="delete_question">
+                        <input type="hidden" name="question_id" value="<?= $q['id'] ?>">
+                        <button type="submit" class="btn btn-sm" style="color:var(--danger);background:transparent;border:none;" title="Delete Question"><i class="fa-solid fa-trash"></i></button>
+                    </form>
+                </div>
                 <div style="display:flex; justify-content:space-between;">
                     <p style="font-weight:600;margin:0 0 10px;">Q<?= $num++ ?>. <?= htmlspecialchars($q['question']) ?> <small style="color:var(--text-secondary);">(<?= $q['marks'] ?> marks)</small></p>
                     <span class="badge-pill badge-info"><?= $q['type'] === 'text' ? 'Text Box' : 'Multiple Choice' ?></span>
@@ -107,11 +141,12 @@ $questions = $conn->query("SELECT * FROM test_questions WHERE exam_id=$exam_id O
 <div class="modal-overlay" id="addQuestionModal">
     <div class="modal" style="max-width: 600px;">
         <div class="modal-header">
-            <h3>Add New Question</h3>
+            <h3 id="questionModalTitle">Add New Question</h3>
             <button class="modal-close" onclick="closeModal('addQuestionModal')"><i class="fa-solid fa-times"></i></button>
         </div>
-        <form method="POST">
-            <input type="hidden" name="action" value="add_question">
+        <form method="POST" id="questionForm">
+            <input type="hidden" name="action" id="questionFormAction" value="add_question">
+            <input type="hidden" name="question_id" id="questionFormId" value="">
             
             <div class="form-group">
                 <label>Question Type</label>
@@ -151,13 +186,45 @@ $questions = $conn->query("SELECT * FROM test_questions WHERE exam_id=$exam_id O
             
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline" onclick="closeModal('addQuestionModal')">Cancel</button>
-                <button type="submit" class="btn btn-primary">Save Question</button>
+                <button type="submit" class="btn btn-primary" id="questionModalSubmit">Save Question</button>
             </div>
         </form>
     </div>
 </div>
 
 <script>
+function openAddQuestionModal() {
+    document.getElementById('questionModalTitle').textContent = 'Add New Question';
+    document.getElementById('questionModalSubmit').textContent = 'Save Question';
+    document.getElementById('questionFormAction').value = 'add_question';
+    document.getElementById('questionFormId').value = '';
+    document.getElementById('questionForm').reset();
+    document.getElementById('qTypeSelect').value = 'mcq';
+    toggleQuestionType();
+    openModal('addQuestionModal');
+}
+
+function openEditQuestionModal(q) {
+    document.getElementById('questionModalTitle').textContent = 'Edit Question';
+    document.getElementById('questionModalSubmit').textContent = 'Update Question';
+    document.getElementById('questionFormAction').value = 'edit_question';
+    document.getElementById('questionFormId').value = q.id;
+
+    const form = document.getElementById('questionForm');
+    document.getElementById('qTypeSelect').value = q.type || 'mcq';
+    toggleQuestionType();
+
+    form.elements['question'].value = q.question || '';
+    form.elements['marks'].value = q.marks || 1;
+    form.elements['option_a'].value = q.option_a || '';
+    form.elements['option_b'].value = q.option_b || '';
+    form.elements['option_c'].value = q.option_c || '';
+    form.elements['option_d'].value = q.option_d || '';
+    form.elements['correct_answer_mcq'].value = q.correct_answer || 'a';
+
+    openModal('addQuestionModal');
+}
+
 function toggleQuestionType() {
     const type = document.getElementById('qTypeSelect').value;
     const mcqBlock = document.getElementById('mcqOptions');

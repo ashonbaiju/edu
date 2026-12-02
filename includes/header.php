@@ -1,4 +1,5 @@
 <?php
+if (ob_get_level() === 0) ob_start();
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../config/db.php';
 requireLogin();
@@ -243,6 +244,9 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                     <a href="<?= BASE_URL ?>teacher/students.php"
                         class="nav-link <?= $current_page === 'students' ? 'active' : '' ?>"><i
                             class="fa-solid fa-users"></i><span>Students</span></a>
+                    <a href="<?= BASE_URL ?>teacher/aptitude-reports.php"
+                        class="nav-link <?= $current_page === 'aptitude-reports' ? 'active' : '' ?>"><i
+                            class="fa-solid fa-brain"></i><span>Aptitude & AI</span></a>
                     <a href="<?= BASE_URL ?>teacher/requests.php"
                         class="nav-link <?= $current_page === 'requests' ? 'active' : '' ?>"><i
                             class="fa-solid fa-user-plus"></i><span>Enrollment Req.</span></a>
@@ -342,6 +346,12 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                     <a href="<?= BASE_URL ?>student/complaints.php"
                         class="nav-link <?= $current_page === 'complaints' ? 'active' : '' ?>"><i
                             class="fa-solid fa-triangle-exclamation"></i><span>Complaints</span></a>
+                    <a href="<?= BASE_URL ?>student/feedback.php"
+                        class="nav-link <?= $current_page === 'feedback' ? 'active' : '' ?>"><i
+                            class="fa-solid fa-star"></i><span>Feedback</span></a>
+                    <a href="<?= BASE_URL ?>student/helpdesk.php"
+                        class="nav-link <?= $current_page === 'helpdesk' ? 'active' : '' ?>"><i
+                            class="fa-solid fa-headset"></i><span>Help Desk</span></a>
                     <a href="<?= BASE_URL ?>student/profile.php"
                         class="nav-link <?= $current_page === 'profile' ? 'active' : '' ?>"><i
                             class="fa-solid fa-user-circle"></i><span>Profile</span></a>
@@ -460,7 +470,7 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                                                 grouped[type].forEach(item => {
                                                     const icon = type === 'student' ? 'fa-user-graduate' : (type === 'teacher' ? 'fa-user-tie' : (type === 'batch' ? 'fa-layer-group' : 'fa-file-invoice'));
                                                     const role = '<?= $_SESSION['role'] ?>';
-                                                    const slug = type === 'material' ? 'materials.php' : (type === 'teacher' || type === 'student' ? type + 's.php' : 'batches.php');
+                                                    const slug = type === 'material' ? 'materials.php' : (type === 'teacher' || type === 'student' ? type + 's.php' : (role === 'student' ? 'classes.php' : 'batches.php'));
                                                     const url = baseUrl + role + '/' + slug + '?q=' + encodeURIComponent(item.name);
 
                                                     html += `
@@ -521,8 +531,7 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                     <!-- Profile -->
                     <div class="dropdown" id="profileDropdown">
                         <button class="profile-btn" onclick="toggleDropdown('profileDropdown')">
-                            <img src="<?= $avatar ? BASE_URL . 'uploads/avatars/' . htmlspecialchars($avatar) : 'https://i.pravatar.cc/100?u=' . $_SESSION['user_id'] ?>"
-                                alt="Avatar">
+                            <?= renderAvatar($avatar, $name, 36) ?>
                             <div class="profile-info">
                                 <span class="profile-name"><?= htmlspecialchars($name) ?></span>
                                 <span class="profile-role"><?= ucfirst($role) ?></span>

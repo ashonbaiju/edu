@@ -22,7 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$teachers = $conn->query("SELECT t.id, t.user_id, u.name, u.email, u.status, t.qualification, t.specialization, t.phone, t.experience_years, t.salary, t.approval_status, t.verification_status, t.rating, t.joined_date FROM teachers t JOIN users u ON t.user_id=u.id ORDER BY t.id DESC");
+$teachers = $conn->query("SELECT t.id, t.user_id, u.name, u.email, u.avatar, u.status, t.qualification, t.specialization, t.phone, t.experience_years, t.salary, t.approval_status, t.verification_status, t.rating, t.joined_date FROM teachers t JOIN users u ON t.user_id=u.id ORDER BY t.id DESC");
 ?>
 <div class="page-header">
     <div><h1>Teacher Management</h1><p>Review and manage teacher profiles</p></div>
@@ -39,7 +39,7 @@ $teachers = $conn->query("SELECT t.id, t.user_id, u.name, u.email, u.status, t.q
                 <?php else: ?>
                 <?php while ($t = $teachers->fetch_assoc()): ?>
                 <tr>
-                    <td><div style="display:flex;align-items:center;gap:10px;"><img src="https://i.pravatar.cc/35?u=t<?= $t['user_id'] ?>" class="avatar-sm"><div><strong><?= htmlspecialchars($t['name']) ?></strong><br><small style="color:var(--text-secondary);"><?= htmlspecialchars($t['email']) ?></small></div></div></td>
+                    <td><div style="display:flex;align-items:center;gap:10px;"><?= renderAvatar($t['avatar'] ?? '', $t['name'], 30, 'avatar-sm') ?><div><strong><?= htmlspecialchars($t['name']) ?></strong><br><small style="color:var(--text-secondary);"><?= htmlspecialchars($t['email']) ?></small></div></div></td>
                     <td><?= htmlspecialchars($t['specialization'] ?? '-') ?></td>
                     <td><?= $t['experience_years'] ?> yrs</td>
                     <td>₹<?= number_format($t['salary'], 0) ?></td>

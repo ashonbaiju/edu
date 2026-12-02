@@ -11,7 +11,7 @@ $pending_teachers = $conn->query("SELECT COUNT(*) as cnt FROM teachers WHERE app
 $open_complaints = $conn->query("SELECT COUNT(*) as cnt FROM complaints WHERE status='open'")->fetch_assoc()['cnt'];
 
 // Recent students
-$recent_students = $conn->query("SELECT u.name, u.email, s.roll_number, s.grade, s.admission_date, u.status FROM students s JOIN users u ON s.user_id=u.id ORDER BY s.id DESC LIMIT 8");
+$recent_students = $conn->query("SELECT u.name, u.email, u.avatar, s.roll_number, s.grade, s.admission_date, u.status FROM students s JOIN users u ON s.user_id=u.id ORDER BY s.id DESC LIMIT 8");
 
 // Recent notices
 $notices = $conn->query("SELECT * FROM notices ORDER BY is_pinned DESC, created_at DESC LIMIT 5");
@@ -83,19 +83,19 @@ $notices = $conn->query("SELECT * FROM notices ORDER BY is_pinned DESC, created_
     <div class="chart-card">
         <div class="chart-title">Quick Actions</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-            <a href="/project/admin/students.php?modal=add" class="btn btn-primary btn-sm"><i class="fa-solid fa-user-plus"></i> Add Student</a>
-            <a href="/project/admin/teachers.php?modal=add" class="btn btn-secondary btn-sm"><i class="fa-solid fa-user-tie"></i> Add Teacher</a>
-            <a href="/project/admin/batches.php?modal=add" class="btn btn-outline btn-sm"><i class="fa-solid fa-plus"></i> New Batch</a>
-            <a href="/project/admin/notices.php?modal=add" class="btn btn-outline btn-sm"><i class="fa-solid fa-bullhorn"></i> Post Notice</a>
-            <a href="/project/admin/fees.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-dollar-sign"></i> Manage Fees</a>
-            <a href="/project/admin/exams.php?modal=add" class="btn btn-outline btn-sm"><i class="fa-solid fa-file-alt"></i> Create Exam</a>
-            <a href="/project/admin/aptitude-reports.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-brain"></i> Aptitude Reports</a>
+            <a href="<?= BASE_URL ?>admin/students.php?modal=add" class="btn btn-primary btn-sm"><i class="fa-solid fa-user-plus"></i> Add Student</a>
+            <a href="<?= BASE_URL ?>admin/teachers.php?modal=add" class="btn btn-secondary btn-sm"><i class="fa-solid fa-user-tie"></i> Add Teacher</a>
+            <a href="<?= BASE_URL ?>admin/batches.php?modal=add" class="btn btn-outline btn-sm"><i class="fa-solid fa-plus"></i> New Batch</a>
+            <a href="<?= BASE_URL ?>admin/notices.php?modal=add" class="btn btn-outline btn-sm"><i class="fa-solid fa-bullhorn"></i> Post Notice</a>
+            <a href="<?= BASE_URL ?>admin/fees.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-dollar-sign"></i> Manage Fees</a>
+            <a href="<?= BASE_URL ?>admin/exams.php?modal=add" class="btn btn-outline btn-sm"><i class="fa-solid fa-file-alt"></i> Create Exam</a>
+            <a href="<?= BASE_URL ?>admin/aptitude-reports.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-brain"></i> Aptitude Reports</a>
         </div>
     </div>
 
     <!-- Notices -->
     <div class="chart-card">
-        <div class="chart-title">Notice Board <a href="/project/admin/notices.php" style="font-size:0.8rem;color:var(--primary);text-decoration:none;">View All</a></div>
+        <div class="chart-title">Notice Board <a href="<?= BASE_URL ?>admin/notices.php" style="font-size:0.8rem;color:var(--primary);text-decoration:none;">View All</a></div>
         <?php while ($n = $notices->fetch_assoc()): ?>
         <div style="padding:10px 0;border-bottom:1px solid var(--shadow-dark);">
             <?php if ($n['is_pinned']): ?><span class="badge-pill badge-danger" style="font-size:0.65rem;">PINNED</span><?php endif; ?>
@@ -110,7 +110,7 @@ $notices = $conn->query("SELECT * FROM notices ORDER BY is_pinned DESC, created_
 <div class="table-card">
     <div class="table-header">
         <h3>Recent Students</h3>
-        <a href="/project/admin/students.php" class="btn btn-primary btn-sm"><i class="fa-solid fa-arrow-right"></i> View All</a>
+        <a href="<?= BASE_URL ?>admin/students.php" class="btn btn-primary btn-sm"><i class="fa-solid fa-arrow-right"></i> View All</a>
     </div>
     <div class="table-responsive">
         <table>
@@ -132,7 +132,7 @@ $notices = $conn->query("SELECT * FROM notices ORDER BY is_pinned DESC, created_
                 <tr>
                     <td>
                         <div style="display:flex;align-items:center;gap:10px;">
-                            <img src="https://i.pravatar.cc/40?u=<?= htmlspecialchars($s['email']) ?>" class="avatar-sm">
+                            <?= renderAvatar($s['avatar'] ?? '', $s['name'], 30, 'avatar-sm') ?>
                             <div>
                                 <strong style="font-size:0.88rem;"><?= htmlspecialchars($s['name']) ?></strong><br>
                                 <small style="color:var(--text-secondary);"><?= htmlspecialchars($s['email']) ?></small>
@@ -144,7 +144,7 @@ $notices = $conn->query("SELECT * FROM notices ORDER BY is_pinned DESC, created_
                     <td><?= $s['admission_date'] ? date('M d, Y', strtotime($s['admission_date'])) : '-' ?></td>
                     <td><span class="badge-pill <?= $s['status'] === 'active' ? 'badge-success' : 'badge-warning' ?>"><?= ucfirst($s['status']) ?></span></td>
                     <td>
-                        <a href="/project/admin/students.php?id=<?= $s['roll_number'] ?>" class="btn btn-outline btn-sm"><i class="fa-solid fa-eye"></i></a>
+                        <a href="<?= BASE_URL ?>admin/students.php?id=<?= $s['roll_number'] ?>" class="btn btn-outline btn-sm"><i class="fa-solid fa-eye"></i></a>
                     </td>
                 </tr>
                 <?php endwhile; ?>

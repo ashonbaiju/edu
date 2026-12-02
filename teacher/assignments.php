@@ -27,6 +27,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = $conn->prepare("INSERT INTO assignments (title,description,batch_id,due_date,file_path,created_by) VALUES (?,?,?,?,?,?)");
         $stmt->bind_param('ssissi', $title, $desc, $bid, $due, $file_path, $uid); 
         if ($stmt->execute()) {
+            // Notify all students enrolled in this batch
+            $bStudents = $conn->query("SELECT s.user_id FROM batch_students bs JOIN students s ON bs.student_id = s.id WHERE bs.batch_id = $bid");
+            if ($bStudents) {
+                $nTitle = 'New Assignment: ' . $title;
+                $nMsg = 'Due date: ' . ($due ? date('M d, Y', strtotime($due)) : 'N/A');
+                $nStmt = $conn->prepare("INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, 'info')");
+                while ($st = $bStudents->fetch_assoc()) {
+                    $stUid = (int)$st['user_id'];
+                    $nStmt->bind_param('iss', $stUid, $nTitle, $nMsg);
+                    $nStmt->execute();
+                }
+            }
             header("Location: assignments.php?success=1");
             exit;
         }
@@ -58,7 +70,7 @@ require_once '../includes/header.php';
                     <td><?= htmlspecialchars($a['batch_name'] ?? '-') ?></td>
                     <td><?= $a['due_date'] && $a['due_date'] != '0000-00-00 00:00:00' ? date('M d, Y H:i', strtotime($a['due_date'])) : 'No deadline' ?></td>
                     <td><span class="badge-pill badge-info"><?= $a['sub_count'] ?> submitted</span></td>
-                    <td><?= $a['file_path'] ? '<a href="/project/uploads/materials/'.$a['file_path'].'" target="_blank" class="btn btn-outline btn-sm"><i class="fa-solid fa-download"></i></a>' : '-' ?></td>
+                    <td><?= $a['file_path'] ? '<a href="'.BASE_URL.'uploads/materials/'.$a['file_path'].'" target="_blank" class="btn btn-outline btn-sm"><i class="fa-solid fa-download"></i></a>' : '-' ?></td>
                     <td>
                         <a href="assignment-submissions.php?id=<?= $a['id'] ?>" class="btn btn-primary btn-sm">
                             <i class="fa-solid fa-file-signature"></i> Submissions

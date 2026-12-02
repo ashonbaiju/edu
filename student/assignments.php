@@ -83,7 +83,7 @@ require_once '../includes/header.php';
                     <td>
                         <strong><?= htmlspecialchars($a['title']) ?></strong><br>
                         <small style="color:var(--text-secondary);"><?= mb_strimwidth($a['description'] ?? '', 0, 60, '...') ?></small>
-                        <?php if ($a['file_path']): ?><br><a href="/project/uploads/materials/<?= $a['file_path'] ?>" target="_blank" class="btn btn-outline btn-sm" style="margin-top:4px;"><i class="fa-solid fa-download"></i> Download</a><?php endif; ?>
+                        <?php if ($a['file_path']): ?><br><a href="<?= BASE_URL ?>uploads/materials/<?= $a['file_path'] ?>" target="_blank" class="btn btn-outline btn-sm" style="margin-top:4px;"><i class="fa-solid fa-download"></i> Download</a><?php endif; ?>
                     </td>
                     <td><?= htmlspecialchars($a['batch_name']) ?></td>
                     <td>
@@ -102,7 +102,7 @@ require_once '../includes/header.php';
                         <?php if (!$is_submitted): ?>
                         <button class="btn btn-primary btn-sm" onclick="openSubmitModal(<?= $a['id'] ?>, '<?= addslashes($a['title']) ?>')"><i class="fa-solid fa-upload"></i> Submit</button>
                         <?php elseif ($a['sub_file']): ?>
-                        <a href="/project/uploads/submissions/<?= $a['sub_file'] ?>" target="_blank" class="btn btn-outline btn-sm"><i class="fa-solid fa-eye"></i></a>
+                        <a href="<?= BASE_URL ?>uploads/submissions/<?= $a['sub_file'] ?>" target="_blank" class="btn btn-outline btn-sm"><i class="fa-solid fa-eye"></i></a>
                         <?php else: ?>
                         <span style="color:var(--text-secondary);font-size:0.8rem;">Submitted</span>
                         <?php endif; ?>

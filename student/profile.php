@@ -17,16 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'update') {
     $grade  = trim($_POST['grade']);
 
     // Avatar upload
-    $avatar = $student['avatar'] ?? '';
-    if (!empty($_FILES['avatar']['name'])) {
-        $ext = strtolower(pathinfo($_FILES['avatar']['name'], PATHINFO_EXTENSION));
-        if (in_array($ext,['jpg','jpeg','png','gif','webp'])) {
-            $fname = 'avatar_'.$uid.'.'.$ext;
-            move_uploaded_file($_FILES['avatar']['tmp_name'], __DIR__.'/../uploads/avatars/'.$fname);
-            $conn->query("UPDATE users SET avatar='$fname' WHERE id=$uid");
-            $_SESSION['avatar'] = $fname;
-        }
-    }
+    handleAvatarUpload($conn, $uid);
 
     $conn->query("UPDATE users SET name='".mysqli_real_escape_string($conn,$name)."' WHERE id=$uid");
     $stmt = $conn->prepare("UPDATE students SET phone=?, date_of_birth=?, gender=?, address=?, parent_name=?, parent_phone=?, grade=? WHERE id=?");
@@ -45,14 +36,7 @@ $user = $conn->query("SELECT * FROM users WHERE id=$uid")->fetch_assoc();
 <div class="form-card">
     <form method="POST" enctype="multipart/form-data"><input type="hidden" name="action" value="update">
         <div style="display:flex;align-items:center;gap:24px;margin-bottom:28px;padding-bottom:22px;border-bottom:1px solid var(--shadow-dark);">
-            <div style="position:relative;">
-                <img src="<?= $user['avatar'] ? '/project/uploads/avatars/'.htmlspecialchars($user['avatar']) : 'https://i.pravatar.cc/100?u='.$uid ?>"
-                     id="avatar-preview" style="width:88px;height:88px;border-radius:50%;object-fit:cover;box-shadow:var(--neu-md);">
-                <label for="avatar-input" style="position:absolute;bottom:0;right:0;width:28px;height:28px;border-radius:50%;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:0.75rem;">
-                    <i class="fa-solid fa-camera"></i>
-                </label>
-                <input type="file" id="avatar-input" name="avatar" accept="image/*" style="display:none;" onchange="previewAvatar(this)">
-            </div>
+            <?= renderProfileAvatarPicker($user['avatar'] ?? '', $user['name']) ?>
             <div>
                 <h3 style="margin:0 0 4px;"><?= htmlspecialchars($user['name']) ?></h3>
                 <p style="color:var(--text-secondary);font-size:0.85rem;margin:0;"><i class="fa-solid fa-id-card"></i> <?= $student['roll_number'] ?></p>
@@ -87,16 +71,7 @@ $user = $conn->query("SELECT * FROM users WHERE id=$uid")->fetch_assoc();
             <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--shadow-dark);"><span style="color:var(--text-secondary);">Member Since</span><strong><?= date('M Y', strtotime($user['created_at'])) ?></strong></div>
             <div style="display:flex;justify-content:space-between;padding:8px 0;"><span style="color:var(--text-secondary);">Account Status</span><span class="badge-pill <?= $user['status']==='active'?'badge-success':'badge-warning' ?>"><?= ucfirst($user['status']) ?></span></div>
         </div>
-        <div style="margin-top:16px;"><a href="/project/student/settings.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-key"></i> Change Password</a></div>
+        <div style="margin-top:16px;"><a href="<?= BASE_URL ?>student/settings.php" class="btn btn-outline btn-sm"><i class="fa-solid fa-key"></i> Change Password</a></div>
     </div>
 </div>
-<script>
-function previewAvatar(input) {
-    if (input.files && input.files[0]) {
-        const reader = new FileReader();
-        reader.onload = e => document.getElementById('avatar-preview').src = e.target.result;
-        reader.readAsDataURL(input.files[0]);
-    }
-}
-</script>
 <?php require_once '../includes/footer.php'; ?>
