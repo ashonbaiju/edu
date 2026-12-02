@@ -38,7 +38,7 @@ if (!$student['is_my_student']) {
 $my_batches_ids_q = $conn->query("SELECT id FROM batches WHERE teacher_id=$tid");
 $my_batches_ids = [];
 while($b = $my_batches_ids_q->fetch_assoc()) $my_batches_ids[] = $b['id'];
-$batches_str = implode(',', $my_batches_ids);
+$batches_str = $my_batches_ids ? implode(',', $my_batches_ids) : '0';
 
 $att_stats = $conn->query("
     SELECT COUNT(*) as total, 
@@ -61,8 +61,8 @@ $submissions = $conn->query("
 
 $results = $conn->query("
     SELECT r.*, e.title as exam_title, e.total_marks, b.name as batch_name
-    FROM examination_results r
-    JOIN examinations e ON r.exam_id = e.id
+    FROM results r
+    JOIN exams e ON r.exam_id = e.id
     JOIN batches b ON e.batch_id = b.id
     WHERE r.student_id = $sid AND b.id IN ($batches_str)
     ORDER BY r.id DESC

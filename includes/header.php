@@ -66,19 +66,37 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
         })();
     </script>
     <script>
-    // Notification polling (inline, no external deps)
+    // Notification polling (self-contained POST to current page + endpoint fallback for InfinityFree)
     function escHtml(t) { var d=document.createElement('div'); d.appendChild(document.createTextNode(t)); return d.innerHTML; }
     var _notifBase = BASE_URL;
+    var _userRole = '<?= htmlspecialchars($role, ENT_QUOTES, 'UTF-8') ?>';
     var _lastN = -1, _notifList = null;
+
+    function _notifPost(selfAction, fallbackEndpoint) {
+        var fd = new URLSearchParams();
+        fd.append('action', selfAction);
+        return fetch(window.location.href.split('#')[0], {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: fd.toString()
+        }).then(function(r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+        }).catch(function() {
+            return fetch(_notifBase + fallbackEndpoint, { method: 'POST', credentials: 'same-origin' })
+                .then(function(r) { return r.json(); });
+        });
+    }
+
     function _pollNotif() {
-        fetch(_notifBase + 'notif-count.php', { method:'POST' })
-            .then(function(r){ return r.json(); })
+        _notifPost('notif_count', 'notif-count.php')
             .then(function(d){
-                var c = d.count || 0, badge = document.querySelector('.icon-btn .badge');
+                var c = d.count || 0, badge = document.querySelector('#notifDropdown .icon-btn .badge');
                 if (c > 0) {
                     if (badge) { badge.textContent = c; }
                     else {
-                        var btn = document.querySelector('.icon-btn.neumorphic');
+                        var btn = document.querySelector('#notifDropdown .icon-btn');
                         if (btn) { var b = document.createElement('span'); b.className = 'badge'; b.textContent = c; btn.appendChild(b); }
                     }
                     if (_lastN >= 0 && c > _lastN && _notifList) {
@@ -102,12 +120,16 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
     }
     function _loadNotifs() {
         if (!_notifList) return;
-        fetch(_notifBase + 'get-notifs.php', { method:'POST' })
-            .then(function(r){ return r.json(); })
+        _notifPost('notif_list', 'get-notifs.php')
             .then(function(data){
                 if (!data || data.length === 0) { _notifList.innerHTML = '<p class="empty-msg">No new notifications</p>'; return; }
                 _notifList.innerHTML = data.map(function(n){
-                    return '<div class="notif-item'+(n.is_read==0?' unread':'')+'"><div class="notif-icon"><i class="fa-solid fa-bell"></i></div><div class="notif-text"><h5>'+escHtml(n.title)+'</h5><p>'+escHtml(n.message)+'</p></div></div>';
+                    var isMsg = (n.type === 'message') || (n.title && n.title.indexOf('New Message') === 0);
+                    var isAssign = (n.type === 'assignment') || (n.title && n.title.indexOf('Assignment') !== -1);
+                    var icon = isMsg ? 'fa-comment-dots' : (isAssign ? 'fa-pen-to-square' : 'fa-bell');
+                    var targetHref = isMsg ? (_notifBase + _userRole + '/messages.php') : (isAssign ? (_notifBase + _userRole + '/assignments.php') : '');
+                    var onclickAttr = targetHref ? ' onclick="window.location.href=\'' + targetHref + '\'" style="cursor:pointer;"' : '';
+                    return '<div class="notif-item'+(n.is_read==0?' unread':'')+'"'+onclickAttr+'><div class="notif-icon"><i class="fa-solid '+icon+'"></i></div><div class="notif-text"><h5>'+escHtml(n.title)+'</h5><p>'+escHtml(n.message)+'</p></div></div>';
                 }).join('');
             })
             .catch(function(){ if(_notifList) _notifList.innerHTML = '<p class="empty-msg">Could not load notifications</p>'; });
@@ -117,12 +139,12 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
     document.addEventListener('click', function(e){
         if (e.target.textContent.trim() === 'Mark all read') {
             e.preventDefault();
-            fetch(_notifBase + 'mark-notifs-read.php', { method:'POST' })
-                .then(function(r){ return r.json(); })
+            _notifPost('notif_mark_read', 'mark-notifs-read.php')
                 .then(function(d){
                     if(d.success){
-                        var badge = document.querySelector('.icon-btn .badge');
+                        var badge = document.querySelector('#notifDropdown .icon-btn .badge');
                         if(badge) badge.remove();
+                        _lastN = 0;
                         if(_notifList) _notifList.querySelectorAll('.unread').forEach(function(el){ el.classList.remove('unread'); });
                     }
                 });
@@ -133,8 +155,8 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
         _notifList = document.getElementById('notif-list');
         _loadNotifs();
         _pollNotif();
-        setInterval(_pollNotif, 15000);
-        setInterval(_loadNotifs, 30000);
+        setInterval(_pollNotif, 10000);
+        setInterval(_loadNotifs, 20000);
     });
     </script>
 </head>
@@ -433,7 +455,7 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                 <button class="sidebar-toggle" id="sidebarToggle"><i class="fa-solid fa-bars"></i></button>
                 <div class="topnav-search">
                     <i class="fa-solid fa-magnifying-glass"></i>
-                    <input type="text" id="universal-search-input" placeholder="Search students, teachers, batches..."
+                    <input type="text" id="universal-search-input" placeholder="<?= $role === 'student' ? 'Search teachers, subjects, classes, materials...' : 'Search students, teachers, subjects, batches...' ?>"
                         autocomplete="off">
                     <div id="universal-search-results"></div>
                 </div>
@@ -446,6 +468,49 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
 
                         if (!searchInput || !searchResults) return;
 
+                        const escapeSearchHtml = (str) => String(str ?? '')
+                            .replace(/&/g, '&amp;')
+                            .replace(/</g, '&lt;')
+                            .replace(/>/g, '&gt;')
+                            .replace(/"/g, '&quot;');
+
+                        const typeMeta = {
+                            teacher:    { label: 'Teachers',        icon: 'fa-user-tie' },
+                            subject:    { label: 'Subjects',        icon: 'fa-book' },
+                            batch:      { label: 'Classes & Batches', icon: 'fa-layer-group' },
+                            live_class: { label: 'Live Classes',    icon: 'fa-video' },
+                            material:   { label: 'Study Materials', icon: 'fa-file-invoice' },
+                            student:    { label: 'Students',        icon: 'fa-user-graduate' }
+                        };
+
+                        async function runGlobalSearch(query) {
+                            const formData = new URLSearchParams();
+                            formData.append('action', 'global_search');
+                            formData.append('q', query);
+
+                            const endpoints = [
+                                window.location.href.split('#')[0],
+                                baseUrl + 'php/search.php'
+                            ];
+
+                            for (const ep of endpoints) {
+                                try {
+                                    const res = await fetch(ep, {
+                                        method: 'POST',
+                                        credentials: 'same-origin',
+                                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                                        body: formData.toString()
+                                    });
+                                    if (!res.ok) continue;
+                                    const data = await res.json();
+                                    if (Array.isArray(data)) return data;
+                                } catch (e) {
+                                    // Try fallback endpoint
+                                }
+                            }
+                            return [];
+                        }
+
                         searchInput.addEventListener('input', (e) => {
                             clearTimeout(searchTimeout);
                             const query = e.target.value.trim();
@@ -453,50 +518,44 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                                 searchResults.classList.remove('active');
                                 return;
                             }
-                            searchTimeout = setTimeout(() => {
-                                fetch(baseUrl + 'php/search.php?q=' + encodeURIComponent(query))
-                                    .then(res => res.json())
-                                    .then(data => {
-                                        if (data && data.length > 0) {
-                                            let html = '';
-                                            const grouped = data.reduce((acc, obj) => {
-                                                (acc[obj.type] = acc[obj.type] || []).push(obj);
-                                                return acc;
-                                            }, {});
+                            searchTimeout = setTimeout(async () => {
+                                try {
+                                    const data = await runGlobalSearch(query);
+                                    if (data && data.length > 0) {
+                                        let html = '';
+                                        const grouped = data.reduce((acc, obj) => {
+                                            (acc[obj.type] = acc[obj.type] || []).push(obj);
+                                            return acc;
+                                        }, {});
 
-                                            for (const type in grouped) {
-                                                let label = type === 'material' ? 'Study Materials' : type.charAt(0).toUpperCase() + type.slice(1) + 's';
-                                                html += `<div class="search-section-title">${label}</div>`;
-                                                grouped[type].forEach(item => {
-                                                    const icon = type === 'student' ? 'fa-user-graduate' : (type === 'teacher' ? 'fa-user-tie' : (type === 'batch' ? 'fa-layer-group' : 'fa-file-invoice'));
-                                                    const role = '<?= $_SESSION['role'] ?>';
-                                                    const slug = type === 'material' ? 'materials.php' : (type === 'teacher' || type === 'student' ? type + 's.php' : (role === 'student' ? 'classes.php' : 'batches.php'));
-                                                    const url = baseUrl + role + '/' + slug + '?q=' + encodeURIComponent(item.name);
+                                        for (const type in grouped) {
+                                            const meta = typeMeta[type] || { label: type.charAt(0).toUpperCase() + type.slice(1) + 's', icon: 'fa-search' };
+                                            html += `<div class="search-section-title">${escapeSearchHtml(meta.label)}</div>`;
+                                            grouped[type].forEach(item => {
+                                                const role = '<?= $_SESSION['role'] ?>';
+                                                const fallbackSlug = type === 'material' ? 'materials.php' : (type === 'teacher' || type === 'student' ? type + 's.php' : (role === 'student' ? 'classes.php' : 'batches.php'));
+                                                const url = item.url ? (baseUrl + item.url) : (baseUrl + role + '/' + fallbackSlug + '?q=' + encodeURIComponent(item.name));
 
-                                                    html += `
-                                                <a href="${url}" class="search-result-item">
-                                                    <div class="search-result-icon"><i class="fa-solid ${icon}"></i></div>
+                                                html += `
+                                                <a href="${escapeSearchHtml(url)}" class="search-result-item">
+                                                    <div class="search-result-icon"><i class="fa-solid ${meta.icon}"></i></div>
                                                     <div class="search-result-info">
-                                                        <span class="search-result-name">${item.name}</span>
-                                                        <span class="search-result-meta">${item.email || item.extra || ''}</span>
+                                                        <span class="search-result-name">${escapeSearchHtml(item.name)}</span>
+                                                        <span class="search-result-meta">${escapeSearchHtml(item.email || item.extra || '')}</span>
                                                     </div>
-                                                </a>
-                                            `;
-                                                });
-                                            }
-                                            searchResults.innerHTML = html;
-                                            searchResults.classList.add('active');
-                                        } else if (query.length >= 2) {
-                                            searchResults.innerHTML = '<div class="empty-msg">No results found for "' + query + '"</div>';
-                                            searchResults.classList.add('active');
-                                        } else {
-                                            searchResults.classList.remove('active');
+                                                </a>`;
+                                            });
                                         }
-                                    })
-                                    .catch(err => {
-                                        console.error('Search failed:', err);
-                                    });
-                            }, 400);
+                                        searchResults.innerHTML = html;
+                                        searchResults.classList.add('active');
+                                    } else {
+                                        searchResults.innerHTML = `<div class="empty-msg">No results found for "${escapeSearchHtml(query)}"</div>`;
+                                        searchResults.classList.add('active');
+                                    }
+                                } catch (err) {
+                                    console.error('Search failed:', err);
+                                }
+                            }, 300);
                         });
 
                         document.addEventListener('click', (e) => {
@@ -513,7 +572,7 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                     </button>
                     <!-- Notifications -->
                     <div class="dropdown" id="notifDropdown">
-                        <button class="icon-btn neumorphic" onclick="toggleDropdown('notifDropdown')">
+                        <button class="icon-btn neumorphic" onclick="toggleDropdown('notifDropdown'); if (window._loadNotifs) _loadNotifs();">
                             <i class="fa-regular fa-bell"></i>
                             <?php if ($notif_count > 0): ?>
                                 <span class="badge"><?= $notif_count ?></span>

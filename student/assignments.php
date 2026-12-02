@@ -40,16 +40,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'submit') {
         $stmt = $conn->prepare("INSERT INTO submissions (assignment_id, student_id, file_path, remarks, status) VALUES (?,?,?,?,?)");
         $stmt->bind_param('iisss', $aid, $sid, $file_path, $rem, $st);
         if ($stmt->execute()) {
+            require_once __DIR__ . '/../includes/notification_helper.php';
+            notifyAssignmentSubmitted($conn, $aid, (string)($_SESSION['name'] ?? 'Student'));
             header("Location: assignments.php?success=1");
             exit;
         }
     }
 }
 
+// Ensure submissions table has feedback column
+$subColCheck = $conn->query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'submissions' AND COLUMN_NAME = 'feedback'");
+if ($subColCheck && $subColCheck->num_rows === 0) {
+    $conn->query("ALTER TABLE submissions ADD COLUMN feedback TEXT NULL AFTER marks");
+}
+
 // All assignments for enrolled batches
 $assignments = $conn->query("
     SELECT a.*, b.name as batch_name, sub2.name as subject_name,
-           sub.id as submission_id, sub.status as sub_status, sub.marks, sub.submitted_at, sub.file_path as sub_file
+           sub.id as submission_id, sub.status as sub_status, sub.marks, sub.feedback as sub_feedback, sub.submitted_at, sub.file_path as sub_file
     FROM assignments a
     JOIN batch_students bs ON bs.batch_id = a.batch_id
     JOIN batches b ON b.id = a.batch_id
@@ -97,7 +105,12 @@ require_once '../includes/header.php';
                         <span class="badge-pill badge-warning">Not Submitted</span>
                         <?php endif; ?>
                     </td>
-                    <td><?= $is_submitted && $a['marks'] !== null ? $a['marks'] : '—' ?></td>
+                    <td>
+                        <?= $is_submitted && $a['marks'] !== null ? '<strong>' . htmlspecialchars($a['marks']) . '</strong>' : '—' ?>
+                        <?php if ($is_submitted && !empty($a['sub_feedback'])): ?>
+                        <br><small style="color:var(--text-secondary);"><?= htmlspecialchars($a['sub_feedback']) ?></small>
+                        <?php endif; ?>
+                    </td>
                     <td>
                         <?php if (!$is_submitted): ?>
                         <button class="btn btn-primary btn-sm" onclick="openSubmitModal(<?= $a['id'] ?>, '<?= addslashes($a['title']) ?>')"><i class="fa-solid fa-upload"></i> Submit</button>

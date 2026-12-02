@@ -25,6 +25,7 @@ $action = $_POST['action'] ?? '';
 if ($action === 'fetch' || $action === 'send') {
     $me = $_SESSION['user_id'];
     header('Content-Type: application/json');
+    require_once __DIR__ . '/../includes/notification_helper.php';
 
     if ($action === 'fetch') {
         $with = (int)($_POST['with'] ?? 0);
@@ -32,8 +33,10 @@ if ($action === 'fetch' || $action === 'send') {
         if (!$with && !$batch_id) { echo json_encode(['error' => 'missing']); exit; }
         if ($with) {
             $conn->query("UPDATE messages SET is_read = 1 WHERE sender_id = $with AND receiver_id = $me");
+            markMessageNotificationsRead($conn, $me, $with, 0);
             $sql = "SELECT m.*, u.name as sender_name FROM messages m JOIN users u ON m.sender_id = u.id WHERE (m.sender_id = $me AND m.receiver_id = $with) OR (m.sender_id = $with AND m.receiver_id = $me) ORDER BY m.sent_at ASC";
         } else {
+            markMessageNotificationsRead($conn, $me, 0, $batch_id);
             $sql = "SELECT m.*, u.name as sender_name FROM messages m JOIN users u ON m.sender_id = u.id WHERE m.batch_id = $batch_id ORDER BY m.sent_at ASC";
         }
         $res = $conn->query($sql);
@@ -55,11 +58,7 @@ if ($action === 'fetch' || $action === 'send') {
             }
             $param2 = $batch_id ?: $receiver;
             if ($stmt && $stmt->bind_param('iis', $me, $param2, $text) && $stmt->execute()) {
-                if (!$batch_id && $receiver) {
-                    $sname = $conn->real_escape_string($_SESSION['name']);
-                    $preview = $conn->real_escape_string(mb_substr($text, 0, 50));
-                    $conn->query("INSERT INTO notifications (user_id, title, message, type) VALUES ($receiver, 'New Message', '$sname: $preview', 'info')");
-                }
+                notifyNewMessage($conn, (int)$me, (string)($_SESSION['name'] ?? 'Student'), $receiver, $batch_id, $text);
                 echo json_encode(['success' => true]); exit;
             }
         }

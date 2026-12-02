@@ -26,14 +26,31 @@ if (!$assignment) {
     exit;
 }
 
+// Ensure submissions table has feedback column
+$subColCheck = $conn->query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'submissions' AND COLUMN_NAME = 'feedback'");
+if ($subColCheck && $subColCheck->num_rows === 0) {
+    $conn->query("ALTER TABLE submissions ADD COLUMN feedback TEXT NULL AFTER marks");
+}
+
 $msg = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'grade') {
     $sid = (int)$_POST['submission_id'];
-    $marks = mysqli_real_escape_string($conn, $_POST['marks']);
-    $feedback = mysqli_real_escape_string($conn, $_POST['feedback'] ?? '');
-    
-    $conn->query("UPDATE submissions SET marks='$marks', feedback='$feedback', status='graded' WHERE id=$sid");
-    $msg = '<div class="alert alert-success">Submission graded successfully!</div>';
+    $rawMarks = trim((string)($_POST['marks'] ?? ''));
+    $rawFeedback = trim((string)($_POST['feedback'] ?? ''));
+
+    if (!is_numeric($rawMarks)) {
+        $msg = '<div class="alert alert-danger">Please enter a numeric mark (e.g. 85).</div>';
+    } else {
+        $marksVal = (float)$rawMarks;
+        $stmt = $conn->prepare("UPDATE submissions SET marks=?, feedback=?, status='graded' WHERE id=?");
+        if ($stmt && $stmt->bind_param('dsi', $marksVal, $rawFeedback, $sid) && $stmt->execute()) {
+            require_once __DIR__ . '/../includes/notification_helper.php';
+            notifyAssignmentGraded($conn, $sid, $rawMarks, $rawFeedback);
+            $msg = '<div class="alert alert-success">Submission graded successfully!</div>';
+        } else {
+            $msg = '<div class="alert alert-danger">Could not save grade: ' . htmlspecialchars($conn->error) . '</div>';
+        }
+    }
 }
 
 $submissions = $conn->query("
@@ -103,7 +120,7 @@ $submissions = $conn->query("
                     </td>
                     <td><small style="color:var(--text-secondary);"><?= mb_strimwidth($s['feedback'] ?? '', 0, 30, '...') ?></small></td>
                     <td>
-                        <button class="btn btn-primary btn-sm" onclick="openGradeModal(<?= $s['id'] ?>, '<?= $s['marks'] ?? '' ?>', '<?= addslashes(htmlspecialchars($s['feedback'] ?? '')) ?>')">
+                        <button class="btn btn-primary btn-sm" onclick='openGradeModal(<?= $s['id'] ?>, <?= json_encode((string)($s['marks'] ?? '')) ?>, <?= json_encode((string)($s['feedback'] ?? '')) ?>)'>
                             <i class="fa-solid fa-pen-to-square"></i> Grade
                         </button>
                     </td>
@@ -126,7 +143,7 @@ $submissions = $conn->query("
             <input type="hidden" name="submission_id" id="modal_sub_id">
             <div class="form-group">
                 <label>Marks / Score *</label>
-                <input name="marks" id="modal_marks" class="form-control" placeholder="e.g. 85 or A+" required>
+                <input type="number" step="0.01" min="0" max="999.99" name="marks" id="modal_marks" class="form-control" placeholder="e.g. 85" required>
             </div>
             <div class="form-group" style="margin-top:15px;">
                 <label>Teacher's Feedback</label>

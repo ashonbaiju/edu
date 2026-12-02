@@ -77,6 +77,8 @@ if (($receiver || $batch_id) && !empty($text)) {
     }
     
     if ($stmt->execute()) {
+        require_once __DIR__ . '/includes/notification_helper.php';
+        notifyNewMessage($conn, (int)$me, (string)($_SESSION['name'] ?? 'User'), $receiver, $batch_id, $text);
         jsonOut(['success' => true]);
     } else {
         jsonOut(['success' => false, 'error' => $stmt->error]);

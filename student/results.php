@@ -11,23 +11,23 @@ $where     = $subject_f ? "AND e.subject_id=$subject_f" : '';
 $results = $conn->query("
     SELECT r.*, e.title as exam_title, e.total_marks, e.exam_type, e.exam_date,
            sub.name as subject_name
-    FROM examination_results r
-    JOIN examinations e ON r.exam_id = e.id
+    FROM results r
+    JOIN exams e ON r.exam_id = e.id
     LEFT JOIN subjects sub ON e.subject_id = sub.id
     WHERE r.student_id = $sid $where
     ORDER BY r.created_at DESC
 ");
 
-$subjects = $conn->query("SELECT DISTINCT sub.id, sub.name FROM subjects sub JOIN examinations e ON e.subject_id=sub.id JOIN examination_results r ON r.exam_id=e.id WHERE r.student_id=$sid ORDER BY sub.name");
+$subjects = $conn->query("SELECT DISTINCT sub.id, sub.name FROM subjects sub JOIN exams e ON e.subject_id=sub.id JOIN results r ON r.exam_id=e.id WHERE r.student_id=$sid ORDER BY sub.name");
 
 // Overall stats
 $stats_query = $conn->query("
     SELECT COUNT(*) as total_exams,
-           AVG(r.marks_obtained/e.total_marks*100) as avg_pct,
-           MAX(r.marks_obtained/e.total_marks*100) as best_pct,
-           MIN(r.marks_obtained/e.total_marks*100) as worst_pct
-    FROM examination_results r
-    JOIN examinations e ON r.exam_id=e.id
+           AVG(r.marks_obtained/NULLIF(e.total_marks,0)*100) as avg_pct,
+           MAX(r.marks_obtained/NULLIF(e.total_marks,0)*100) as best_pct,
+           MIN(r.marks_obtained/NULLIF(e.total_marks,0)*100) as worst_pct
+    FROM results r
+    JOIN exams e ON r.exam_id=e.id
     WHERE r.student_id=$sid
 ");
 $stats = $stats_query ? $stats_query->fetch_assoc() : [

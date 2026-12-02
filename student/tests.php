@@ -6,8 +6,14 @@ $student = $conn->query("SELECT s.id FROM students s WHERE s.user_id=$uid")->fet
 $sid     = $student['id'];
 $msg     = '';
 
+// Ensure test_questions has the 'type' column for MCQ/Text questions
+$tqCol = $conn->query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'test_questions' AND COLUMN_NAME = 'type'");
+if ($tqCol && $tqCol->num_rows === 0) {
+    $conn->query("ALTER TABLE test_questions ADD COLUMN type ENUM('mcq','text') NOT NULL DEFAULT 'mcq' AFTER exam_id");
+}
+
 // Handle test submission
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'submit_test') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'submit_test') {
     $exam_id = (int)$_POST['exam_id'];
     $questions = $conn->query("SELECT id, type, correct_answer, marks FROM test_questions WHERE exam_id=$exam_id");
     $score = 0; $total = 0;
@@ -15,11 +21,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'submit_test')
     while ($q = $questions->fetch_assoc()) {
         $given = $_POST['answer_'.$q['id']] ?? '';
         $answers[$q['id']] = $given;
-        // Basic grading: match correct answer for MCQ. Text answers require manual review but we assume 0 auto-score for text initially.
-        if ($q['type'] === 'mcq' && $given === $q['correct_answer']) {
+        $qType = $q['type'] ?? 'mcq';
+        // Basic grading: match correct answer for MCQ. Text answers require manual review.
+        if ($qType === 'mcq' && $given === $q['correct_answer']) {
             $score += $q['marks'];
         }
-        $total += $q['marks']; // Change from total++ to total+marks to make things correct
+        $total += $q['marks'];
     }
     $answers_json = json_encode($answers);
     // Check not already attempted
@@ -29,13 +36,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'submit_test')
         $stmt->bind_param('iisdi', $sid, $exam_id, $answers_json, $score, $total);
         $stmt->execute();
         // Also record in results
-        $exam = $conn->query("SELECT total_marks FROM examinations WHERE id=$exam_id")->fetch_assoc();
+        $exam = $conn->query("SELECT total_marks FROM exams WHERE id=$exam_id")->fetch_assoc();
         if ($exam) {
-            $pct = $exam['total_marks'] > 0 ? round(($score/$exam['total_marks'])*100) : 0;
+            $denom = $total > 0 ? $total : (int)$exam['total_marks'];
+            $pct = $denom > 0 ? round(($score / $denom) * 100) : 0;
             $grade = $pct>=90?'A+':($pct>=80?'A':($pct>=70?'B+':($pct>=60?'B':($pct>=50?'C':($pct>=40?'D':'F')))));
-            $r_check = $conn->query("SELECT id FROM examination_results WHERE exam_id=$exam_id AND student_id=$sid");
-            if ($r_check->num_rows === 0) {
-                $stmt2 = $conn->prepare("INSERT INTO examination_results (student_id, exam_id, marks_obtained, grade_letter) VALUES (?,?,?,?)");
+            $r_check = $conn->query("SELECT id FROM results WHERE exam_id=$exam_id AND student_id=$sid");
+            if ($r_check && $r_check->num_rows === 0) {
+                $stmt2 = $conn->prepare("INSERT INTO results (student_id, exam_id, marks_obtained, grade_letter) VALUES (?,?,?,?)");
                 $stmt2->bind_param('iids', $sid, $exam_id, $score, $grade);
                 $stmt2->execute();
             }
@@ -46,16 +54,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'submit_test')
     }
 }
 
-// Get exams (exams that have questions and are mapped to student's batches)
+// Get exams mapped to student's enrolled batches (or general exams with batch_id IS NULL)
 $view_exam = (int)($_GET['exam'] ?? 0);
 $tests = $conn->query("
     SELECT e.*, sub.name as subject_name, b.name as batch_name,
            (SELECT COUNT(*) FROM test_questions WHERE exam_id=e.id) as q_count,
            (SELECT id FROM test_attempts WHERE exam_id=e.id AND student_id=$sid) as attempted
-    FROM examinations e
+    FROM exams e
     LEFT JOIN batches b ON e.batch_id=b.id
     LEFT JOIN subjects sub ON e.subject_id=sub.id
-    WHERE (SELECT COUNT(*) FROM test_questions WHERE exam_id=e.id) > 0
+    WHERE (e.batch_id IS NULL OR e.batch_id IN (SELECT batch_id FROM batch_students WHERE student_id=$sid))
     ORDER BY e.id DESC
 ");
 ?>
@@ -63,7 +71,7 @@ $tests = $conn->query("
 <?= $msg ?>
 
 <?php if ($view_exam):
-    $exam = $conn->query("SELECT * FROM examinations WHERE id=$view_exam")->fetch_assoc();
+    $exam = $conn->query("SELECT * FROM exams WHERE id=$view_exam")->fetch_assoc();
     $already = $conn->query("SELECT * FROM test_attempts WHERE exam_id=$view_exam AND student_id=$sid")->fetch_assoc();
     $questions = $conn->query("SELECT * FROM test_questions WHERE exam_id=$view_exam ORDER BY id");
     if ($exam && !$already && $questions->num_rows > 0):
@@ -114,8 +122,8 @@ $tests = $conn->query("
             <i class="fa-solid <?= $t['attempted']?'fa-check-circle':'fa-question' ?>"></i>
         </div>
         <h4 style="margin:0 0 6px;"><?= htmlspecialchars($t['title']) ?></h4>
-        <p style="font-size:0.82rem;color:var(--text-secondary);margin:0 0 4px;"><?= htmlspecialchars($t['subject_name'] ?? 'General') ?></p>
-        <p style="font-size:0.82rem;color:var(--text-secondary);margin:0 0 12px;"><?= $t['q_count'] ?> Questions · <?= $t['total_marks'] ?> Marks</p>
+        <p style="font-size:0.82rem;color:var(--text-secondary);margin:0 0 4px;"><?= htmlspecialchars($t['subject_name'] ?? 'General') ?><?= !empty($t['batch_name']) ? ' · ' . htmlspecialchars($t['batch_name']) : '' ?></p>
+        <p style="font-size:0.82rem;color:var(--text-secondary);margin:0 0 12px;"><?= $t['q_count'] ?> Questions · <?= $t['total_marks'] ?> Marks<?= !empty($t['exam_date']) ? ' · ' . date('M d, Y', strtotime($t['exam_date'])) : '' ?></p>
         <?php if ($t['attempted']): ?>
         <span class="badge-pill badge-success">Completed</span>
         <?php elseif ($t['q_count'] > 0): ?>

@@ -12,8 +12,11 @@ if (isset($_GET['graded'])) $msg = '<div class="alert alert-success">Graded!</di
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
+    require_once __DIR__ . '/../includes/notification_helper.php';
     if ($action === 'create') {
-        $title = $_POST['title']; $desc = $_POST['description']; $bid = (int)$_POST['batch_id']; $due = $_POST['due_date']; $uid = $_SESSION['user_id'];
+        $title = $_POST['title']; $desc = $_POST['description']; $bid = (int)$_POST['batch_id'];
+        $due = trim((string)($_POST['due_date'] ?? '')) ?: null;
+        $uid = $_SESSION['user_id'];
         $file_path = '';
         if (!empty($_FILES['file']['name'])) {
             $ext = pathinfo($_FILES['file']['name'], PATHINFO_EXTENSION);
@@ -27,24 +30,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = $conn->prepare("INSERT INTO assignments (title,description,batch_id,due_date,file_path,created_by) VALUES (?,?,?,?,?,?)");
         $stmt->bind_param('ssissi', $title, $desc, $bid, $due, $file_path, $uid); 
         if ($stmt->execute()) {
-            // Notify all students enrolled in this batch
-            $bStudents = $conn->query("SELECT s.user_id FROM batch_students bs JOIN students s ON bs.student_id = s.id WHERE bs.batch_id = $bid");
-            if ($bStudents) {
-                $nTitle = 'New Assignment: ' . $title;
-                $nMsg = 'Due date: ' . ($due ? date('M d, Y', strtotime($due)) : 'N/A');
-                $nStmt = $conn->prepare("INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, 'info')");
-                while ($st = $bStudents->fetch_assoc()) {
-                    $stUid = (int)$st['user_id'];
-                    $nStmt->bind_param('iss', $stUid, $nTitle, $nMsg);
-                    $nStmt->execute();
-                }
-            }
+            notifyAssignmentCreated($conn, $bid, $title, $due);
             header("Location: assignments.php?success=1");
             exit;
         }
     } elseif ($action === 'grade') {
         $sub_id = (int)$_POST['submission_id']; $marks = floatval($_POST['marks']);
         if ($conn->query("UPDATE submissions SET marks=$marks, status='graded' WHERE id=$sub_id")) {
+            notifyAssignmentGraded($conn, $sub_id, (string)$marks);
             header("Location: assignments.php?graded=1");
             exit;
         }

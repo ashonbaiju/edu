@@ -26,6 +26,7 @@ while ($row = $sq->fetch_assoc()) $my_subject_ids[] = $row['subject_id'];
 
 $subject_f = (int)($_GET['subject_id'] ?? 0);
 $type_f    = $_GET['type'] ?? '';
+$search_q  = trim($_GET['q'] ?? '');
 
 $where = '';
 if ($my_subject_ids) {
@@ -36,13 +37,17 @@ if ($my_subject_ids) {
 }
 if ($subject_f) $where .= " AND m.subject_id=$subject_f";
 if ($type_f)    $where .= " AND m.type='" . $conn->real_escape_string($type_f) . "'";
+if ($search_q !== '') {
+    $sq_esc = $conn->real_escape_string($search_q);
+    $where .= " AND (m.title LIKE '%$sq_esc%' OR m.description LIKE '%$sq_esc%' OR sub.name LIKE '%$sq_esc%')";
+}
 
 $materials = $conn->query("SELECT m.*, sub.name as subject_name, u.name as uploader_name FROM study_materials m LEFT JOIN subjects sub ON m.subject_id=sub.id LEFT JOIN users u ON m.uploaded_by=u.id $where ORDER BY m.created_at DESC");
 $subjects  = $conn->query("SELECT * FROM subjects ORDER BY name");
 
-$total_res = $conn->query("SELECT COUNT(*) as c FROM study_materials $where");
+$total_res = $conn->query("SELECT COUNT(*) as c FROM study_materials m LEFT JOIN subjects sub ON m.subject_id=sub.id $where");
 $total     = $total_res ? ($total_res->fetch_assoc()['c'] ?? 0) : 0;
-$total_dl_res = $conn->query("SELECT SUM(download_count) as s FROM study_materials $where");
+$total_dl_res = $conn->query("SELECT SUM(m.download_count) as s FROM study_materials m LEFT JOIN subjects sub ON m.subject_id=sub.id $where");
 $total_dl  = $total_dl_res ? ($total_dl_res->fetch_assoc()['s'] ?? 0) : 0;
 ?>
 <div class="page-header"><div><h1>Study Materials</h1><p>Download notes, PDFs and learning resources</p></div></div>
@@ -55,6 +60,9 @@ $total_dl  = $total_dl_res ? ($total_dl_res->fetch_assoc()['s'] ?? 0) : 0;
 <!-- Filters -->
 <div class="form-card" style="margin-bottom:20px;padding:16px 22px;">
     <form method="GET" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;">
+        <div class="form-group" style="flex:1;min-width:180px;"><label>Search</label>
+            <input type="text" name="q" class="form-control" value="<?= htmlspecialchars($search_q) ?>" placeholder="Search notes, topics...">
+        </div>
         <div class="form-group" style="flex:1;min-width:160px;"><label>Subject</label>
             <select name="subject_id" class="form-control" onchange="this.form.submit()">
                 <option value="">All Subjects</option>
@@ -72,6 +80,7 @@ $total_dl  = $total_dl_res ? ($total_dl_res->fetch_assoc()['s'] ?? 0) : 0;
                 <option value="link"  <?=$type_f==='link' ?'selected':''?>>Link</option>
             </select>
         </div>
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
         <a href="materials.php" class="btn btn-outline btn-sm">Reset</a>
     </form>
 </div>

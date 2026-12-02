@@ -8,9 +8,12 @@ $msg = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_msg'])) {
     $receiver = (int)$_POST['receiver_id'];
-    $message  = $conn->real_escape_string(trim($_POST['message']));
+    $rawText  = trim($_POST['message']);
+    $message  = $conn->real_escape_string($rawText);
     if ($receiver && $message) {
         $conn->query("INSERT INTO messages (sender_id, receiver_id, message) VALUES ($pid, $receiver, '$message')");
+        require_once __DIR__ . '/../includes/notification_helper.php';
+        notifyNewMessage($conn, (int)$pid, (string)($_SESSION['name'] ?? 'Parent'), $receiver, 0, $rawText);
         $msg = '<div class="alert alert-success"><i class="fa-solid fa-check-circle"></i> Message sent!</div>';
     }
 }

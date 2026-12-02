@@ -42,6 +42,46 @@ if (isset($_POST['action']) && $_POST['action'] === 'edubot_chat') {
     exit;
 }
 
+// ── Self-contained Global Search API (POST to active page bypasses InfinityFree proxy blocks) ──
+if (isset($_POST['action']) && $_POST['action'] === 'global_search') {
+    header('Content-Type: application/json; charset=UTF-8');
+    if (!isset($_SESSION['user_id']) || !$conn || $conn->connect_error) {
+        echo json_encode([]);
+        exit;
+    }
+    require_once __DIR__ . '/search_helper.php';
+    $q = (string)($_POST['q'] ?? '');
+    echo json_encode(performGlobalSearch($conn, $q, (string)($_SESSION['role'] ?? ''), (int)$_SESSION['user_id']));
+    exit;
+}
+
+// ── Self-contained Notification API (POST to active page bypasses InfinityFree proxy blocks) ──
+if (isset($_POST['action']) && in_array($_POST['action'], ['notif_count', 'notif_list', 'notif_mark_read'], true)) {
+    header('Content-Type: application/json; charset=UTF-8');
+    if (!isset($_SESSION['user_id']) || !$conn || $conn->connect_error) {
+        echo json_encode($_POST['action'] === 'notif_list' ? [] : ['count' => 0, 'success' => false]);
+        exit;
+    }
+    require_once __DIR__ . '/notification_helper.php';
+    ensureNotificationsTable($conn);
+    $nUid = (int)$_SESSION['user_id'];
+    if ($_POST['action'] === 'notif_count') {
+        $r = $conn->query("SELECT COUNT(*) as c FROM notifications WHERE user_id=$nUid AND is_read=0");
+        echo json_encode(['count' => $r ? (int)$r->fetch_assoc()['c'] : 0]);
+    } elseif ($_POST['action'] === 'notif_list') {
+        $data = [];
+        $r = $conn->query("SELECT * FROM notifications WHERE user_id=$nUid ORDER BY created_at DESC LIMIT 20");
+        if ($r) {
+            while ($row = $r->fetch_assoc()) $data[] = $row;
+        }
+        echo json_encode($data);
+    } else {
+        $conn->query("UPDATE notifications SET is_read=1 WHERE user_id=$nUid");
+        echo json_encode(['success' => true]);
+    }
+    exit;
+}
+
 function isLoggedIn() {
     return isset($_SESSION['user_id']);
 }

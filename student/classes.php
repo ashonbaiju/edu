@@ -138,7 +138,18 @@ $all_teachers = $conn->query("SELECT t.id, u.name FROM teachers t JOIN users u O
 
 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;">
     <?php if ($all_batches->num_rows === 0): ?>
-    <div style="grid-column:1/-1;"><p class="empty-msg">No batches found matching your criteria.</p></div>
+    <div style="grid-column:1/-1;text-align:center;padding:30px;">
+        <p class="empty-msg">No active batches found matching your criteria.</p>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:12px;">
+            <?php if ($sub_f): ?>
+            <a href="materials.php?subject_id=<?= $sub_f ?>" class="btn btn-secondary btn-sm"><i class="fa-solid fa-book-open"></i> View Subject Materials</a>
+            <?php endif; ?>
+            <?php if ($tch_f): ?>
+            <a href="book-session.php" class="btn btn-secondary btn-sm"><i class="fa-solid fa-calendar-plus"></i> Book 1:1 Session</a>
+            <?php endif; ?>
+            <a href="?tab=browse" class="btn btn-outline btn-sm">Show All Batches</a>
+        </div>
+    </div>
     <?php else: while ($b = $all_batches->fetch_assoc()):
         $fill = $b['max_students'] > 0 ? round(($b['enrolled']/$b['max_students'])*100) : 0;
         $full = $b['enrolled'] >= $b['max_students'];

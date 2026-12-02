@@ -6,8 +6,8 @@ require_once '_parent_helper.php';
 $results = $conn->query("
     SELECT r.*, e.title as exam_title, e.total_marks, e.pass_marks, e.exam_type,
            sub.name as subject_name, e.exam_date
-    FROM examination_results r
-    JOIN examinations e ON r.exam_id=e.id
+    FROM results r
+    JOIN exams e ON r.exam_id=e.id
     LEFT JOIN subjects sub ON e.subject_id=sub.id
     WHERE r.student_id=$sid
     ORDER BY e.exam_date DESC, r.created_at DESC
@@ -15,8 +15,8 @@ $results = $conn->query("
 
 // Subject-wise averages
 $subj_avg = $conn->query("
-    SELECT sub.name, AVG(r.marks_obtained/e.total_marks*100) as avg_pct, COUNT(*) as cnt
-    FROM examination_results r JOIN examinations e ON r.exam_id=e.id
+    SELECT sub.name, AVG(r.marks_obtained/NULLIF(e.total_marks,0)*100) as avg_pct, COUNT(*) as cnt
+    FROM results r JOIN exams e ON r.exam_id=e.id
     LEFT JOIN subjects sub ON e.subject_id=sub.id
     WHERE r.student_id=$sid
     GROUP BY sub.id

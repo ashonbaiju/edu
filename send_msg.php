@@ -38,6 +38,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         
         if ($stmt->execute()) {
+            require_once __DIR__ . '/includes/notification_helper.php';
+            notifyNewMessage($conn, (int)$me, (string)($_SESSION['name'] ?? 'User'), $receiver, $batch_id, $text);
             header('Content-Type: application/json');
             echo json_encode(['success' => true]);
             exit;

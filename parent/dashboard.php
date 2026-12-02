@@ -22,7 +22,7 @@ $total_att = fetchVal($conn, "SELECT COUNT(*) FROM attendance WHERE student_id=$
 $att_pct = $total_att > 0 ? round(($present / $total_att) * 100) : 0;
 
 // Use NULLIF to prevent division by zero
-$avg_marks = fetchVal($conn, "SELECT AVG(r.marks_obtained / NULLIF(e.total_marks, 0) * 100) FROM examination_results r JOIN examinations e ON r.exam_id=e.id WHERE r.student_id=$sid");
+$avg_marks = fetchVal($conn, "SELECT AVG(r.marks_obtained / NULLIF(e.total_marks, 0) * 100) FROM results r JOIN exams e ON r.exam_id=e.id WHERE r.student_id=$sid");
 $avg_marks = round($avg_marks, 1);
 
 $unpaid_fees = fetchVal($conn, "SELECT COUNT(*) FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue')");
@@ -48,7 +48,7 @@ if (!$upcoming) die("Query Error (Upcoming): " . $conn->error);
 // ── Recent Results ──
 $results = $conn->query("
     SELECT r.*, e.title as exam_title, sub.name as subject_name, e.total_marks
-    FROM examination_results r JOIN examinations e ON r.exam_id=e.id
+    FROM results r JOIN exams e ON r.exam_id=e.id
     LEFT JOIN subjects sub ON e.subject_id=sub.id
     WHERE r.student_id=$sid ORDER BY r.created_at DESC LIMIT 5
 ");

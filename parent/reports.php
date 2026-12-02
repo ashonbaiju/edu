@@ -12,7 +12,7 @@ $att_pct = $total_att > 0 ? round(($present / $total_att) * 100) : 0;
 $subj_perf = $conn->query("
     SELECT sub.name, AVG(r.marks_obtained/NULLIF(e.total_marks,0)*100) as avg_pct, COUNT(*) as cnt,
            MAX(r.marks_obtained/NULLIF(e.total_marks,0)*100) as best, MIN(r.marks_obtained/NULLIF(e.total_marks,0)*100) as worst
-    FROM examination_results r JOIN examinations e ON r.exam_id=e.id
+    FROM results r JOIN exams e ON r.exam_id=e.id
     LEFT JOIN subjects sub ON e.subject_id=sub.id
     WHERE r.student_id=$sid GROUP BY sub.id ORDER BY avg_pct DESC
 ");
@@ -26,13 +26,13 @@ $month_trend = $conn->query("
 ");
 
 // Overall averages
-$overall_avg = $conn->query("SELECT AVG(r.marks_obtained/NULLIF(e.total_marks,0)*100) as avg_pct FROM examination_results r JOIN examinations e ON r.exam_id=e.id WHERE r.student_id=$sid")->fetch_assoc()['avg_pct'] ?? 0;
+$overall_avg = $conn->query("SELECT AVG(r.marks_obtained/NULLIF(e.total_marks,0)*100) as avg_pct FROM results r JOIN exams e ON r.exam_id=e.id WHERE r.student_id=$sid")->fetch_assoc()['avg_pct'] ?? 0;
 
 // Exam trend (last 10 exams)
 $exam_trend = $conn->query("
     SELECT e.title, r.marks_obtained, e.total_marks, e.exam_date,
            (r.marks_obtained/NULLIF(e.total_marks,0)*100) as pct
-    FROM examination_results r JOIN examinations e ON r.exam_id=e.id
+    FROM results r JOIN exams e ON r.exam_id=e.id
     WHERE r.student_id=$sid
     ORDER BY e.exam_date ASC LIMIT 10
 ");
