@@ -1,45 +1,80 @@
 <?php
 require_once '../includes/header.php';
 requireRole('student');
+require_once '../includes/ml_predictor.php';
+
 $student = $conn->query("SELECT s.* FROM students s WHERE s.user_id={$_SESSION['user_id']}")->fetch_assoc();
-$sid = $student['id'];
+$sid = (int)$student['id'];
 
-// Generate AI prediction (simple logic based on attendance + avg marks)
-$att_res = $conn->query("SELECT COUNT(*) as total, SUM(status='present') as present FROM attendance WHERE student_id=$sid");
-$att_data = $att_res ? $att_res->fetch_assoc() : ['total' => 0, 'present' => 0];
-$att_pct = ($att_data['total'] ?? 0) > 0 ? round(($att_data['present']/$att_data['total'])*100) : 0;
+$ml = mlPredictStudent($conn, $sid);
+$fx = $ml['db_features'];
+$score = (float)$ml['predicted_score'];
+$grade = $ml['grade'];
+$risk  = $ml['risk'];
 
-$avg_res = $conn->query("SELECT AVG(r.marks_obtained/e.total_marks*100) as avg FROM results r JOIN exams e ON r.exam_id=e.id WHERE r.student_id=$sid");
-$avg_marks = $avg_res ? ($avg_res->fetch_assoc()['avg'] ?? 0) : 0;
-$avg_marks = round($avg_marks, 1);
+$att_pct     = round($fx['attendance_percent'], 1);
+$exam_pct    = round($fx['exam_mark_percent'], 1);
+$teacher_pct = round($fx['teacher_Score_percent'], 1);
+$assign_10   = round($fx['assignment_mark_out_of_10'], 2);
+$pending_assignments = (int)$fx['pending_assignments'];
 
-$pend_res = $conn->query("SELECT COUNT(*) as cnt FROM assignments a JOIN batch_students bs ON bs.batch_id=a.batch_id WHERE bs.student_id=$sid AND a.id NOT IN (SELECT assignment_id FROM submissions WHERE student_id=$sid)");
-$pending_assignments = $pend_res ? ($pend_res->fetch_assoc()['cnt'] ?? 0) : 0;
-
-// Simple AI prediction algorithm
-$score = ($att_pct * 0.4) + ($avg_marks * 0.5) + (max(0, 10 - $pending_assignments) * 1);
-if ($score >= 80) { $prediction = ['label' => 'Excellent', 'class' => 'success', 'advice' => 'Outstanding performance! Keep up the great work. Consider taking advanced challenges.', 'chance' => 92]; }
-elseif ($score >= 65) { $prediction = ['label' => 'Good', 'class' => 'info', 'advice' => 'Good progress. Focus on clearing pending assignments to improve further.', 'chance' => 75]; }
-elseif ($score >= 50) { $prediction = ['label' => 'Average', 'class' => 'warning', 'advice' => 'You are at risk. Improve attendance and complete all assignments.', 'chance' => 58]; }
-else { $prediction = ['label' => 'Needs Improvement', 'class' => 'danger', 'advice' => 'Urgent attention required. Contact your teacher and increase study hours immediately.', 'chance' => 35]; }
+if ($score >= 80) {
+    $advice = 'Outstanding trajectory! Maintain your strong attendance, assignments, and exam preparation.';
+} elseif ($score >= 60) {
+    $advice = 'Good progress! Completing pending work and lifting exam/teacher evaluation scores can push you to Excellent (80%+).';
+} elseif ($score >= 40) {
+    $advice = 'Average standing — focus on raising attendance, completing assignments on time, and reviewing exam topics.';
+} else {
+    $advice = 'Needs immediate improvement. Connect with your teachers, attend live classes regularly, and clear pending work.';
+}
 ?>
-<div class="page-header"><div><h1><i class="fa-solid fa-brain" style="color:var(--secondary);"></i> AI Performance Prediction</h1><p>Data-driven insights into your academic progress</p></div></div>
-
-<div class="hero-strip" style="background:linear-gradient(135deg, #6C63FF, #a09af5);">
+<div class="page-header">
     <div>
-        <h2>Predicted Outcome: <?= $prediction['label'] ?></h2>
-        <p><?= $prediction['advice'] ?></p>
-    </div>
-    <div style="text-align:center;">
-        <div style="font-size:3rem;font-weight:800;color:white;"><?= $prediction['chance'] ?>%</div>
-        <p style="opacity:0.8;font-size:0.85rem;">Success Probability</p>
+        <h1><i class="fa-solid fa-brain" style="color:var(--secondary);"></i> AI Performance Prediction</h1>
+        <p>Powered by trained <?= htmlspecialchars($ml['model_name']) ?> ML model<?= $ml['r2_score'] !== null ? ' (R² ' . number_format($ml['r2_score'], 2) . '%)' : '' ?></p>
     </div>
 </div>
 
-<div class="stats-grid" style="grid-template-columns:repeat(3,1fr);">
-    <div class="stat-card"><div class="stat-card-header"><div class="stat-icon green"><i class="fa-solid fa-calendar-check"></i></div></div><div class="stat-value"><?= $att_pct ?>%</div><div class="stat-label">Attendance Rate</div><div class="stat-sub">Weight: 40%</div><div class="progress-bar-wrap" style="margin-top:10px;"><div class="progress-bar success" style="width:<?= $att_pct ?>%"></div></div></div>
-    <div class="stat-card"><div class="stat-card-header"><div class="stat-icon purple"><i class="fa-solid fa-trophy"></i></div></div><div class="stat-value"><?= $avg_marks ?>%</div><div class="stat-label">Average Score</div><div class="stat-sub">Weight: 50%</div><div class="progress-bar-wrap" style="margin-top:10px;"><div class="progress-bar secondary" style="width:<?= $avg_marks ?>%"></div></div></div>
-    <div class="stat-card"><div class="stat-card-header"><div class="stat-icon orange"><i class="fa-solid fa-pen-to-square"></i></div></div><div class="stat-value"><?= $pending_assignments ?></div><div class="stat-label">Pending Assignments</div><div class="stat-sub">Weight: 10%</div></div>
+<div class="hero-strip" style="background:linear-gradient(135deg, #6C63FF, #a09af5);">
+    <div>
+        <h2>Predicted Outcome: <?= htmlspecialchars($grade) ?> (<?= htmlspecialchars($risk) ?>)</h2>
+        <p><?= htmlspecialchars($advice) ?></p>
+    </div>
+    <div style="text-align:center;">
+        <div style="font-size:3rem;font-weight:800;color:white;"><?= number_format($score, 1) ?>%</div>
+        <p style="opacity:0.85;font-size:0.85rem;">ML Predicted Performance</p>
+    </div>
+</div>
+
+<div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));">
+    <div class="stat-card">
+        <div class="stat-card-header"><div class="stat-icon green"><i class="fa-solid fa-calendar-check"></i></div></div>
+        <div class="stat-value"><?= $att_pct ?>%</div>
+        <div class="stat-label">Attendance Rate</div>
+        <div class="stat-sub"><?= $fx['sources']['attendance'] === 'db' ? $fx['attendance_records'] . ' session record(s)' : 'Baseline (no logs yet)' ?></div>
+        <div class="progress-bar-wrap" style="margin-top:10px;"><div class="progress-bar success" style="width:<?= min(100, $att_pct) ?>%"></div></div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-card-header"><div class="stat-icon purple"><i class="fa-solid fa-trophy"></i></div></div>
+        <div class="stat-value"><?= $exam_pct ?>%</div>
+        <div class="stat-label">Exam Score</div>
+        <div class="stat-sub"><?= $fx['sources']['exam'] === 'db' ? $fx['exams_count'] . ' exam(s) averaged' : 'Estimated baseline' ?></div>
+        <div class="progress-bar-wrap" style="margin-top:10px;"><div class="progress-bar secondary" style="width:<?= min(100, $exam_pct) ?>%"></div></div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-card-header"><div class="stat-icon blue"><i class="fa-solid fa-chalkboard-user"></i></div></div>
+        <div class="stat-value"><?= $teacher_pct ?>%</div>
+        <div class="stat-label">Teacher Evaluation</div>
+        <div class="stat-sub"><?= $fx['sources']['teacher'] === 'db' ? 'Graded work & completion' : 'Estimated baseline' ?></div>
+        <div class="progress-bar-wrap" style="margin-top:10px;"><div class="progress-bar primary" style="width:<?= min(100, $teacher_pct) ?>%"></div></div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-card-header"><div class="stat-icon orange"><i class="fa-solid fa-pen-to-square"></i></div></div>
+        <div class="stat-value"><?= $assign_10 ?> / 10</div>
+        <div class="stat-label">Assignment Mark</div>
+        <div class="stat-sub"><?= $pending_assignments ?> pending assignment(s)</div>
+        <div class="progress-bar-wrap" style="margin-top:10px;"><div class="progress-bar warning" style="width:<?= min(100, $assign_10 * 10) ?>%"></div></div>
+    </div>
 </div>
 
 <div class="chart-card">

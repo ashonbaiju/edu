@@ -1,0 +1,4 @@
+Model,R2 Score (%),MAE,RMSE
+XGBoost,98.66,1.64,2.06
+Gradient Boosting,98.58,1.69,2.12
+Random Forest,98.55,1.7,2.14

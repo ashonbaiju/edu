@@ -2,6 +2,14 @@
 /** Parent — Aptitude Results */
 require_once '../includes/header.php';
 require_once '_parent_helper.php';
+require_once '../includes/ml_predictor.php';
+
+// Ensure live XGBoost ML performance prediction is up-to-date for this child
+$mlChildPred = mlPredictStudent($conn, (int)$sid);
+$existingMl = $conn->query("SELECT id, factors FROM ai_predictions WHERE student_id=" . (int)$sid . " AND prediction_type='performance' LIMIT 1")->fetch_assoc();
+if (!$existingMl || strpos((string)$existingMl['factors'], 'assignment_mark_out_of_10') === false) {
+    generateAllStudentMlPredictions($conn, [(int)$sid], true);
+}
 
 // Get aptitude test results (if aptitude_results table exists)
 $apt_results = null;
@@ -46,6 +54,37 @@ $predictions = $conn->query("SELECT * FROM ai_predictions WHERE student_id=$sid 
     <p style="color:var(--text-secondary);font-size:0.85rem;">Your child hasn't taken an aptitude test yet. Encourage them to try the Aptitude Test in their student portal!</p>
 </div>
 <?php endif; ?>
+
+<!-- Live XGBoost ML Performance Summary -->
+<?php $mlFx = $mlChildPred['db_features']; ?>
+<div class="chart-card" style="margin-top:20px;">
+    <div class="chart-title" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <span><i class="fa-solid fa-robot" style="color:var(--primary);"></i> AI Academic Performance Prediction (<?= htmlspecialchars($mlChildPred['model_name']) ?>)</span>
+        <div style="display:flex;gap:8px;align-items:center;">
+            <span class="badge-pill <?= $mlChildPred['grade_badge'] ?>"><?= htmlspecialchars($mlChildPred['grade']) ?></span>
+            <span class="badge-pill <?= $mlChildPred['risk_badge'] ?>"><?= htmlspecialchars($mlChildPred['risk']) ?></span>
+            <strong><?= number_format((float)$mlChildPred['predicted_score'], 2) ?>%</strong>
+        </div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:10px;">
+        <div style="background:var(--background);border-radius:12px;padding:12px;box-shadow:var(--neu-sm);">
+            <small style="color:var(--text-secondary);">Assignment Mark</small>
+            <div style="font-weight:700;font-size:1.1rem;"><?= $mlFx['assignment_mark_out_of_10'] ?> / 10</div>
+        </div>
+        <div style="background:var(--background);border-radius:12px;padding:12px;box-shadow:var(--neu-sm);">
+            <small style="color:var(--text-secondary);">Exam Score</small>
+            <div style="font-weight:700;font-size:1.1rem;"><?= $mlFx['exam_mark_percent'] ?>%</div>
+        </div>
+        <div style="background:var(--background);border-radius:12px;padding:12px;box-shadow:var(--neu-sm);">
+            <small style="color:var(--text-secondary);">Teacher Evaluation</small>
+            <div style="font-weight:700;font-size:1.1rem;"><?= $mlFx['teacher_Score_percent'] ?>%</div>
+        </div>
+        <div style="background:var(--background);border-radius:12px;padding:12px;box-shadow:var(--neu-sm);">
+            <small style="color:var(--text-secondary);">Attendance Rate</small>
+            <div style="font-weight:700;font-size:1.1rem;"><?= $mlFx['attendance_percent'] ?>%</div>
+        </div>
+    </div>
+</div>
 
 <!-- AI Predictions / Insights -->
 <div class="table-card" style="margin-top:20px;">

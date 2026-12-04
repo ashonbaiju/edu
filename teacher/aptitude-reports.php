@@ -45,32 +45,24 @@ $batch_where = $role === 'teacher' ? "WHERE teacher_id=$tid AND status='active'"
 $batches = $conn->query("SELECT id, name FROM batches $batch_where ORDER BY name");
 
 if ($tab === 'ai') {
-    // Auto-generate missing AI predictions for students in teacher's batches
+    require_once '../includes/ml_predictor.php';
+    // Auto-generate or upgrade stale AI predictions for students in teacher's batches
     $missing_sql = "
         SELECT DISTINCT s.id
         FROM students s
         JOIN batch_students bs ON s.id = bs.student_id
         JOIN batches b ON bs.batch_id = b.id
         LEFT JOIN ai_predictions ap ON ap.student_id = s.id AND ap.prediction_type = 'performance'
-        WHERE ap.id IS NULL
+        WHERE (ap.id IS NULL OR ap.factors NOT LIKE '%assignment_mark_out_of_10%')
     ";
     if ($role === 'teacher') $missing_sql .= " AND b.teacher_id = $tid";
     $missing_res = $conn->query($missing_sql);
     if ($missing_res && $missing_res->num_rows > 0) {
+        $missing_ids = [];
         while ($m = $missing_res->fetch_assoc()) {
-            $sid = (int)$m['id'];
-            $att_r = $conn->query("SELECT COUNT(*) as total, COALESCE(SUM(status='present'), 0) as present FROM attendance WHERE student_id=$sid")->fetch_assoc();
-            $att_pct = $att_r['total'] > 0 ? round(($att_r['present'] / $att_r['total']) * 100) : 50;
-            $avg_marks_r = $conn->query("SELECT AVG(r.marks_obtained / NULLIF(e.total_marks, 0)) * 100 as avg_pct FROM results r JOIN exams e ON r.exam_id=e.id WHERE r.student_id=$sid")->fetch_assoc();
-            $avg_pct = round($avg_marks_r['avg_pct'] ?? 60);
-            $pending_assign = (int)($conn->query("SELECT COUNT(*) as cnt FROM assignments a JOIN batch_students bs2 ON bs2.batch_id=a.batch_id WHERE bs2.student_id=$sid AND a.id NOT IN (SELECT assignment_id FROM submissions WHERE student_id=$sid)")->fetch_assoc()['cnt'] ?? 0);
-            $score = min(100, max(0, round(($att_pct * 0.4) + ($avg_pct * 0.5) + (max(0, 10 - $pending_assign) * 1))));
-            $risk = $score >= 75 ? 'Low Risk' : ($score >= 50 ? 'Medium Risk' : 'High Risk');
-            $factors = json_encode(['attendance_pct' => $att_pct, 'avg_marks_pct' => $avg_pct, 'pending_assignments' => $pending_assign]);
-            $stmt = $conn->prepare("INSERT INTO ai_predictions (student_id, prediction_type, predicted_value, confidence_score, factors) VALUES (?, 'performance', ?, ?, ?)");
-            $stmt->bind_param('isds', $sid, $risk, $score, $factors);
-            $stmt->execute();
+            $missing_ids[] = (int)$m['id'];
         }
+        generateAllStudentMlPredictions($conn, $missing_ids, true);
     }
 
     $ai_sql = "SELECT DISTINCT ap.*, u.name as student_name, s.roll_number, s.grade, b.name as batch_name
@@ -159,8 +151,13 @@ if ($tab === 'ai') {
                 <tr><td colspan="6" style="text-align:center;padding:30px;color:var(--text-secondary);">No AI performance predictions found for your batch students.</td></tr>
                 <?php else: ?>
                 <?php while ($p = $ai_results->fetch_assoc()):
-                    $factors = json_decode($p['factors'], true);
+                    $factors = json_decode((string)$p['factors'], true) ?: [];
                     $risk_class = $p['predicted_value'] === 'Low Risk' ? 'badge-success' : ($p['predicted_value'] === 'Medium Risk' ? 'badge-warning' : 'badge-danger');
+                    $mlGrade = $factors['ml_grade'] ?? ($p['confidence_score'] >= 80 ? 'Excellent' : ($p['confidence_score'] >= 60 ? 'Good' : ($p['confidence_score'] >= 40 ? 'Average' : 'Needs Improvement')));
+                    $assgn10 = $factors['assignment_mark_out_of_10'] ?? '?';
+                    $examPct = $factors['exam_mark_percent'] ?? ($factors['avg_marks_pct'] ?? '?');
+                    $teachPct = $factors['teacher_Score_percent'] ?? '?';
+                    $attPct = $factors['attendance_percent'] ?? ($factors['attendance_pct'] ?? '?');
                 ?>
                 <tr>
                     <td>
@@ -168,17 +165,21 @@ if ($tab === 'ai') {
                         <small style="color:var(--text-secondary);"><?= htmlspecialchars($p['roll_number'] ?? '') ?></small>
                     </td>
                     <td><?= htmlspecialchars($p['batch_name'] ?? 'N/A') ?></td>
-                    <td><span class="badge-pill <?= $risk_class ?>"><?= htmlspecialchars($p['predicted_value']) ?></span></td>
+                    <td>
+                        <span class="badge-pill <?= $risk_class ?>"><?= htmlspecialchars($p['predicted_value']) ?></span>
+                        <small style="display:block;margin-top:3px;color:var(--text-secondary);"><?= htmlspecialchars($mlGrade) ?></small>
+                    </td>
                     <td>
                         <div style="display:flex;align-items:center;gap:8px;">
-                            <div class="progress-bar-wrap" style="width:80px;height:6px;"><div class="progress-bar <?= $p['confidence_score'] >= 75 ? 'success' : 'primary' ?>" style="width:<?= $p['confidence_score'] ?>%"></div></div>
-                            <strong><?= $p['confidence_score'] ?>%</strong>
+                            <div class="progress-bar-wrap" style="width:80px;height:6px;"><div class="progress-bar <?= $p['confidence_score'] >= 75 ? 'success' : 'primary' ?>" style="width:<?= min(100, (float)$p['confidence_score']) ?>%"></div></div>
+                            <strong><?= number_format((float)$p['confidence_score'], 2) ?>%</strong>
                         </div>
                     </td>
                     <td style="font-size:0.8rem;color:var(--text-secondary);">
-                        Att: <?= $factors['attendance_pct'] ?? '?' ?>% |
-                        Marks: <?= $factors['avg_marks_pct'] ?? '?' ?>% |
-                        Pending: <?= $factors['pending_assignments'] ?? '?' ?>
+                        Assgn: <?= $assgn10 ?>/10 |
+                        Exam: <?= $examPct ?>% |
+                        Teacher: <?= $teachPct ?>% |
+                        Att: <?= $attPct ?>%
                     </td>
                     <td><?= date('M d, Y', strtotime($p['generated_at'])) ?></td>
                 </tr>
