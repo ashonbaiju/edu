@@ -80,6 +80,35 @@ INSERT INTO `ai_chat_logs` VALUES (1,NULL,'guest','Guest','Explain quantum compu
 UNLOCK TABLES;
 
 --
+-- Table structure for table `ai_predictions`
+--
+
+DROP TABLE IF EXISTS `ai_predictions`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `ai_predictions` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `student_id` int(11) NOT NULL,
+  `prediction_type` varchar(50) NOT NULL DEFAULT 'performance',
+  `predicted_value` varchar(100) NOT NULL,
+  `confidence_score` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `factors` text DEFAULT NULL,
+  `generated_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_student_type` (`student_id`,`prediction_type`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `ai_predictions`
+--
+
+LOCK TABLES `ai_predictions` WRITE;
+/*!40000 ALTER TABLE `ai_predictions` DISABLE KEYS */;
+/*!40000 ALTER TABLE `ai_predictions` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `ai_settings`
 --
 
@@ -104,6 +133,33 @@ LOCK TABLES `ai_settings` WRITE;
 /*!40000 ALTER TABLE `ai_settings` DISABLE KEYS */;
 INSERT INTO `ai_settings` VALUES (1,'active_provider','groq','2026-11-16 19:15:39'),(2,'is_enabled','1','2026-11-16 19:15:39'),(3,'temperature','0.7','2026-11-16 19:15:39'),(4,'max_tokens','800','2026-11-16 19:15:39'),(5,'groq_api_key','','2026-11-16 19:15:39'),(6,'groq_model','openai/gpt-oss-120b','2026-11-16 19:15:39'),(7,'gemini_api_key','','2026-11-16 19:15:39'),(8,'gemini_model','gemini-1.5-flash','2026-11-16 19:15:39'),(9,'deepseek_api_key','','2026-11-16 19:15:39'),(10,'deepseek_model','deepseek-chat','2026-11-16 19:15:39'),(11,'openai_api_key','','2026-11-16 19:15:39'),(12,'openai_model','gpt-4o-mini','2026-11-16 19:15:39'),(13,'custom_api_url','','2026-11-16 19:15:39'),(14,'system_prompt','You are \'EduBot\', the intelligent and helpful AI assistant for the EduSys tuition & learning management platform.\r\nHelp students with academic questions and help users navigate the platform with polite, encouraging answers.','2026-11-16 19:15:39');
 /*!40000 ALTER TABLE `ai_settings` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `aptitude_results`
+--
+
+DROP TABLE IF EXISTS `aptitude_results`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `aptitude_results` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `student_id` int(11) NOT NULL,
+  `total_score` int(11) NOT NULL DEFAULT 0,
+  `interest_prediction` varchar(255) DEFAULT NULL,
+  `scores` text DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `aptitude_results`
+--
+
+LOCK TABLES `aptitude_results` WRITE;
+/*!40000 ALTER TABLE `aptitude_results` DISABLE KEYS */;
+/*!40000 ALTER TABLE `aptitude_results` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --
@@ -808,6 +864,37 @@ INSERT INTO `packages` VALUES (1,'Complete Science Bundle (PCM)','Includes Physi
 UNLOCK TABLES;
 
 --
+-- Table structure for table `parent_students`
+--
+
+DROP TABLE IF EXISTS `parent_students`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `parent_students` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `parent_id` int(11) NOT NULL,
+  `student_id` int(11) NOT NULL,
+  `relationship` varchar(50) DEFAULT 'guardian',
+  `is_primary` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_parent_student` (`parent_id`,`student_id`),
+  KEY `idx_parent` (`parent_id`),
+  KEY `idx_student` (`student_id`)
+) ENGINE=InnoDB AUTO_INCREMENT=58 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `parent_students`
+--
+
+LOCK TABLES `parent_students` WRITE;
+/*!40000 ALTER TABLE `parent_students` DISABLE KEYS */;
+INSERT INTO `parent_students` VALUES (1,17,1,'guardian',1,'2026-12-04 03:36:18'),(2,18,2,'father',1,'2026-12-04 03:36:18'),(3,19,3,'father',1,'2026-12-04 03:36:18');
+/*!40000 ALTER TABLE `parent_students` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `payout_requests`
 --
 
@@ -835,6 +922,39 @@ CREATE TABLE `payout_requests` (
 LOCK TABLES `payout_requests` WRITE;
 /*!40000 ALTER TABLE `payout_requests` DISABLE KEYS */;
 /*!40000 ALTER TABLE `payout_requests` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `ptm_requests`
+--
+
+DROP TABLE IF EXISTS `ptm_requests`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `ptm_requests` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `parent_id` int(11) NOT NULL,
+  `teacher_id` int(11) NOT NULL,
+  `student_id` int(11) NOT NULL,
+  `requested_date` date NOT NULL,
+  `requested_time` time DEFAULT NULL,
+  `reason` text DEFAULT NULL,
+  `status` enum('pending','approved','rejected','completed') DEFAULT 'pending',
+  `teacher_remarks` text DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_ptm_parent` (`parent_id`),
+  KEY `idx_ptm_teacher` (`teacher_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `ptm_requests`
+--
+
+LOCK TABLES `ptm_requests` WRITE;
+/*!40000 ALTER TABLE `ptm_requests` DISABLE KEYS */;
+/*!40000 ALTER TABLE `ptm_requests` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --
@@ -1311,14 +1431,14 @@ CREATE TABLE `users` (
   `name` varchar(150) NOT NULL,
   `email` varchar(150) NOT NULL,
   `password` varchar(255) NOT NULL,
-  `role` enum('admin','teacher','student') NOT NULL DEFAULT 'student',
+  `role` enum('admin','teacher','student','parent') NOT NULL DEFAULT 'student',
   `avatar` varchar(255) DEFAULT NULL,
   `status` enum('active','inactive','pending') DEFAULT 'active',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `email` (`email`)
-) ENGINE=InnoDB AUTO_INCREMENT=17 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=20 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1327,7 +1447,7 @@ CREATE TABLE `users` (
 
 LOCK TABLES `users` WRITE;
 /*!40000 ALTER TABLE `users` DISABLE KEYS */;
-INSERT INTO `users` VALUES (1,'System Admin','admin@edusys.com','$2y$10$7Wx5CP3pi9kXSTmJ7i.is.Pl/eANRxEQ/jCa3zHfTScbIjNsJL8VK','admin',NULL,'active','2026-05-25 15:01:43','2026-05-25 16:51:45'),(2,'Demo Teacher','teacher@edusys.com','$2y$10$7Wx5CP3pi9kXSTmJ7i.is.Pl/eANRxEQ/jCa3zHfTScbIjNsJL8VK','teacher',NULL,'active','2026-05-25 15:01:43','2026-05-25 15:01:43'),(3,'Demo Student','student@edusys.com','$2y$10$7Wx5CP3pi9kXSTmJ7i.is.Pl/eANRxEQ/jCa3zHfTScbIjNsJL8VK','student',NULL,'active','2026-05-25 15:01:43','2026-05-25 15:01:43'),(4,'Arjun Menon','a@teacher.com','$2y$10$ixpv4QRR2QDUIRmZQBvmdukfx0OWlswhcMykUEapmxRDMyshMrF/W','teacher',NULL,'active','2026-12-02 18:12:36','2026-12-02 18:12:36'),(5,'Bhavna Nair','b@teacher.com','$2y$10$YQ6r/DF4cYpOnHSjR2grYu8wvuye2iaJu8xTWfS73feTl9fVIqxji','teacher',NULL,'active','2026-12-02 18:12:36','2026-12-02 18:12:36'),(6,'Chitra Verma','c@teacher.com','$2y$10$N/WFhgHJl..kFVQC/FzHBe6gqGvf1aAlCTRnwgFxNyBYtPQpoodHG','teacher',NULL,'active','2026-12-02 18:12:36','2026-12-02 18:12:36'),(7,'Deepak Sharma','d@teacher.com','$2y$10$Ky1LRzY2oVDw2WpaeDwLKOWrn8dUtdVIcJrysdhfW21riPCz1jyGm','teacher',NULL,'active','2026-12-02 18:12:36','2026-12-02 18:12:36'),(8,'Elena Thomas','e@teacher.com','$2y$10$nnKssFMDY0Xb.R2EZ1LngedARat1KDKpgiKCWwniy3NJmKLFIXVBS','teacher',NULL,'active','2026-12-02 18:12:36','2026-12-02 18:12:36'),(9,'Aarav Kumar','a@student.com','$2y$10$oOfSaQMOpM0F74rZ.Yfq8eyP75iEBm9IN/n0Tw6D4oOeCcV4TR.O.','student',NULL,'active','2026-12-02 18:12:36','2026-12-02 18:12:36'),(10,'Bina Patel','b@student.com','$2y$10$K4cMHh7b94KxgYL5N9ZNwe2vZVJmMJaWlf4vX8YSX2bNWbZETKnUS','student',NULL,'active','2026-12-02 18:12:36','2026-12-02 18:12:36'),(11,'Caleb Joseph','c@student.com','$2y$10$Bmc2oo5lKn9eooWiXpHNLOzaJG2SN4fZ2Q4Ro23yYA20QGGKIQtgW','student',NULL,'active','2026-12-02 18:12:36','2026-12-02 18:12:36'),(12,'Divya Krishnan','d@student.com','$2y$10$U791tomteX6SQT8y1u9JFuqcrs5rAORa3MUtTvLeeqGdrlkBfwymC','student',NULL,'active','2026-12-02 18:12:36','2026-12-02 18:12:36'),(13,'Eshan Roy','e@student.com','$2y$10$q2AZ..1YZ864ZE/nTqOR/e7NC8eUR7M8.5oiSzBTn180Wl1rpypqO','student',NULL,'active','2026-12-02 18:12:37','2026-12-02 18:12:37'),(14,'Fatima Ali','f@student.com','$2y$10$OgR.1FJ95tUiwwbD14D1ge7WJhhei/6RRVDECGb8wB0kH2wWLQC12','student',NULL,'active','2026-12-02 18:12:37','2026-12-02 18:12:37'),(15,'Gautam Das','g@student.com','$2y$10$WoGjPdxCmhsMKma/ndBzp..ePuLKAQHU88pI1LVe.xqDUkttzOXca','student',NULL,'active','2026-12-02 18:12:37','2026-12-02 18:12:37'),(16,'Hana George','h@student.com','$2y$10$kEScGd3qjQ6Lku0WxU3kbODPNtGX6StuwQklCK0AZaNgbUyCI2uxC','student',NULL,'active','2026-12-02 18:12:37','2026-12-02 18:12:37');
+INSERT INTO `users` VALUES (1,'System Admin','admin@edusys.com','$2y$10$7Wx5CP3pi9kXSTmJ7i.is.Pl/eANRxEQ/jCa3zHfTScbIjNsJL8VK','admin',NULL,'active','2026-05-25 15:01:43','2026-05-25 16:51:45'),(2,'Demo Teacher','teacher@edusys.com','$2y$10$7Wx5CP3pi9kXSTmJ7i.is.Pl/eANRxEQ/jCa3zHfTScbIjNsJL8VK','teacher',NULL,'active','2026-05-25 15:01:43','2026-05-25 15:01:43'),(3,'Demo Student','student@edusys.com','$2y$10$7Wx5CP3pi9kXSTmJ7i.is.Pl/eANRxEQ/jCa3zHfTScbIjNsJL8VK','student',NULL,'active','2026-05-25 15:01:43','2026-05-25 15:01:43'),(4,'Arjun Menon','a@teacher.com','$2y$10$ixpv4QRR2QDUIRmZQBvmdukfx0OWlswhcMykUEapmxRDMyshMrF/W','teacher',NULL,'active','2026-12-02 18:12:36','2026-12-02 18:12:36'),(5,'Bhavna Nair','b@teacher.com','$2y$10$YQ6r/DF4cYpOnHSjR2grYu8wvuye2iaJu8xTWfS73feTl9fVIqxji','teacher',NULL,'active','2026-12-02 18:12:36','2026-12-02 18:12:36'),(6,'Chitra Verma','c@teacher.com','$2y$10$N/WFhgHJl..kFVQC/FzHBe6gqGvf1aAlCTRnwgFxNyBYtPQpoodHG','teacher',NULL,'active','2026-12-02 18:12:36','2026-12-02 18:12:36'),(7,'Deepak Sharma','d@teacher.com','$2y$10$Ky1LRzY2oVDw2WpaeDwLKOWrn8dUtdVIcJrysdhfW21riPCz1jyGm','teacher',NULL,'active','2026-12-02 18:12:36','2026-12-02 18:12:36'),(8,'Elena Thomas','e@teacher.com','$2y$10$nnKssFMDY0Xb.R2EZ1LngedARat1KDKpgiKCWwniy3NJmKLFIXVBS','teacher',NULL,'active','2026-12-02 18:12:36','2026-12-02 18:12:36'),(9,'Aarav Kumar','a@student.com','$2y$10$oOfSaQMOpM0F74rZ.Yfq8eyP75iEBm9IN/n0Tw6D4oOeCcV4TR.O.','student',NULL,'active','2026-12-02 18:12:36','2026-12-02 18:12:36'),(10,'Bina Patel','b@student.com','$2y$10$K4cMHh7b94KxgYL5N9ZNwe2vZVJmMJaWlf4vX8YSX2bNWbZETKnUS','student',NULL,'active','2026-12-02 18:12:36','2026-12-02 18:12:36'),(11,'Caleb Joseph','c@student.com','$2y$10$Bmc2oo5lKn9eooWiXpHNLOzaJG2SN4fZ2Q4Ro23yYA20QGGKIQtgW','student',NULL,'active','2026-12-02 18:12:36','2026-12-02 18:12:36'),(12,'Divya Krishnan','d@student.com','$2y$10$U791tomteX6SQT8y1u9JFuqcrs5rAORa3MUtTvLeeqGdrlkBfwymC','student',NULL,'active','2026-12-02 18:12:36','2026-12-02 18:12:36'),(13,'Eshan Roy','e@student.com','$2y$10$q2AZ..1YZ864ZE/nTqOR/e7NC8eUR7M8.5oiSzBTn180Wl1rpypqO','student',NULL,'active','2026-12-02 18:12:37','2026-12-02 18:12:37'),(14,'Fatima Ali','f@student.com','$2y$10$OgR.1FJ95tUiwwbD14D1ge7WJhhei/6RRVDECGb8wB0kH2wWLQC12','student',NULL,'active','2026-12-02 18:12:37','2026-12-02 18:12:37'),(15,'Gautam Das','g@student.com','$2y$10$WoGjPdxCmhsMKma/ndBzp..ePuLKAQHU88pI1LVe.xqDUkttzOXca','student',NULL,'active','2026-12-02 18:12:37','2026-12-02 18:12:37'),(16,'Hana George','h@student.com','$2y$10$kEScGd3qjQ6Lku0WxU3kbODPNtGX6StuwQklCK0AZaNgbUyCI2uxC','student',NULL,'active','2026-12-02 18:12:37','2026-12-02 18:12:37'),(17,'Demo Parent','parent@edusys.com','$2y$10$St9iozV3pJtm3hyJuFwUI.kSsBUgRnYuFukEZIp.0LfuSSa1EXhK6','parent',NULL,'active','2026-12-04 03:36:18','2026-12-04 03:36:18'),(18,'Rajesh Kumar','a@parent.com','$2y$10$yjEMHqit/hLnGWJKAlHCy.saUG7.8ydXuwSro5QK7/SpLi7g.b1WW','parent',NULL,'active','2026-12-04 03:36:18','2026-12-04 03:36:18'),(19,'Suresh Patel','b@parent.com','$2y$10$Gmeql/wGBOmOzSVnxhtlgOFu0f4aOyRQtj36erdsE6nImL1.qXJbe','parent',NULL,'active','2026-12-04 03:36:18','2026-12-04 03:36:18');
 /*!40000 ALTER TABLE `users` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -1401,4 +1521,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-12-03  0:02:07
+-- Dump completed on 2026-12-04  9:07:17

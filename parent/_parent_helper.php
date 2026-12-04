@@ -5,6 +5,8 @@
  * Provides $children[], $child (active child assoc), $sid, $child_user.
  */
 requireRole('parent');
+require_once __DIR__ . '/../includes/ensure_parent_tables.php';
+ensureParentSchema($conn);
 
 $pid = $_SESSION['user_id'];
 

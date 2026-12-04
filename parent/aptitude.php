@@ -54,7 +54,7 @@ $predictions = $conn->query("SELECT * FROM ai_predictions WHERE student_id=$sid 
         <table>
             <thead><tr><th>Type</th><th>Prediction</th><th>Confidence</th><th>Date</th></tr></thead>
             <tbody>
-            <?php if ($predictions->num_rows === 0): ?>
+            <?php if (!$predictions || $predictions->num_rows === 0): ?>
             <tr><td colspan="4" style="text-align:center;padding:30px;color:var(--text-secondary);">No AI predictions generated yet.</td></tr>
             <?php else: while ($p = $predictions->fetch_assoc()): ?>
             <tr>

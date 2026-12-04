@@ -15,6 +15,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email = trim($_POST['email'] ?? '');
     $password = $_POST['password'] ?? '';
     $role = $_POST['role'] ?? '';
+    if ($role === 'parent') {
+        require_once __DIR__ . '/includes/ensure_parent_tables.php';
+        ensureParentSchema($conn);
+    }
     if ($email && $password && $role) {
         $stmt = $conn->prepare("SELECT id, name, email, password, role, avatar, status FROM users WHERE email = ? AND role = ?");
         if ($stmt === false) {

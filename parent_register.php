@@ -11,6 +11,8 @@ $success = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_once 'config/db.php';
+    require_once __DIR__ . '/includes/ensure_parent_tables.php';
+    ensureParentSchema($conn);
     
     $parent_name = trim($_POST['parent_name'] ?? '');
     $parent_email = trim($_POST['parent_email'] ?? '');
