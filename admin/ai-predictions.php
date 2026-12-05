@@ -8,7 +8,7 @@ $retrainOutput = '';
 $simInputs = [
     'assignment' => 8.5,
     'exam'       => 82.0,
-    'teacher'    => 78.0,
+    'attention'  => 90.0,
     'attendance' => 92.0,
 ];
 $simResult = null;
@@ -18,7 +18,7 @@ ensureAiPredictionsTable($conn);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['generate'])) {
         $generated_count = generateAllStudentMlPredictions($conn, null, true);
-        $msg = '<div class="alert alert-success"><i class="fa-solid fa-brain"></i> XGBoost ML predictions updated for all ' . $generated_count . ' students using attendance, exam scores, teacher evaluation, and assignment marks!</div>';
+        $msg = '<div class="alert alert-success"><i class="fa-solid fa-brain"></i> XGBoost ML predictions updated for all ' . $generated_count . ' students using attendance, exam scores, live class attention score, and assignment marks!</div>';
     } elseif (isset($_POST['retrain_python'])) {
         $scriptPath = realpath(__DIR__ . '/../ml/train_and_export.py');
         $canExec = function_exists('shell_exec') && !in_array('shell_exec', array_map('trim', explode(',', (string)ini_get('disable_functions'))), true);
@@ -45,31 +45,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $simInputs = [
             'assignment' => max(0.0, min(10.0, (float)($_POST['sim_assignment'] ?? 8.5))),
             'exam'       => max(0.0, min(100.0, (float)($_POST['sim_exam'] ?? 82))),
-            'teacher'    => max(0.0, min(100.0, (float)($_POST['sim_teacher'] ?? 78))),
+            'attention'  => max(0.0, min(100.0, (float)($_POST['sim_attention'] ?? 90))),
             'attendance' => max(0.0, min(100.0, (float)($_POST['sim_attendance'] ?? 92))),
         ];
         $simResult = mlPredictRaw(
             $simInputs['assignment'],
             $simInputs['exam'],
-            $simInputs['teacher'],
+            $simInputs['attention'],
             $simInputs['attendance']
         );
     }
 }
 
-// Auto-generate predictions for any students who don't have one yet
+// Auto-generate or upgrade stale predictions for students without attention_score_percent
 $missing_res = $conn->query("
     SELECT s.id
     FROM students s
     LEFT JOIN ai_predictions ap ON ap.student_id = s.id AND ap.prediction_type = 'performance'
-    WHERE ap.id IS NULL
+    WHERE (ap.id IS NULL OR ap.factors NOT LIKE '%attention_score_percent%')
 ");
 if ($missing_res && $missing_res->num_rows > 0) {
     $missing_ids = [];
     while ($row = $missing_res->fetch_assoc()) {
         $missing_ids[] = (int)$row['id'];
     }
-    generateAllStudentMlPredictions($conn, $missing_ids, false);
+    generateAllStudentMlPredictions($conn, $missing_ids, true);
 }
 
 $mlSummary = getMlModelSummary();
@@ -161,8 +161,8 @@ $predictions = $conn->query("
                     <input type="number" step="0.1" min="0" max="100" name="sim_exam" class="form-control" value="<?= htmlspecialchars((string)$simInputs['exam']) ?>" required>
                 </div>
                 <div>
-                    <label style="font-size:0.78rem;color:var(--text-secondary);">Teacher Score (0–100%)</label>
-                    <input type="number" step="0.1" min="0" max="100" name="sim_teacher" class="form-control" value="<?= htmlspecialchars((string)$simInputs['teacher']) ?>" required>
+                    <label style="font-size:0.78rem;color:var(--text-secondary);">Live Attention Score (0–100%)</label>
+                    <input type="number" step="0.1" min="0" max="100" name="sim_attention" class="form-control" value="<?= htmlspecialchars((string)$simInputs['attention']) ?>" required>
                 </div>
                 <div>
                     <label style="font-size:0.78rem;color:var(--text-secondary);">Attendance (0–100%)</label>
@@ -203,7 +203,7 @@ $predictions = $conn->query("
                     $mlGrade = $factors['ml_grade'] ?? ($p['confidence_score'] >= 80 ? 'Excellent' : ($p['confidence_score'] >= 60 ? 'Good' : ($p['confidence_score'] >= 40 ? 'Average' : 'Needs Improvement')));
                     $assgn10 = $factors['assignment_mark_out_of_10'] ?? (isset($factors['avg_marks_pct']) ? round($factors['avg_marks_pct'] / 10, 1) : '?');
                     $examPct = $factors['exam_mark_percent'] ?? ($factors['avg_marks_pct'] ?? '?');
-                    $teachPct = $factors['teacher_Score_percent'] ?? '?';
+                    $attnPct = $factors['attention_score_percent'] ?? ($factors['teacher_Score_percent'] ?? '?');
                     $attPct = $factors['attendance_percent'] ?? ($factors['attendance_pct'] ?? '?');
                 ?>
                 <tr>
@@ -223,7 +223,7 @@ $predictions = $conn->query("
                     <td style="font-size:0.8rem;color:var(--text-secondary);">
                         Assgn: <strong><?= $assgn10 ?>/10</strong> |
                         Exam: <strong><?= $examPct ?>%</strong> |
-                        Teacher: <strong><?= $teachPct ?>%</strong> |
+                        Attention: <strong><?= $attnPct ?>%</strong> |
                         Att: <strong><?= $attPct ?>%</strong>
                     </td>
                     <td><?= date('M d, Y', strtotime($p['generated_at'])) ?></td>

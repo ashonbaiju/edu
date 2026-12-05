@@ -438,6 +438,14 @@ $currentVideoQuality = '720p'; // Default video quality
             .doubt-reply-input { font-size: 16px !important; }
             .panel-tab { font-size: 0.72rem; padding: 10px 6px; }
         }
+        @keyframes alarmPulse {
+            0%, 100% { box-shadow: inset 0 0 0 5px rgba(229, 62, 62, 0.95), 0 0 28px rgba(229, 62, 62, 0.75); }
+            50%      { box-shadow: inset 0 0 0 8px rgba(255, 85, 85, 1),    0 0 42px rgba(255, 60, 60, 0.95); }
+        }
+        #main-video-container.sleep-alarm-active {
+            animation: alarmPulse 0.65s infinite ease-in-out !important;
+            border-color: #ff4444 !important;
+        }
     </style>
 </head>
 <body>
@@ -454,6 +462,15 @@ $currentVideoQuality = '720p'; // Default video quality
     </div>
     <div style="display:flex;align-items:center;gap:12px;">
         <?php if (!$class_ended): ?>
+        <?php if ($role === 'student'): ?>
+        <div id="attentionStatusPill" style="display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:16px;font-size:0.75rem;font-weight:600;background:rgba(108,99,255,0.12);color:var(--secondary);border:1px solid rgba(108,99,255,0.25);">
+            <i class="fa-solid fa-eye"></i>
+            <span id="attentionStatusText">Attention: Init...</span>
+        </div>
+        <button class="topbar-btn" id="btn-attn-sound" onclick="toggleAttentionSound()" title="Mute/Unmute Attention Voice Reminder" style="font-size:0.85rem;">
+            <i class="fa-solid fa-bell"></i>
+        </button>
+        <?php endif; ?>
         <span class="live-badge" id="liveBadge">
             <span class="dot"></span> LIVE
         </span>
@@ -490,6 +507,15 @@ $currentVideoQuality = '720p'; // Default video quality
                 </div>
                 <div class="avatar-placeholder" id="mainVideoAvatar" style="display: none; position: absolute; z-index: 5; width: 100px; height: 100px; font-size: 2.2rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--secondary); color: #fff;">
                     🎓
+                </div>
+
+                <!-- Live Class Attention / Sleep Reminder Overlay (driver-monitor) -->
+                <div id="attentionReminderBanner" style="display:none;position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:25;max-width:90%;padding:10px 18px;border-radius:12px;color:#fff;font-size:0.86rem;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,0.45);align-items:center;gap:10px;backdrop-filter:blur(8px);">
+                    <i class="fa-solid fa-triangle-exclamation" style="font-size:1.1rem;"></i>
+                    <div>
+                        <div id="attentionReminderTitle" style="font-weight:700;">Attention Reminder</div>
+                        <div id="attentionReminderMsg" style="font-size:0.78rem;opacity:0.95;font-weight:400;">Please stay awake and keep your eyes visible.</div>
+                    </div>
                 </div>
 
                 <!-- FLOATING PIP LOCAL TILE -->
@@ -740,6 +766,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         pollParticipants();
         await webrtcPing();
         await webrtcGetSignals();
+
+        // Start driver-monitor Face & Attention tracker for students
+        if (!IS_TEACHER) {
+            initStudentAttentionMonitor();
+        }
     } else {
         const container = document.getElementById('videoGrid');
         if (container) {
@@ -2409,6 +2440,12 @@ async function leaveClass() {
     clearInterval(webrtcPingInterval);
     clearInterval(webrtcSignalInterval);
 
+    if (attentionMonitor) {
+        await syncAttentionToServer(attentionMonitor.getSnapshot());
+        attentionMonitor.stop();
+        attentionMonitor = null;
+    }
+
     // Stop master continuous recording if in progress (teacher only)
     if (IS_TEACHER && (isMasterRecording || isAutoRecording || isRecording)) {
         showToast("Saving complete class recording, please wait...", "info");
@@ -2558,6 +2595,13 @@ function renderParticipants(list) {
                     <div>
                         <div class="p-name" style="font-size: 0.85rem; font-weight: 600;">${escapeHtml(p.name)}</div>
                         <div class="p-role" style="font-size: 0.68rem; color: var(--text-sec);">${p.role === 'teacher' ? '🎓 Teacher' : 'Student'}</div>
+                        ${p.role === 'student' && p.attention_score !== undefined && p.attention_score !== null ? (() => {
+                            const st = String(p.attention_state || 'Focused');
+                            const sc = Number(p.attention_score).toFixed(0);
+                            const isAlert = /sleeping|closed|not visible|distracted/i.test(st);
+                            const clr = isAlert ? '#f56565' : (Number(sc) >= 75 ? '#48bb78' : '#ed8936');
+                            return `<div style="font-size:0.68rem;margin-top:2px;font-weight:600;color:${clr};">${isAlert ? '⚠ ' : '👁 '}${sc}% · ${escapeHtml(st)}</div>`;
+                        })() : ''}
                     </div>
                 </div>
                 <div>
@@ -2896,8 +2940,124 @@ document.addEventListener('fullscreenchange', () => {
     }
 });
 
-// Warn before page close if class is live
+// ─────────────── STUDENT FACE / SLEEP / ATTENTION MONITOR (driver-monitor) ───────────────
+let attentionMonitor = null;
+let lastReminderToastAt = 0;
+let lastReminderToastKey = '';
+const ATTN_ASSET_BASE = <?= json_encode(rtrim(BASE_URL, '/') . '/ml/driver_monitor') ?>;
+
+function toggleAttentionSound() {
+    const btn = document.getElementById('btn-attn-sound');
+    if (!attentionMonitor) return;
+    const next = !attentionMonitor.soundEnabled;
+    attentionMonitor.setSoundEnabled(next);
+    if (btn) {
+        btn.innerHTML = next ? '<i class="fa-solid fa-bell"></i>' : '<i class="fa-solid fa-bell-slash"></i>';
+        btn.title = next ? 'Mute Attention Voice Reminder' : 'Unmute Attention Voice Reminder';
+    }
+    showToast(next ? 'Attention reminders sound enabled' : 'Attention reminders muted', 'info');
+}
+
+async function syncAttentionToServer(snap) {
+    if (IS_TEACHER || CLASS_ENDED || !snap || !snap.ready) return;
+    try {
+        const body = new URLSearchParams({
+            action: 'update_attention',
+            class_id: String(CLASS_ID),
+            attention_score: String(snap.sessionScore),
+            attention_state: String(snap.stateLabel || 'Focused'),
+            drowsy_alerts: String(snap.drowsyAlerts || 0),
+            absent_alerts: String(snap.absentAlerts || 0)
+        });
+        await fetch(API, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString()
+        });
+    } catch (e) {}
+}
+
+async function initStudentAttentionMonitor() {
+    const localVideoEl = document.getElementById('localVideo');
+    const pill = document.getElementById('attentionStatusPill');
+    const pillText = document.getElementById('attentionStatusText');
+    const banner = document.getElementById('attentionReminderBanner');
+    const bannerTitle = document.getElementById('attentionReminderTitle');
+    const bannerMsg = document.getElementById('attentionReminderMsg');
+    if (!localVideoEl) return;
+
+    try {
+        const mod = await import(`${ATTN_ASSET_BASE}/student_attention.js`);
+        attentionMonitor = new mod.StudentAttentionMonitor({
+            videoEl: localVideoEl,
+            assetBaseUrl: ATTN_ASSET_BASE,
+            isCameraEnabled: () => !isVideoStopped && !!localStream && localStream.getVideoTracks().some(t => t.enabled && t.readyState === 'live'),
+            onUpdate: (snap) => {
+                if (!pill || !pillText) return;
+                if (!snap.ready) {
+                    pillText.textContent = snap.stateLabel;
+                    return;
+                }
+                const sc = Math.round(snap.sessionScore);
+                pillText.textContent = `Attention: ${sc}% · ${snap.stateLabel}`;
+                if (/sleeping|closed|distracted/i.test(snap.stateLabel)) {
+                    pill.style.background = 'rgba(245,101,101,0.18)';
+                    pill.style.color = '#f56565';
+                    pill.style.borderColor = 'rgba(245,101,101,0.45)';
+                } else if (/not visible|fatigue|yawn|calibrating|paused/i.test(snap.stateLabel)) {
+                    pill.style.background = 'rgba(237,137,54,0.18)';
+                    pill.style.color = '#ed8936';
+                    pill.style.borderColor = 'rgba(237,137,54,0.45)';
+                } else {
+                    pill.style.background = 'rgba(72,187,120,0.16)';
+                    pill.style.color = '#48bb78';
+                    pill.style.borderColor = 'rgba(72,187,120,0.4)';
+                }
+            },
+            onReminder: (rem, snap) => {
+                const videoContainer = document.getElementById('main-video-container');
+                if (videoContainer) {
+                    videoContainer.classList.toggle('sleep-alarm-active', !!(rem && rem.alarmActive));
+                }
+                if (!banner) return;
+                if (!rem) {
+                    banner.style.display = 'none';
+                    return;
+                }
+                const isDanger = rem.level >= 2 || rem.alarmActive;
+                banner.style.display = 'flex';
+                banner.style.background = rem.alarmActive ? 'rgba(197,48,48,0.96)' : (isDanger ? 'rgba(229,62,62,0.92)' : 'rgba(221,107,32,0.92)');
+                if (bannerTitle) bannerTitle.textContent = rem.title;
+                if (bannerMsg) bannerMsg.textContent = rem.message;
+
+                const now = Date.now();
+                if (rem.key !== lastReminderToastKey || now - lastReminderToastAt > 7000) {
+                    lastReminderToastKey = rem.key;
+                    lastReminderToastAt = now;
+                    showToast(`${rem.title} — ${rem.message}`, isDanger ? 'danger' : 'warning');
+                }
+            },
+            onSync: (snap) => syncAttentionToServer(snap)
+        });
+    } catch (err) {
+        if (pillText) pillText.textContent = 'Attention: Unavailable';
+    }
+}
+
+// Warn before page close if class is live and flush final attention score
 window.addEventListener('beforeunload', (e) => {
+    if (!CLASS_ENDED && !IS_TEACHER && attentionMonitor && attentionMonitor.ready && navigator.sendBeacon) {
+        const snap = attentionMonitor.getSnapshot();
+        const fd = new URLSearchParams({
+            action: 'update_attention',
+            class_id: String(CLASS_ID),
+            attention_score: String(snap.sessionScore),
+            attention_state: String(snap.stateLabel || 'Focused'),
+            drowsy_alerts: String(snap.drowsyAlerts || 0),
+            absent_alerts: String(snap.absentAlerts || 0)
+        });
+        navigator.sendBeacon(API, fd);
+    }
     if (!CLASS_ENDED) { e.preventDefault(); e.returnValue = ''; }
 });
 </script>

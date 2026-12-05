@@ -1,4 +1,4 @@
-student_id,assignment_mark_out_of_10,exam_mark_percent,teacher_Score_percent,attendance_percent,predicted_performance_percent
+student_id,assignment_mark_out_of_10,exam_mark_percent,attention_score_percent,attendance_percent,predicted_performance_percent
 STU00001,4.6,71.7,39.8,75.7,61.6
 STU00002,6.3,60.5,37.6,84.5,62.4
 STU00003,5.3,57.8,84.7,90.8,64

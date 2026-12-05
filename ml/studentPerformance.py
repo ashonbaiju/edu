@@ -38,7 +38,7 @@ X = df[
     [
         "assignment_mark_out_of_10",
         "exam_mark_percent",
-        "teacher_Score_percent",
+        "attention_score_percent",
         "attendance_percent"
     ]
 ]
@@ -204,7 +204,7 @@ assignment = float(input("Assignment Mark (0-10): "))
 
 exam = float(input("Exam Mark (0-100): "))
 
-teacher_test = float(input("Teacher Score (0-100): "))
+attention = float(input("Live Attention Score (0-100): "))
 
 attendance = float(input("Attendance (0-100): "))
 
@@ -214,14 +214,14 @@ if not (0 <= assignment <= 10):
     raise ValueError("Assignment mark must be between 0 and 10.")
 
 if not all(0 <= mark <= 100 for mark in
-           [exam, teacher_test, attendance]):
-    raise ValueError("Exam, teacher test and attendance must be 0-100.")
+           [exam, attention, attendance]):
+    raise ValueError("Exam, live attention score and attendance must be 0-100.")
 
 
 new_student = pd.DataFrame([{
     "assignment_mark_out_of_10": assignment,
     "exam_mark_percent": exam,
-    "teacher_Score_percent": teacher_test,
+    "attention_score_percent": attention,
     "attendance_percent": attendance
 }])
 

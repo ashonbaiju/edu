@@ -27,7 +27,7 @@ JSON_MODEL_PATH = os.path.join(BASE_DIR, "student_performance_model.json")
 FEATURES = [
     "assignment_mark_out_of_10",
     "exam_mark_percent",
-    "teacher_Score_percent",
+    "attention_score_percent",
     "attendance_percent",
 ]
 TARGET = "predicted_performance_percent"

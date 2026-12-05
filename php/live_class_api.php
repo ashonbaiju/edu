@@ -41,6 +41,17 @@ function getClass($conn, $class_id) {
     return $r ? $r->fetch_assoc() : null;
 }
 
+// Auto-migrate attention telemetry columns onto live_attendance
+function ensureLiveAttendanceAttentionColumns($conn) {
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+    $col = $conn->query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'live_attendance' AND COLUMN_NAME = 'attention_score'");
+    if ($col && $col->num_rows === 0) {
+        $conn->query("ALTER TABLE live_attendance ADD COLUMN attention_score DECIMAL(5,2) NULL DEFAULT NULL AFTER percentage, ADD COLUMN attention_state VARCHAR(50) NULL DEFAULT NULL AFTER attention_score, ADD COLUMN drowsy_alerts INT NOT NULL DEFAULT 0 AFTER attention_state, ADD COLUMN absent_alerts INT NOT NULL DEFAULT 0 AFTER drowsy_alerts, ADD COLUMN attention_updated_at TIMESTAMP NULL DEFAULT NULL AFTER absent_alerts");
+    }
+}
+
 switch ($action) {
 
     // ----------------------------------------------------------------
@@ -166,6 +177,26 @@ switch ($action) {
     // GET PARTICIPANTS
     // ----------------------------------------------------------------
     case 'get_participants':
+        ensureLiveAttendanceAttentionColumns($conn);
+        // Fetch latest live attention scores per student user_id for this class
+        $attnMap = [];
+        $attnRes = $conn->query("
+            SELECT s.user_id, la.attention_score, la.attention_state, la.drowsy_alerts, la.absent_alerts
+            FROM live_attendance la
+            JOIN students s ON la.student_id = s.id
+            WHERE la.class_id = $class_id
+        ");
+        if ($attnRes) {
+            while ($ar = $attnRes->fetch_assoc()) {
+                $attnMap[(int)$ar['user_id']] = [
+                    'attention_score' => $ar['attention_score'] !== null ? (float)$ar['attention_score'] : null,
+                    'attention_state' => $ar['attention_state'],
+                    'drowsy_alerts'   => (int)$ar['drowsy_alerts'],
+                    'absent_alerts'   => (int)$ar['absent_alerts'],
+                ];
+            }
+        }
+
         // Use WebRTC peers table for real-time accurate participant list
         $parts = $conn->query("
             SELECT DISTINCT wp.user_id, wp.user_name AS name, wp.user_role AS role
@@ -176,7 +207,12 @@ switch ($action) {
         $data = [];
         if ($parts) {
             while ($p = $parts->fetch_assoc()) {
-                $data[] = ['user_id' => (int)$p['user_id'], 'name' => $p['name'], 'role' => $p['role']];
+                $pUid = (int)$p['user_id'];
+                $item = ['user_id' => $pUid, 'name' => $p['name'], 'role' => $p['role']];
+                if (isset($attnMap[$pUid])) {
+                    $item = array_merge($item, $attnMap[$pUid]);
+                }
+                $data[] = $item;
             }
         }
         // Fallback: if no WebRTC peers, get from attendance table
@@ -191,7 +227,12 @@ switch ($action) {
             ");
             if ($parts) {
                 while ($p = $parts->fetch_assoc()) {
-                    $data[] = ['user_id' => (int)$p['user_id'], 'name' => $p['name'], 'role' => $p['role']];
+                    $pUid = (int)$p['user_id'];
+                    $item = ['user_id' => $pUid, 'name' => $p['name'], 'role' => $p['role']];
+                    if (isset($attnMap[$pUid])) {
+                        $item = array_merge($item, $attnMap[$pUid]);
+                    }
+                    $data[] = $item;
                 }
             }
             // Also add teacher
@@ -201,6 +242,37 @@ switch ($action) {
             }
         }
         echo json_encode(['success' => true, 'participants' => $data]);
+        break;
+
+    // ----------------------------------------------------------------
+    // UPDATE STUDENT ATTENTION TELEMETRY (from driver-monitor face detection)
+    // ----------------------------------------------------------------
+    case 'update_attention':
+        if ($role !== 'student' || !$class_id) {
+            echo json_encode(['success' => false, 'msg' => 'Student role and class_id required']);
+            exit;
+        }
+        $sid = getStudentId($conn, $uid);
+        if (!$sid) {
+            echo json_encode(['success' => false, 'msg' => 'Student profile not found']);
+            exit;
+        }
+        ensureLiveAttendanceAttentionColumns($conn);
+        $attScore = max(0.0, min(100.0, round((float)($_POST['attention_score'] ?? 100.0), 2)));
+        $attState = substr(trim((string)($_POST['attention_state'] ?? 'Focused')), 0, 50);
+        $drowsy   = max(0, (int)($_POST['drowsy_alerts'] ?? 0));
+        $absent   = max(0, (int)($_POST['absent_alerts'] ?? 0));
+
+        $chk = $conn->query("SELECT id FROM live_attendance WHERE class_id=$class_id AND student_id=$sid LIMIT 1");
+        if (!$chk || $chk->num_rows === 0) {
+            $conn->query("INSERT INTO live_attendance (class_id, student_id, join_time) VALUES ($class_id, $sid, NOW())");
+        }
+        $stmt = $conn->prepare("UPDATE live_attendance SET attention_score=?, attention_state=?, drowsy_alerts=?, absent_alerts=?, attention_updated_at=NOW() WHERE class_id=? AND student_id=?");
+        if ($stmt && $stmt->bind_param('dsiiii', $attScore, $attState, $drowsy, $absent, $class_id, $sid) && $stmt->execute()) {
+            echo json_encode(['success' => true, 'attention_score' => $attScore, 'attention_state' => $attState]);
+        } else {
+            echo json_encode(['success' => false, 'msg' => 'Failed to save attention telemetry']);
+        }
         break;
 
     // ----------------------------------------------------------------

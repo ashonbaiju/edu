@@ -6,7 +6,7 @@
  * trained on `ml/student_performance_30000_rows.csv` using 4 student features:
  *   0: assignment_mark_out_of_10 (0 - 10)
  *   1: exam_mark_percent         (0 - 100)
- *   2: teacher_Score_percent     (0 - 100)
+ *   2: attention_score_percent   (0 - 100, from live class face detection)
  *   3: attendance_percent        (0 - 100)
  *
  * Works identically on InfinityFree (no Python runtime required) and localhost.
@@ -84,18 +84,18 @@ function classifyMlPerformance(float $score): array
 function mlPredictRaw(
     float $assignmentOutOf10,
     float $examPercent,
-    float $teacherScorePercent,
+    float $attentionScorePercent,
     float $attendancePercent
 ): array {
     $a10 = max(0.0, min(10.0, $assignmentOutOf10));
     $ex  = max(0.0, min(100.0, $examPercent));
-    $tc  = max(0.0, min(100.0, $teacherScorePercent));
+    $atn = max(0.0, min(100.0, $attentionScorePercent));
     $att = max(0.0, min(100.0, $attendancePercent));
 
     $model = loadMlModel();
     if ($model !== null) {
         $sum = (float)($model['base_score'] ?? 0.5);
-        $features = [$a10, $ex, $tc, $att];
+        $features = [$a10, $ex, $atn, $att];
 
         foreach ($model['trees'] as $tree) {
             $idx = 0;
@@ -119,7 +119,7 @@ function mlPredictRaw(
         $engine = 'xgboost_json';
     } else {
         // Fallback linear blend only if JSON model file is missing
-        $score = max(0.0, min(100.0, round(($a10 * 10.0 * 0.20) + ($ex * 0.35) + ($tc * 0.25) + ($att * 0.20), 2)));
+        $score = max(0.0, min(100.0, round(($a10 * 10.0 * 0.20) + ($ex * 0.35) + ($atn * 0.25) + ($att * 0.20), 2)));
         $modelName = 'Fallback Weighted Blend';
         $r2 = null;
         $mae = null;
@@ -143,7 +143,7 @@ function mlPredictRaw(
         'features'        => [
             'assignment_mark_out_of_10' => round($a10, 2),
             'exam_mark_percent'         => round($ex, 2),
-            'teacher_Score_percent'     => round($tc, 2),
+            'attention_score_percent'   => round($atn, 2),
             'attendance_percent'        => round($att, 2),
         ],
     ];
@@ -273,47 +273,53 @@ function extractStudentMlFeatures(mysqli $conn, int $sid): array
     }
     $assignmentOutOf10 = max(0.0, min(10.0, $assignmentOutOf10));
 
-    // 4. Teacher Score % (blends teacher-graded submissions, teacher-entered exam results, and due completion rate)
-    $teacherSignals = [];
-    if ($hasAssignData) {
-        $teacherSignals[] = ['val' => $assignmentOutOf10 * 10.0, 'w' => 0.45];
-    }
-    if ($resCnt > 0) {
-        $teacherSignals[] = ['val' => (float)$resRow['avg_pct'], 'w' => 0.45];
-    }
-    if (!empty($teacherSignals) && $dueAssigned > 0) {
-        $completionPct = min(100.0, ($submittedCnt / $dueAssigned) * 100.0);
-        $teacherSignals[] = ['val' => $completionPct, 'w' => 0.10];
+    // 4. Live Class Face-Detection Attention Score % (from driver-monitor telemetry in live_attendance)
+    static $attnColChecked = false;
+    if (!$attnColChecked) {
+        $attnColChecked = true;
+        $colChk = $conn->query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'live_attendance' AND COLUMN_NAME = 'attention_score'");
+        if ($colChk && $colChk->num_rows === 0) {
+            $conn->query("ALTER TABLE live_attendance ADD COLUMN attention_score DECIMAL(5,2) NULL DEFAULT NULL AFTER percentage, ADD COLUMN attention_state VARCHAR(50) NULL DEFAULT NULL AFTER attention_score, ADD COLUMN drowsy_alerts INT NOT NULL DEFAULT 0 AFTER attention_state, ADD COLUMN absent_alerts INT NOT NULL DEFAULT 0 AFTER drowsy_alerts, ADD COLUMN attention_updated_at TIMESTAMP NULL DEFAULT NULL AFTER absent_alerts");
+        }
     }
 
-    if (!empty($teacherSignals)) {
-        $wSum = 0.0;
-        $vSum = 0.0;
-        foreach ($teacherSignals as $sig) {
-            $vSum += $sig['val'] * $sig['w'];
-            $wSum += $sig['w'];
-        }
-        $teacherScorePct = round($vSum / $wSum, 2);
-        $hasTeacherData = true;
+    $attnRow = _mlFetchOne(
+        $conn,
+        "SELECT COUNT(attention_score) AS cnt,
+                AVG(attention_score) AS avg_attn,
+                COALESCE(SUM(drowsy_alerts), 0) AS drowsy_alerts,
+                COALESCE(SUM(absent_alerts), 0) AS absent_alerts
+         FROM live_attendance
+         WHERE student_id = ? AND attention_score IS NOT NULL",
+        'i',
+        $sid
+    );
+    $attnCnt = (int)($attnRow['cnt'] ?? 0);
+    $hasAttentionData = $attnCnt > 0;
+    if ($hasAttentionData) {
+        $attentionScorePct = round((float)$attnRow['avg_attn'], 2);
     } else {
-        $teacherScorePct = round($examPct, 2);
-        $hasTeacherData = false;
+        // Baseline estimate before student attends a camera-monitored live class
+        $attentionScorePct = round(($attendancePct * 0.6) + ($examPct * 0.4), 2);
     }
 
     return [
         'assignment_mark_out_of_10' => max(0.0, min(10.0, $assignmentOutOf10)),
         'exam_mark_percent'         => max(0.0, min(100.0, $examPct)),
-        'teacher_Score_percent'     => max(0.0, min(100.0, $teacherScorePct)),
+        'attention_score_percent'   => max(0.0, min(100.0, $attentionScorePct)),
         'attendance_percent'        => max(0.0, min(100.0, $attendancePct)),
         'pending_assignments'       => $pendingCnt,
         'total_assignments'         => $totalAssigned,
         'graded_submissions'        => $gradedCnt,
         'exams_count'               => $resCnt + $taCnt,
         'attendance_records'        => $manualCnt + $liveCnt,
+        'attention_sessions'        => $attnCnt,
+        'drowsy_alerts'             => (int)($attnRow['drowsy_alerts'] ?? 0),
+        'absent_alerts'             => (int)($attnRow['absent_alerts'] ?? 0),
         'sources'                   => [
             'assignment' => $hasAssignData ? 'db' : 'estimated',
             'exam'       => $hasExamData ? 'db' : 'estimated',
-            'teacher'    => $hasTeacherData ? 'db' : 'estimated',
+            'attention'  => $hasAttentionData ? 'db' : 'estimated',
             'attendance' => $hasAttData ? 'db' : 'estimated',
         ],
     ];
@@ -328,7 +334,7 @@ function mlPredictStudent(mysqli $conn, int $sid): array
     $pred = mlPredictRaw(
         $fx['assignment_mark_out_of_10'],
         $fx['exam_mark_percent'],
-        $fx['teacher_Score_percent'],
+        $fx['attention_score_percent'],
         $fx['attendance_percent']
     );
     $pred['db_features'] = $fx;
@@ -400,8 +406,11 @@ function generateAllStudentMlPredictions(mysqli $conn, ?array $studentIds = null
         $factors = json_encode([
             'assignment_mark_out_of_10' => $fx['assignment_mark_out_of_10'],
             'exam_mark_percent'         => $fx['exam_mark_percent'],
-            'teacher_Score_percent'     => $fx['teacher_Score_percent'],
+            'attention_score_percent'   => $fx['attention_score_percent'],
             'attendance_percent'        => $fx['attendance_percent'],
+            'attention_sessions'        => $fx['attention_sessions'],
+            'drowsy_alerts'             => $fx['drowsy_alerts'],
+            'absent_alerts'             => $fx['absent_alerts'],
             // Legacy compatibility keys
             'attendance_pct'            => round($fx['attendance_percent']),
             'avg_marks_pct'             => round($fx['exam_mark_percent']),

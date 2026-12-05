@@ -1,7 +1,7 @@
 """
 CLI inference script using the trained student performance model (.pkl).
 Example:
-  python predict.py --assignment 8.5 --exam 82 --teacher 78 --attendance 92
+  python predict.py --assignment 8.5 --exam 82 --attention 90 --attendance 92
 """
 import argparse
 import json
@@ -14,12 +14,12 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PKL_PATH = os.path.join(BASE_DIR, "best_student_performance_model.pkl")
 
 
-def predict_one(assignment, exam, teacher, attendance):
+def predict_one(assignment, exam, attention, attendance):
     model = joblib.load(PKL_PATH)
     df = pd.DataFrame([{
         "assignment_mark_out_of_10": float(assignment),
         "exam_mark_percent": float(exam),
-        "teacher_Score_percent": float(teacher),
+        "attention_score_percent": float(attention),
         "attendance_percent": float(attendance),
     }])
     pred = float(np.clip(model.predict(df)[0], 0, 100))
@@ -38,7 +38,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--assignment", type=float, required=True)
     parser.add_argument("--exam", type=float, required=True)
-    parser.add_argument("--teacher", type=float, required=True)
+    parser.add_argument("--attention", type=float, required=True)
     parser.add_argument("--attendance", type=float, required=True)
     args = parser.parse_args()
-    print(json.dumps(predict_one(args.assignment, args.exam, args.teacher, args.attendance)))
+    print(json.dumps(predict_one(args.assignment, args.exam, args.attention, args.attendance)))

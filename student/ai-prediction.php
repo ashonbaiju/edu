@@ -12,16 +12,16 @@ $score = (float)$ml['predicted_score'];
 $grade = $ml['grade'];
 $risk  = $ml['risk'];
 
-$att_pct     = round($fx['attendance_percent'], 1);
-$exam_pct    = round($fx['exam_mark_percent'], 1);
-$teacher_pct = round($fx['teacher_Score_percent'], 1);
-$assign_10   = round($fx['assignment_mark_out_of_10'], 2);
+$att_pct       = round($fx['attendance_percent'], 1);
+$exam_pct      = round($fx['exam_mark_percent'], 1);
+$attention_pct = round($fx['attention_score_percent'], 1);
+$assign_10     = round($fx['assignment_mark_out_of_10'], 2);
 $pending_assignments = (int)$fx['pending_assignments'];
 
 if ($score >= 80) {
-    $advice = 'Outstanding trajectory! Maintain your strong attendance, assignments, and exam preparation.';
+    $advice = 'Outstanding trajectory! Maintain your strong attendance, live class attention, assignments, and exam preparation.';
 } elseif ($score >= 60) {
-    $advice = 'Good progress! Completing pending work and lifting exam/teacher evaluation scores can push you to Excellent (80%+).';
+    $advice = 'Good progress! Staying focused in live classes and lifting exam scores can push you to Excellent (80%+).';
 } elseif ($score >= 40) {
     $advice = 'Average standing — focus on raising attendance, completing assignments on time, and reviewing exam topics.';
 } else {
@@ -62,11 +62,11 @@ if ($score >= 80) {
         <div class="progress-bar-wrap" style="margin-top:10px;"><div class="progress-bar secondary" style="width:<?= min(100, $exam_pct) ?>%"></div></div>
     </div>
     <div class="stat-card">
-        <div class="stat-card-header"><div class="stat-icon blue"><i class="fa-solid fa-chalkboard-user"></i></div></div>
-        <div class="stat-value"><?= $teacher_pct ?>%</div>
-        <div class="stat-label">Teacher Evaluation</div>
-        <div class="stat-sub"><?= $fx['sources']['teacher'] === 'db' ? 'Graded work & completion' : 'Estimated baseline' ?></div>
-        <div class="progress-bar-wrap" style="margin-top:10px;"><div class="progress-bar primary" style="width:<?= min(100, $teacher_pct) ?>%"></div></div>
+        <div class="stat-card-header"><div class="stat-icon blue"><i class="fa-solid fa-eye"></i></div></div>
+        <div class="stat-value"><?= $attention_pct ?>%</div>
+        <div class="stat-label">Live Class Attention</div>
+        <div class="stat-sub"><?= $fx['sources']['attention'] === 'db' ? $fx['attention_sessions'] . ' monitored class(es)' : 'Baseline (join live class with cam)' ?></div>
+        <div class="progress-bar-wrap" style="margin-top:10px;"><div class="progress-bar primary" style="width:<?= min(100, $attention_pct) ?>%"></div></div>
     </div>
     <div class="stat-card">
         <div class="stat-card-header"><div class="stat-icon orange"><i class="fa-solid fa-pen-to-square"></i></div></div>

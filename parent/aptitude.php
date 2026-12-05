@@ -7,7 +7,7 @@ require_once '../includes/ml_predictor.php';
 // Ensure live XGBoost ML performance prediction is up-to-date for this child
 $mlChildPred = mlPredictStudent($conn, (int)$sid);
 $existingMl = $conn->query("SELECT id, factors FROM ai_predictions WHERE student_id=" . (int)$sid . " AND prediction_type='performance' LIMIT 1")->fetch_assoc();
-if (!$existingMl || strpos((string)$existingMl['factors'], 'assignment_mark_out_of_10') === false) {
+if (!$existingMl || strpos((string)$existingMl['factors'], 'attention_score_percent') === false) {
     generateAllStudentMlPredictions($conn, [(int)$sid], true);
 }
 
@@ -76,8 +76,8 @@ $predictions = $conn->query("SELECT * FROM ai_predictions WHERE student_id=$sid 
             <div style="font-weight:700;font-size:1.1rem;"><?= $mlFx['exam_mark_percent'] ?>%</div>
         </div>
         <div style="background:var(--background);border-radius:12px;padding:12px;box-shadow:var(--neu-sm);">
-            <small style="color:var(--text-secondary);">Teacher Evaluation</small>
-            <div style="font-weight:700;font-size:1.1rem;"><?= $mlFx['teacher_Score_percent'] ?>%</div>
+            <small style="color:var(--text-secondary);">Live Class Attention</small>
+            <div style="font-weight:700;font-size:1.1rem;"><?= $mlFx['attention_score_percent'] ?>%</div>
         </div>
         <div style="background:var(--background);border-radius:12px;padding:12px;box-shadow:var(--neu-sm);">
             <small style="color:var(--text-secondary);">Attendance Rate</small>

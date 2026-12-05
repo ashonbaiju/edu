@@ -53,7 +53,7 @@ if ($tab === 'ai') {
         JOIN batch_students bs ON s.id = bs.student_id
         JOIN batches b ON bs.batch_id = b.id
         LEFT JOIN ai_predictions ap ON ap.student_id = s.id AND ap.prediction_type = 'performance'
-        WHERE (ap.id IS NULL OR ap.factors NOT LIKE '%assignment_mark_out_of_10%')
+        WHERE (ap.id IS NULL OR ap.factors NOT LIKE '%attention_score_percent%')
     ";
     if ($role === 'teacher') $missing_sql .= " AND b.teacher_id = $tid";
     $missing_res = $conn->query($missing_sql);
@@ -156,7 +156,7 @@ if ($tab === 'ai') {
                     $mlGrade = $factors['ml_grade'] ?? ($p['confidence_score'] >= 80 ? 'Excellent' : ($p['confidence_score'] >= 60 ? 'Good' : ($p['confidence_score'] >= 40 ? 'Average' : 'Needs Improvement')));
                     $assgn10 = $factors['assignment_mark_out_of_10'] ?? '?';
                     $examPct = $factors['exam_mark_percent'] ?? ($factors['avg_marks_pct'] ?? '?');
-                    $teachPct = $factors['teacher_Score_percent'] ?? '?';
+                    $attnPct = $factors['attention_score_percent'] ?? ($factors['teacher_Score_percent'] ?? '?');
                     $attPct = $factors['attendance_percent'] ?? ($factors['attendance_pct'] ?? '?');
                 ?>
                 <tr>
@@ -178,7 +178,7 @@ if ($tab === 'ai') {
                     <td style="font-size:0.8rem;color:var(--text-secondary);">
                         Assgn: <?= $assgn10 ?>/10 |
                         Exam: <?= $examPct ?>% |
-                        Teacher: <?= $teachPct ?>% |
+                        Attention: <?= $attnPct ?>% |
                         Att: <?= $attPct ?>%
                     </td>
                     <td><?= date('M d, Y', strtotime($p['generated_at'])) ?></td>
