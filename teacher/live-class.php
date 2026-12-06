@@ -23,12 +23,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $room_id   = 'room-' . uniqid();
         $stmt = $conn->prepare("INSERT INTO live_classes (title,batch_id,teacher_id,room_id,scheduled_at,duration_minutes) VALUES (?,?,?,?,?,?)");
         $stmt->bind_param('siissi', $title, $batch_id, $tid, $room_id, $scheduled, $duration);
-        $stmt->execute();
+        if ($stmt->execute()) {
+            $newClassId = (int)$conn->insert_id;
+            require_once __DIR__ . '/../includes/notification_helper.php';
+            notifyLiveClassEvent($conn, $newClassId, 'scheduled');
+        }
         $msg = '<div class="alert alert-success"><i class="fa-solid fa-check-circle"></i> Live class scheduled successfully!</div>';
 
     } elseif ($action === 'start') {
         $lcid = (int)$_POST['class_id'];
         $conn->query("UPDATE live_classes SET status='live', start_time=IFNULL(start_time,NOW()) WHERE id=$lcid AND teacher_id=$tid");
+        require_once __DIR__ . '/../includes/notification_helper.php';
+        notifyLiveClassEvent($conn, $lcid, 'live');
         header("Location: " . BASE_URL . "live_class_room.php?class_id=$lcid");
         exit;
 
@@ -172,7 +178,9 @@ if ($view_id) {
                     la.join_time,
                     la.leave_time,
                     la.duration,
-                    la.percentage
+                    la.percentage,
+                    la.attention_score,
+                    la.attention_state
                 FROM batch_students bs
                 JOIN students s ON bs.student_id = s.id
                 JOIN users u ON s.user_id = u.id
@@ -201,7 +209,9 @@ if ($view_id) {
                     la.join_time,
                     la.leave_time,
                     la.duration,
-                    la.percentage
+                    la.percentage,
+                    la.attention_score,
+                    la.attention_state
                 FROM live_attendance la
                 JOIN students s ON la.student_id = s.id
                 JOIN users u ON s.user_id = u.id
@@ -266,11 +276,12 @@ if ($view_id) {
                     <th>Leave Time</th>
                     <th>Duration Watched</th>
                     <th>Attendance Coverage</th>
+                    <th>Attention Score</th>
                 </tr>
             </thead>
             <tbody>
             <?php if (empty($students)): ?>
-            <tr><td colspan="6" style="text-align:center;padding:20px;color:var(--text-secondary);">No attendance records found.</td></tr>
+            <tr><td colspan="7" style="text-align:center;padding:20px;color:var(--text-secondary);">No attendance records found.</td></tr>
             <?php else: foreach ($students as $s):
                 $dur = (int)$s['duration'];
                 if ($dur > 0) {
@@ -284,6 +295,8 @@ if ($view_id) {
                 $pct = $s['percentage'];
                 $status_class = $s['status'] === 'Present' ? 'badge-success' : 'badge-danger';
                 $pct_class = $pct >= 75 ? 'badge-success' : ($pct >= 50 ? 'badge-warning' : 'badge-danger');
+                $attn = isset($s['attention_score']) && $s['attention_score'] !== null ? round((float)$s['attention_score'], 1) : null;
+                $attn_cls = $attn === null ? 'badge-info' : ($attn >= 75 ? 'badge-success' : ($attn >= 50 ? 'badge-warning' : 'badge-danger'));
             ?>
             <tr style="opacity: <?= $s['status'] === 'Absent' ? '0.75' : '1' ?>;">
                 <td><strong><?= htmlspecialchars($s['student_name']) ?></strong></td>
@@ -296,6 +309,14 @@ if ($view_id) {
                     <span class="badge-pill <?= $pct_class ?>"><?= $pct ?>%</span>
                     <?php else: ?>
                     <span style="color: var(--text-sec);">0%</span>
+                    <?php endif; ?>
+                </td>
+                <td>
+                    <?php if ($s['status'] === 'Present' && $attn !== null): ?>
+                    <span class="badge-pill <?= $attn_cls ?>"><?= $attn ?>%</span>
+                    <small style="display:block;font-size:0.7rem;color:var(--text-secondary);"><?= htmlspecialchars($s['attention_state'] ?? '') ?></small>
+                    <?php else: ?>
+                    <span style="color: var(--text-sec);">—</span>
                     <?php endif; ?>
                 </td>
             </tr>

@@ -36,7 +36,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reque
             $stmt = $conn->prepare("INSERT INTO admission_requests (student_id, batch_id) VALUES (?,?)");
             if ($stmt) {
                 $stmt->bind_param('ii', $sid, $bid);
-                $stmt->execute();
+                if ($stmt->execute()) {
+                    require_once __DIR__ . '/../includes/notification_helper.php';
+                    notifyBatchRequestCreated($conn, $bid, (string)($_SESSION['name'] ?? 'Student'));
+                }
                 header("Location: schedule.php?tab=browse&msg=requested");
                 exit;
             }

@@ -35,7 +35,7 @@ $view_id   = (int)($_GET['class_id'] ?? 0);
 if ($tab === 'attendance' && $view_id) {
     $attn_data = $conn->query("
         SELECT la.*, u.name as student_name, la.join_time, la.leave_time,
-               la.duration, la.percentage
+               la.duration, la.percentage, la.attention_score, la.attention_state
         FROM live_attendance la
         JOIN students s ON la.student_id=s.id
         JOIN users u ON s.user_id=u.id
@@ -145,14 +145,16 @@ $lc_info = $conn->query("SELECT lc.title, u.name as teacher_name FROM live_class
     </div>
     <div class="table-responsive">
         <table>
-            <thead><tr><th>Student</th><th>Joined</th><th>Left</th><th>Duration</th><th>Attendance %</th></tr></thead>
+            <thead><tr><th>Student</th><th>Joined</th><th>Left</th><th>Duration</th><th>Attendance %</th><th>Attention %</th></tr></thead>
             <tbody>
             <?php if ($attn_data->num_rows === 0): ?>
-            <tr><td colspan="5" style="text-align:center;padding:20px;color:var(--text-secondary);">No attendance records for this class.</td></tr>
+            <tr><td colspan="6" style="text-align:center;padding:20px;color:var(--text-secondary);">No attendance records for this class.</td></tr>
             <?php else: while ($a = $attn_data->fetch_assoc()):
                 $dur_min = $a['duration'] > 0 ? round($a['duration']/60) . ' min' : '—';
                 $pct     = $a['percentage'];
                 $pct_class = $pct >= 75 ? 'badge-success' : ($pct >= 50 ? 'badge-warning' : 'badge-danger');
+                $attn    = isset($a['attention_score']) && $a['attention_score'] !== null ? round((float)$a['attention_score'], 1) : null;
+                $attn_cls = $attn === null ? 'badge-info' : ($attn >= 75 ? 'badge-success' : ($attn >= 50 ? 'badge-warning' : 'badge-danger'));
             ?>
             <tr>
                 <td><?= htmlspecialchars($a['student_name']) ?></td>
@@ -160,6 +162,7 @@ $lc_info = $conn->query("SELECT lc.title, u.name as teacher_name FROM live_class
                 <td><?= $a['leave_time'] ? date('h:i A', strtotime($a['leave_time'])) : 'In room' ?></td>
                 <td><?= $dur_min ?></td>
                 <td><span class="badge-pill <?= $pct_class ?>"><?= $pct ?>%</span></td>
+                <td><?= $attn !== null ? '<span class="badge-pill ' . $attn_cls . '">' . $attn . '%</span>' : '—' ?></td>
             </tr>
             <?php endwhile; endif; ?>
             </tbody>

@@ -3,11 +3,36 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/config/db.php';
 requireLogin();
 
-$session_id = (int)($_GET['session_id'] ?? 0);
+$ptm_id     = (int)($_GET['ptm_id'] ?? $_POST['ptm_id'] ?? 0);
+$session_id = (int)($_GET['session_id'] ?? $_POST['session_id'] ?? 0);
 $uid = $_SESSION['user_id'];
 $role = $_SESSION['role'];
 $name = htmlspecialchars($_SESSION['name']);
 
+// Ensure WebRTC 1:1 room tables exist
+$conn->query("CREATE TABLE IF NOT EXISTS session_peers (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    session_id INT NOT NULL,
+    user_id INT NOT NULL,
+    user_name VARCHAR(150),
+    user_role VARCHAR(30),
+    last_ping TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_session_user (session_id, user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+$conn->query("CREATE TABLE IF NOT EXISTS session_signals (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    session_id INT NOT NULL,
+    from_user INT NOT NULL,
+    to_user INT NOT NULL,
+    signal_type VARCHAR(50),
+    signal_data TEXT,
+    is_read TINYINT(1) DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+if ($ptm_id > 0 && !$session_id) {
+    $session_id = 9000000 + $ptm_id;
+}
 if (!$session_id) {
     die("<script>alert('Invalid session.');history.back();</script>");
 }
@@ -17,11 +42,12 @@ $ajax = $_POST['ajax'] ?? '';
 if ($ajax) {
     header('Content-Type: application/json');
     $name_esc = $conn->real_escape_string($name);
+    $room_id = (int)($_POST['session_id'] ?? $session_id);
 
     if ($ajax === 'ping') {
-        $conn->query("INSERT INTO session_peers (session_id, user_id, user_name, user_role, last_ping) VALUES ($session_id, $uid, '$name_esc', '$role', NOW()) ON DUPLICATE KEY UPDATE last_ping=NOW(), user_name='$name_esc', user_role='$role'");
+        $conn->query("INSERT INTO session_peers (session_id, user_id, user_name, user_role, last_ping) VALUES ($room_id, $uid, '$name_esc', '$role', NOW()) ON DUPLICATE KEY UPDATE last_ping=NOW(), user_name='$name_esc', user_role='$role'");
         $conn->query("DELETE FROM session_peers WHERE last_ping < DATE_SUB(NOW(), INTERVAL 10 SECOND)");
-        $peers = $conn->query("SELECT user_id, user_name, user_role FROM session_peers WHERE session_id=$session_id AND user_id != $uid");
+        $peers = $conn->query("SELECT user_id, user_name, user_role FROM session_peers WHERE session_id=$room_id AND user_id != $uid");
         $list = [];
         while ($p = $peers->fetch_assoc()) $list[] = ['user_id' => (int)$p['user_id'], 'user_name' => $p['user_name'], 'user_role' => $p['user_role']];
         echo json_encode(['success' => true, 'peers' => $list]);
@@ -33,14 +59,14 @@ if ($ajax) {
         $type = $conn->real_escape_string($_POST['type'] ?? '');
         $data = $conn->real_escape_string($_POST['data'] ?? '');
         if ($to && $type && $data) {
-            $conn->query("INSERT INTO session_signals (session_id, from_user, to_user, signal_type, signal_data) VALUES ($session_id, $uid, $to, '$type', '$data')");
+            $conn->query("INSERT INTO session_signals (session_id, from_user, to_user, signal_type, signal_data) VALUES ($room_id, $uid, $to, '$type', '$data')");
         }
         echo json_encode(['success' => true]);
         exit;
     }
 
     if ($ajax === 'get_signals') {
-        $res = $conn->query("SELECT id, from_user, signal_type, signal_data FROM session_signals WHERE session_id=$session_id AND to_user=$uid AND is_read=0 ORDER BY id ASC");
+        $res = $conn->query("SELECT id, from_user, signal_type, signal_data FROM session_signals WHERE session_id=$room_id AND to_user=$uid AND is_read=0 ORDER BY id ASC");
         $signals = []; $ids = [];
         while ($s = $res->fetch_assoc()) {
             $signals[] = ['id' => (int)$s['id'], 'from_user' => (int)$s['from_user'], 'signal_type' => $s['signal_type'], 'signal_data' => $s['signal_data']];
@@ -56,11 +82,11 @@ if ($ajax) {
         $msg = trim($_POST['msg'] ?? '');
         if ($msg) {
             $msg = $conn->real_escape_string($msg);
-            $conn->query("INSERT INTO live_messages (class_id, user_id, message) VALUES ($session_id, $uid, '$msg')");
+            $conn->query("INSERT INTO live_messages (class_id, user_id, message) VALUES ($room_id, $uid, '$msg')");
             echo json_encode(['success' => true, 'id' => $conn->insert_id]);
         } else {
             $since = (int)($_POST['since'] ?? 0);
-            $msgs = $conn->query("SELECT lm.id, lm.message, lm.created_at, u.name, u.role FROM live_messages lm JOIN users u ON lm.user_id=u.id WHERE lm.class_id=$session_id AND lm.id > $since ORDER BY lm.id ASC LIMIT 50");
+            $msgs = $conn->query("SELECT lm.id, lm.message, lm.created_at, u.name, u.role FROM live_messages lm JOIN users u ON lm.user_id=u.id WHERE lm.class_id=$room_id AND lm.id > $since ORDER BY lm.id ASC LIMIT 50");
             $data = [];
             while ($m = $msgs->fetch_assoc()) $data[] = $m;
             echo json_encode(['success' => true, 'messages' => $data]);
@@ -69,15 +95,19 @@ if ($ajax) {
     }
 
     if ($ajax === 'end') {
-        $conn->query("DELETE FROM session_peers WHERE session_id=$session_id");
-        $conn->query("DELETE FROM session_signals WHERE session_id=$session_id");
-        $conn->query("UPDATE session_bookings SET status='completed' WHERE id=$session_id AND teacher_id=(SELECT id FROM teachers WHERE user_id=$uid)");
+        $conn->query("DELETE FROM session_peers WHERE session_id=$room_id");
+        $conn->query("DELETE FROM session_signals WHERE session_id=$room_id");
+        if ($ptm_id > 0) {
+            $conn->query("UPDATE ptm_requests SET status='completed', meeting_status='ended' WHERE id=$ptm_id AND teacher_id=(SELECT id FROM teachers WHERE user_id=$uid)");
+        } else {
+            $conn->query("UPDATE session_bookings SET status='completed' WHERE id=$room_id AND teacher_id=(SELECT id FROM teachers WHERE user_id=$uid)");
+        }
         echo json_encode(['success' => true]);
         exit;
     }
 
     if ($ajax === 'participants') {
-        $parts = $conn->query("SELECT sp.user_id, sp.user_name AS name, sp.user_role AS role FROM session_peers sp WHERE sp.session_id=$session_id ORDER BY sp.last_ping ASC");
+        $parts = $conn->query("SELECT sp.user_id, sp.user_name AS name, sp.user_role AS role FROM session_peers sp WHERE sp.session_id=$room_id ORDER BY sp.last_ping ASC");
         $data = [];
         while ($p = $parts->fetch_assoc()) $data[] = ['user_id' => (int)$p['user_id'], 'name' => $p['name'], 'role' => $p['role']];
         echo json_encode(['success' => true, 'participants' => $data]);
@@ -88,27 +118,66 @@ if ($ajax) {
     exit;
 }
 
-// ── Fetch Session Info ──
-$session = $conn->query("
-    SELECT sb.*, u.name as teacher_name, u2.name as student_name, s.user_id as student_user_id, t.user_id as teacher_user_id
-    FROM session_bookings sb
-    JOIN teachers t ON sb.teacher_id = t.id
-    JOIN users u ON t.user_id = u.id
-    JOIN students s ON sb.student_id = s.id
-    JOIN users u2 ON s.user_id = u2.id
-    WHERE sb.id = $session_id
-")->fetch_assoc();
+// ── Fetch Session Info (PTM Video Call vs 1:1 Session Booking) ──
+if ($ptm_id > 0) {
+    require_once __DIR__ . '/includes/ensure_parent_tables.php';
+    ensureParentSchema($conn);
+    require_once __DIR__ . '/includes/notification_helper.php';
 
-if (!$session) die("<script>alert('Session not found.');history.back();</script>");
+    $ptm = $conn->query("
+        SELECT ptm.*, pu.name AS parent_name, tu.name AS teacher_name, tu.id AS teacher_user_id, su.name AS student_name
+        FROM ptm_requests ptm
+        JOIN users pu ON ptm.parent_id = pu.id
+        JOIN teachers t ON ptm.teacher_id = t.id
+        JOIN users tu ON t.user_id = tu.id
+        JOIN students s ON ptm.student_id = s.id
+        JOIN users su ON s.user_id = su.id
+        WHERE ptm.id = $ptm_id
+    ")->fetch_assoc();
 
-$is_teacher = ($role === 'teacher' && $session['teacher_user_id'] == $uid);
-$is_student = ($role === 'student' && $session['student_user_id'] == $uid);
-if (!$is_teacher && !$is_student) die("<script>alert('Not part of this session.');history.back();</script>");
+    if (!$ptm) die("<script>alert('PTM request not found.');history.back();</script>");
 
-$partner_name = htmlspecialchars($is_teacher ? $session['student_name'] : $session['teacher_name']);
-$session_title = htmlspecialchars($session['title'] ?? '1:1 Session');
-$session_ended = ($session['status'] === 'completed');
-$api_url = $_SERVER['PHP_SELF'];
+    $is_teacher = ($role === 'teacher' && (int)$ptm['teacher_user_id'] === (int)$uid);
+    $is_parent  = ($role === 'parent'  && (int)$ptm['parent_id'] === (int)$uid);
+    if (!$is_teacher && !$is_parent) die("<script>alert('Not authorized for this PTM call.');history.back();</script>");
+    if (!in_array($ptm['status'], ['approved', 'completed'], true)) {
+        die("<script>alert('This PTM request has not been approved yet.');history.back();</script>");
+    }
+
+    // Mark PTM video call as live and notify parent when teacher opens the room
+    if ($is_teacher && $ptm['status'] === 'approved' && ($ptm['meeting_status'] ?? 'not_started') !== 'live') {
+        $conn->query("UPDATE ptm_requests SET meeting_status='live' WHERE id=$ptm_id");
+        notifyPtmStatusUpdated($conn, (int)$ptm['parent_id'], (string)$ptm['teacher_name'], 'live');
+    }
+
+    $partner_name  = htmlspecialchars($is_teacher ? ($ptm['parent_name'] . ' (Parent)') : $ptm['teacher_name']);
+    $session_title = htmlspecialchars('PTM: ' . $ptm['student_name']);
+    $session_ended = ($ptm['status'] === 'completed');
+    $api_url       = $_SERVER['PHP_SELF'] . '?ptm_id=' . $ptm_id;
+    $back_url      = $is_teacher ? 'teacher/ptm.php' : 'parent/ptm.php';
+} else {
+    $session = $conn->query("
+        SELECT sb.*, u.name as teacher_name, u2.name as student_name, s.user_id as student_user_id, t.user_id as teacher_user_id
+        FROM session_bookings sb
+        JOIN teachers t ON sb.teacher_id = t.id
+        JOIN users u ON t.user_id = u.id
+        JOIN students s ON sb.student_id = s.id
+        JOIN users u2 ON s.user_id = u2.id
+        WHERE sb.id = $session_id
+    ")->fetch_assoc();
+
+    if (!$session) die("<script>alert('Session not found.');history.back();</script>");
+
+    $is_teacher = ($role === 'teacher' && $session['teacher_user_id'] == $uid);
+    $is_student = ($role === 'student' && $session['student_user_id'] == $uid);
+    if (!$is_teacher && !$is_student) die("<script>alert('Not part of this session.');history.back();</script>");
+
+    $partner_name = htmlspecialchars($is_teacher ? $session['student_name'] : $session['teacher_name']);
+    $session_title = htmlspecialchars($session['title'] ?? '1:1 Session');
+    $session_ended = ($session['status'] === 'completed');
+    $api_url = $_SERVER['PHP_SELF'];
+    $back_url = $is_teacher ? 'teacher/sessions.php' : 'book-session.php';
+}
 $my_name = $name;
 ?>
 <!DOCTYPE html>
@@ -297,7 +366,7 @@ $my_name = $name;
         <?php else: ?>
         <div class="controls-bar" style="justify-content:center;flex:1;flex-direction:column;gap:16px;">
             <span style="color:var(--text-sec);font-size:1rem;"><i class="fa-solid fa-clock"></i> This session has ended.</span>
-            <button class="btn-room btn-primary" onclick="window.location.href='<?= $is_teacher ? 'teacher/sessions.php' : 'book-session.php' ?>'"><i class="fa-solid fa-arrow-left"></i> Back</button>
+            <button class="btn-room btn-primary" onclick="window.location.href='<?= $back_url ?>'"><i class="fa-solid fa-arrow-left"></i> Back</button>
         </div>
         <?php endif; ?>
     </div>
@@ -330,7 +399,7 @@ $my_name = $name;
         <div style="font-size:3rem;margin-bottom:12px;"><i class="fa-solid fa-handshake"></i></div>
         <h2><?= $is_teacher ? 'Session Ended' : 'You Left' ?></h2>
         <p><?= $is_teacher ? 'The 1:1 session has ended.' : 'You have left the private session.' ?></p>
-        <button class="btn-room btn-primary" onclick="window.location.href='<?= $is_teacher ? 'teacher/sessions.php' : 'book-session.php' ?>'"><i class="fa-solid fa-home"></i> Dashboard</button>
+        <button class="btn-room btn-primary" onclick="window.location.href='<?= $back_url ?>'"><i class="fa-solid fa-home"></i> Dashboard</button>
     </div>
 </div>
 

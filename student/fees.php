@@ -1,38 +1,54 @@
 <?php
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../includes/fee_revenue_helper.php';
 requireRole('student');
 $uid     = $_SESSION['user_id'];
 $student = $conn->query("SELECT s.id FROM students s WHERE s.user_id=$uid")->fetch_assoc();
 $sid     = $student['id'];
-$msg     = '';
-if (isset($_GET['paid_txn'])) {
-    $msg = '<div class="alert alert-success"><i class="fa-solid fa-check-circle"></i> Payment successful! TXN ID: <strong>' . htmlspecialchars($_GET['paid_txn']) . '</strong></div>';
-}
 
-// Demo payment
+// Fee payment with automatic 70/30 teacher/admin share processing (handle before header output)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'pay') {
     $fid = (int)$_POST['fee_id'];
     $pay_method = trim($_POST['payment_method'] ?? 'Online');
     $txn = 'TXN' . strtoupper(substr(uniqid(), -8));
 
-    $upd = $conn->prepare("UPDATE fees SET status='paid', paid_date=CURDATE(), payment_method=?, transaction_id=? WHERE id=? AND student_id=? AND status != 'paid'");
-    $upd->bind_param('ssii', $pay_method, $txn, $fid, $sid);
-    $upd->execute();
+    $chk = $conn->prepare("SELECT id FROM fees WHERE id=? AND student_id=? AND status != 'paid' LIMIT 1");
+    $chk->bind_param('ii', $fid, $sid);
+    $chk->execute();
+    $owns = $chk->get_result()->num_rows > 0;
+    $chk->close();
 
-    if ($upd->affected_rows > 0) {
-        $txStmt = $conn->prepare("INSERT INTO transactions (user_id, amount, type, description, reference_id, status) SELECT ?, amount, 'fee_payment', description, ?, 'success' FROM fees WHERE id=?");
-        $txStmt->bind_param('iii', $uid, $fid, $fid);
-        $txStmt->execute();
-        header("Location: fees.php?paid_txn=" . urlencode($txn));
-        exit;
+    if ($owns) {
+        $res = processFeePaymentSplit($conn, $fid, (int)$uid, $pay_method, $txn);
+        if (!empty($res['success'])) {
+            header("Location: fees.php?paid_txn=" . urlencode($res['txn_id'] ?? $txn));
+            exit;
+        }
     }
     header("Location: fees.php");
     exit;
 }
 
-$fees = $conn->query("SELECT * FROM fees WHERE student_id=$sid ORDER BY status DESC, due_date ASC");
+require_once __DIR__ . '/../includes/header.php';
+$msg = '';
+ensureMonthlyFeeRequests($conn);
+
+if (isset($_GET['paid_txn'])) {
+    $msg = '<div class="alert alert-success"><i class="fa-solid fa-check-circle"></i> Payment successful! TXN ID: <strong>' . htmlspecialchars($_GET['paid_txn']) . '</strong></div>';
+}
+
+$fees = $conn->query("
+    SELECT * FROM fees
+    WHERE student_id=$sid
+    ORDER BY
+        CASE WHEN status != 'paid' THEN 0 ELSE 1 END ASC,
+        CASE WHEN status = 'paid' THEN COALESCE(paid_date, DATE(created_at)) END DESC,
+        CASE WHEN status != 'paid' THEN COALESCE(due_date, '9999-12-31') END ASC,
+        id DESC
+");
 $total_paid    = $conn->query("SELECT SUM(amount) as t FROM fees WHERE student_id=$sid AND status='paid'")->fetch_assoc()['t'] ?? 0;
-$total_pending = $conn->query("SELECT SUM(amount) as t FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue')")->fetch_assoc()['t'] ?? 0;
+$total_pending = $conn->query("SELECT SUM(amount) as t FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue','partial')")->fetch_assoc()['t'] ?? 0;
 ?>
 <div class="page-header"><div><h1>Fee Payments</h1><p>View and pay your fees</p></div></div>
 <?= $msg ?>
@@ -46,10 +62,10 @@ $total_pending = $conn->query("SELECT SUM(amount) as t FROM fees WHERE student_i
     <div class="table-header"><h3>Fee Records</h3></div>
     <div class="table-responsive">
         <table>
-            <thead><tr><th>Description</th><th>Amount</th><th>Due Date</th><th>Status</th><th>Action</th></tr></thead>
+            <thead><tr><th>Description</th><th>Amount</th><th>Due Date</th><th>Paid Date / TXN</th><th>Status</th><th>Action</th></tr></thead>
             <tbody>
                 <?php if ($fees->num_rows === 0): ?>
-                <tr><td colspan="5" style="text-align:center;padding:30px;color:var(--text-secondary);">No fee records found.</td></tr>
+                <tr><td colspan="6" style="text-align:center;padding:30px;color:var(--text-secondary);">No fee records found.</td></tr>
                 <?php else: ?>
                 <?php while ($f = $fees->fetch_assoc()):
                     $sc = ['paid'=>'badge-success','unpaid'=>'badge-warning','overdue'=>'badge-danger','partial'=>'badge-info'][$f['status']] ?? 'badge-info';
@@ -59,6 +75,16 @@ $total_pending = $conn->query("SELECT SUM(amount) as t FROM fees WHERE student_i
                     <td><strong><?= htmlspecialchars($f['description'] ?? 'Fee') ?></strong></td>
                     <td><strong>₹<?= number_format($f['amount'], 2) ?></strong></td>
                     <td><?= $f['due_date'] ? date('M d, Y', strtotime($f['due_date'])) : '-' ?></td>
+                    <td>
+                        <?php if ($f['status'] === 'paid'): ?>
+                            <div style="font-size:0.85rem;font-weight:600;color:var(--success,#16a34a);"><?= $f['paid_date'] ? date('M d, Y', strtotime($f['paid_date'])) : 'Paid' ?></div>
+                            <?php if (!empty($f['transaction_id'])): ?>
+                                <div style="font-size:0.75rem;color:var(--text-secondary);"><code><?= htmlspecialchars($f['transaction_id']) ?></code></div>
+                            <?php endif; ?>
+                        <?php else: ?>
+                            <span style="color:var(--text-secondary);">—</span>
+                        <?php endif; ?>
+                    </td>
                     <td><span class="badge-pill <?= $sc ?>"><?= ucfirst($f['status']) ?></span></td>
                     <td style="display:flex;gap:8px;">
                         <button class="btn btn-outline btn-sm" onclick='showFeeDetails(<?= $f_json ?>)'><i class="fa-solid fa-circle-info"></i> Details</button>
@@ -120,6 +146,15 @@ function openPayModal(id, amount) {
     document.getElementById('pay_amount_display').textContent = '₹' + parseFloat(amount).toLocaleString('en-IN');
     openModal('payModal');
 }
+
+document.addEventListener('DOMContentLoaded', function () {
+    const params = new URLSearchParams(window.location.search);
+    const payFeeId = parseInt(params.get('pay_fee_id') || '0', 10);
+    if (payFeeId > 0) {
+        const btn = document.querySelector('button[onclick*="openPayModal(' + payFeeId + ',"]');
+        if (btn) btn.click();
+    }
+});
 
 function showFeeDetails(fee) {
     const container = document.getElementById('fee-details-content');

@@ -16,8 +16,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $type  = $_POST['type'];
         $stmt  = $conn->prepare("INSERT INTO packages (name, description, price, duration_months, type, teacher_id) VALUES (?,?,?,?,?,?)");
         $stmt->bind_param('ssdisi', $name, $desc, $price, $dur, $type, $tid);
-        $stmt->execute();
-        $msg = '<div class="alert alert-success">Package created!</div>';
+        if ($stmt->execute()) {
+            require_once __DIR__ . '/../includes/notification_helper.php';
+            notifyPackageCreated($conn, $name, $price, (int)$tid);
+            $msg = '<div class="alert alert-success">Package created and visible to students &amp; parents!</div>';
+        }
     } elseif ($action === 'delete') {
         $pid = (int)$_POST['package_id'];
         $conn->query("DELETE FROM packages WHERE id=$pid AND teacher_id=$tid");

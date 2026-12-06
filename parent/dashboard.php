@@ -25,8 +25,8 @@ $att_pct = $total_att > 0 ? round(($present / $total_att) * 100) : 0;
 $avg_marks = fetchVal($conn, "SELECT AVG(r.marks_obtained / NULLIF(e.total_marks, 0) * 100) FROM results r JOIN exams e ON r.exam_id=e.id WHERE r.student_id=$sid");
 $avg_marks = round($avg_marks, 1);
 
-$unpaid_fees = fetchVal($conn, "SELECT COUNT(*) FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue')");
-$total_fee_due = fetchVal($conn, "SELECT SUM(amount) FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue')");
+$unpaid_fees = (int)fetchVal($conn, "SELECT COUNT(*) FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue','partial')");
+$total_fee_due = (float)fetchVal($conn, "SELECT COALESCE(SUM(amount), 0) FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue','partial')");
 
 $live_now = fetchVal($conn, "SELECT COUNT(DISTINCT lc.id) FROM live_classes lc JOIN batch_students bs ON lc.batch_id=bs.batch_id WHERE bs.student_id=$sid AND lc.status='live'");
 
@@ -62,7 +62,7 @@ $notices = $conn->query("
 if (!$notices) die("Query Error (Notices): " . $conn->error);
 
 // ── Pending Fees ──
-$pending_fees_list = $conn->query("SELECT * FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue') ORDER BY due_date ASC LIMIT 3");
+$pending_fees_list = $conn->query("SELECT * FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue','partial') ORDER BY COALESCE(due_date, '9999-12-31') ASC, id DESC LIMIT 5");
 if (!$pending_fees_list) die("Query Error (Fees): " . $conn->error);
 ?>
 
@@ -194,7 +194,7 @@ if (!$pending_fees_list) die("Query Error (Fees): " . $conn->error);
     <div style="display:flex;align-items:center;justify-content:space-between;padding:15px;background:<?= $f['status']==='overdue'?'rgba(244,67,54,0.05)':'rgba(255,193,7,0.05)' ?>;border-radius:12px;margin-bottom:10px;border-left:4px solid <?= $f['status']==='overdue'?'var(--danger)':'var(--warning)' ?>;">
         <div>
             <strong style="font-size:0.9rem;"><?= htmlspecialchars($f['description']) ?></strong><br>
-            <small style="color:var(--text-secondary);">Due: <?= date('M d, Y', strtotime($f['due_date'])) ?> &middot; <span style="color:<?= $f['status']==='overdue'?'var(--danger)':'var(--text-primary)' ?>;"><?= strtoupper($f['status']) ?></span></small>
+            <small style="color:var(--text-secondary);">Due: <?= $f['due_date'] ? date('M d, Y', strtotime($f['due_date'])) : 'No due date' ?> &middot; <span style="color:<?= $f['status']==='overdue'?'var(--danger)':'var(--text-primary)' ?>;"><?= strtoupper($f['status']) ?></span></small>
         </div>
         <div style="font-weight:700;color:var(--text-primary);">₹<?= number_format($f['amount']) ?></div>
     </div>

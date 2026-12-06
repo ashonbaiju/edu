@@ -1,5 +1,5 @@
 <?php
-if (ob_get_level() === 0) ob_start();
+if (!headers_sent()) ob_start();
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../config/db.php';
 requireLogin();
@@ -16,6 +16,11 @@ $conn->query("CREATE TABLE IF NOT EXISTS notifications (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX(user_id)
 ) ENGINE=InnoDB");
+require_once __DIR__ . '/notification_helper.php';
+if (($_SESSION['role'] ?? '') === 'teacher') {
+    syncPendingBatchRequestNotificationsForTeacher($conn, (int)$_SESSION['user_id']);
+    syncPendingPtmNotificationsForTeacher($conn, (int)$_SESSION['user_id']);
+}
 $nsql = $conn->prepare("SELECT COUNT(*) as cnt FROM notifications WHERE user_id = ? AND is_read = 0");
 if ($nsql) { $nsql->bind_param('i', $_SESSION['user_id']); $nsql->execute(); $nr = $nsql->get_result(); if ($nr) $notif_count = (int)$nr->fetch_assoc()['cnt']; }
 
@@ -126,8 +131,14 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                 _notifList.innerHTML = data.map(function(n){
                     var isMsg = (n.type === 'message') || (n.title && n.title.indexOf('New Message') === 0);
                     var isAssign = (n.type === 'assignment') || (n.title && n.title.indexOf('Assignment') !== -1);
-                    var icon = isMsg ? 'fa-comment-dots' : (isAssign ? 'fa-pen-to-square' : 'fa-bell');
-                    var targetHref = isMsg ? (_notifBase + _userRole + '/messages.php') : (isAssign ? (_notifBase + _userRole + '/assignments.php') : '');
+                    var isReq = (n.type === 'request') || (n.title && n.title.indexOf('Batch Join Request') !== -1);
+                    var isPtm = (n.type === 'ptm') || (n.title && n.title.indexOf('PTM') !== -1);
+                    var isPkg = (n.type === 'package') || (n.title && n.title.indexOf('Package') !== -1);
+                    var isLiveClass = (n.type === 'live_class') || (n.title && n.title.indexOf('Live Class') !== -1);
+                    var isFee = (n.type === 'fee') || (n.title && n.title.indexOf('Fee') !== -1);
+                    var isSalary = (n.type === 'salary') || (n.title && n.title.indexOf('Salary') !== -1);
+                    var icon = isMsg ? 'fa-comment-dots' : (isAssign ? 'fa-pen-to-square' : (isReq ? 'fa-user-plus' : (isPtm ? 'fa-handshake' : (isPkg ? 'fa-box' : (isLiveClass ? 'fa-video' : (isFee ? 'fa-file-invoice-dollar' : (isSalary ? 'fa-wallet' : 'fa-bell')))))));
+                    var targetHref = isMsg ? (_notifBase + _userRole + '/messages.php') : (isAssign ? (_notifBase + _userRole + '/assignments.php') : (isReq && _userRole === 'teacher' ? (_notifBase + 'teacher/requests.php') : (isPtm ? (_notifBase + (_userRole === 'teacher' ? 'teacher/ptm.php' : 'parent/ptm.php')) : (isPkg ? (_notifBase + (_userRole === 'parent' ? 'parent/packages.php' : 'student/classes.php?tab=packages')) : (isLiveClass ? (_notifBase + (_userRole === 'parent' ? 'parent/live-classes.php' : 'student/live-class.php')) : (isFee && (_userRole === 'parent' || _userRole === 'student') ? (_notifBase + _userRole + '/fees.php') : (isSalary && _userRole === 'teacher' ? (_notifBase + 'teacher/earnings.php') : '')))))));
                     var onclickAttr = targetHref ? ' onclick="window.location.href=\'' + targetHref + '\'" style="cursor:pointer;"' : '';
                     return '<div class="notif-item'+(n.is_read==0?' unread':'')+'"'+onclickAttr+'><div class="notif-icon"><i class="fa-solid '+icon+'"></i></div><div class="notif-text"><h5>'+escHtml(n.title)+'</h5><p>'+escHtml(n.message)+'</p></div></div>';
                 }).join('');
@@ -272,6 +283,9 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                     <a href="<?= BASE_URL ?>teacher/requests.php"
                         class="nav-link <?= $current_page === 'requests' ? 'active' : '' ?>"><i
                             class="fa-solid fa-user-plus"></i><span>Enrollment Req.</span></a>
+                    <a href="<?= BASE_URL ?>teacher/ptm.php"
+                        class="nav-link <?= $current_page === 'ptm' ? 'active' : '' ?>"><i
+                            class="fa-solid fa-handshake"></i><span>PTM Meetings</span></a>
                     <a href="<?= BASE_URL ?>teacher/doubts.php"
                         class="nav-link <?= $current_page === 'doubts' ? 'active' : '' ?>"><i
                             class="fa-solid fa-question-circle"></i><span>Doubt Tracker</span></a>
@@ -408,9 +422,6 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                     <a href="<?= BASE_URL ?>parent/assignments.php"
                         class="nav-link <?= $current_page === 'assignments' ? 'active' : '' ?>"><i
                             class="fa-solid fa-pen-to-square"></i><span>Assignments</span></a>
-                    <a href="<?= BASE_URL ?>parent/materials.php"
-                        class="nav-link <?= $current_page === 'materials' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-book-open"></i><span>Study Materials</span></a>
                     <a href="<?= BASE_URL ?>parent/schedule.php"
                         class="nav-link <?= $current_page === 'schedule' ? 'active' : '' ?>"><i
                             class="fa-solid fa-calendar-alt"></i><span>Schedule</span></a>
@@ -421,6 +432,9 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                     <a href="<?= BASE_URL ?>parent/fees.php"
                         class="nav-link <?= $current_page === 'fees' ? 'active' : '' ?>"><i
                             class="fa-solid fa-file-invoice-dollar"></i><span>Fees</span></a>
+                    <a href="<?= BASE_URL ?>parent/packages.php"
+                        class="nav-link <?= $current_page === 'packages' ? 'active' : '' ?>"><i
+                            class="fa-solid fa-box"></i><span>Packages</span></a>
                     <a href="<?= BASE_URL ?>parent/reports.php"
                         class="nav-link <?= $current_page === 'reports' ? 'active' : '' ?>"><i
                             class="fa-solid fa-chart-line"></i><span>Progress Reports</span></a>

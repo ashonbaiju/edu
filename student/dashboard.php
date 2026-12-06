@@ -11,7 +11,7 @@ $present = $conn->query("SELECT COUNT(*) as cnt FROM attendance WHERE student_id
 $total_att = $conn->query("SELECT COUNT(*) as cnt FROM attendance WHERE student_id=$sid")->fetch_assoc()['cnt'];
 $att_pct = $total_att > 0 ? round(($present / $total_att) * 100) : 0;
 $pending_assignments = $conn->query("SELECT COUNT(*) as cnt FROM assignments a JOIN batch_students bs ON bs.batch_id=a.batch_id WHERE bs.student_id=$sid AND a.id NOT IN (SELECT assignment_id FROM submissions WHERE student_id=$sid)")->fetch_assoc()['cnt'];
-$unpaid_fees = $conn->query("SELECT COUNT(*) as cnt FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue')")->fetch_assoc()['cnt'];
+$unpaid_fees = $conn->query("SELECT COUNT(*) as cnt FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue','partial')")->fetch_assoc()['cnt'];
 
 // My batches
 $my_batches = $conn->query("SELECT b.*, sub.name as subject_name, u.name as teacher_name FROM batch_students bs JOIN batches b ON bs.batch_id=b.id LEFT JOIN subjects sub ON b.subject_id=sub.id LEFT JOIN teachers t ON b.teacher_id=t.id LEFT JOIN users u ON t.user_id=u.id WHERE bs.student_id=$sid AND b.status='active' LIMIT 5");
@@ -146,7 +146,7 @@ $results = $conn->query("SELECT r.*, e.title as exam_title, sub.name as subject_
 <div class="chart-card" style="margin-top:25px;">
     <div class="chart-title">Unpaid & Overdue Fees <a href="<?= BASE_URL ?>student/fees.php" style="font-size:0.8rem;color:var(--primary);text-decoration:none;">Go to Billing</a></div>
     <?php
-    $pending_fees_list = $conn->query("SELECT * FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue') ORDER BY due_date ASC LIMIT 3");
+    $pending_fees_list = $conn->query("SELECT * FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue','partial') ORDER BY COALESCE(due_date, '9999-12-31') ASC, id DESC LIMIT 5");
     if ($pending_fees_list->num_rows === 0):
     ?>
     <div style="text-align:center;padding:20px;">
@@ -157,7 +157,7 @@ $results = $conn->query("SELECT r.*, e.title as exam_title, sub.name as subject_
     <div style="display:flex;align-items:center;justify-content:space-between;padding:15px;background:<?= $f['status']==='overdue'?'rgba(244,67,54,0.05)':'rgba(255,193,7,0.05)' ?>;border-radius:12px;margin-bottom:10px;border-left:4px solid <?= $f['status']==='overdue'?'var(--danger)':'var(--warning)' ?>;">
         <div>
             <strong style="font-size:0.9rem;"><?= htmlspecialchars($f['description']) ?></strong><br>
-            <small style="color:var(--text-secondary);">Due: <?= date('M d, Y', strtotime($f['due_date'])) ?> &middot; <span style="color:<?= $f['status']==='overdue'?'var(--danger)':'var(--text-primary)' ?>;"><?= strtoupper($f['status']) ?></span></small>
+            <small style="color:var(--text-secondary);">Due: <?= $f['due_date'] ? date('M d, Y', strtotime($f['due_date'])) : 'No due date' ?> &middot; <span style="color:<?= $f['status']==='overdue'?'var(--danger)':'var(--text-primary)' ?>;"><?= strtoupper($f['status']) ?></span></small>
         </div>
         <div style="text-align:right;">
             <div style="font-weight:700;color:var(--text-primary);margin-bottom:5px;">₹<?= number_format($f['amount']) ?></div>

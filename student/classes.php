@@ -19,6 +19,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'request_enrol
         $stmt = $conn->prepare("INSERT INTO admission_requests (student_id, batch_id) VALUES (?,?)");
         $stmt->bind_param('ii', $sid, $bid);
         if ($stmt->execute()) {
+            require_once __DIR__ . '/../includes/notification_helper.php';
+            notifyBatchRequestCreated($conn, $bid, (string)($_SESSION['name'] ?? 'Student'));
             $msg = '<div class="alert alert-success">Enrollment request submitted! The teacher will review it.</div>';
         }
     }

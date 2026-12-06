@@ -36,6 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt2 = $conn->prepare("INSERT INTO notifications (user_id, title, message, type) SELECT s.user_id, 'Enrollment Approved', 'Your request to join a batch has been approved by the teacher!', 'success' FROM students s WHERE s.id=?");
             $stmt2->bind_param('i', $check_req['student_id']);
             $stmt2->execute();
+            markBatchRequestNotificationsRead($conn, (int)$_SESSION['user_id']);
             
             $msg = '<div class="alert alert-success">Request approved and student enrolled!</div>';
         } elseif ($action === 'reject') {
@@ -43,6 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $display_remarks = $remarks ?: 'Rejected by teacher';
             $stmt->bind_param('si', $display_remarks, $req_id);
             $stmt->execute();
+            markBatchRequestNotificationsRead($conn, (int)$_SESSION['user_id']);
             $msg = '<div class="alert alert-error">Request rejected.</div>';
         }
     } else {

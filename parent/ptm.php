@@ -8,14 +8,25 @@ $msg = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['request_ptm'])) {
     $teacher_id = (int)$_POST['teacher_id'];
-    $date = $conn->real_escape_string($_POST['requested_date']);
-    $time = $conn->real_escape_string($_POST['requested_time']);
-    $reason = $conn->real_escape_string(trim($_POST['reason']));
-    if ($teacher_id && $date) {
-        $conn->query("INSERT INTO ptm_requests (parent_id, teacher_id, student_id, requested_date, requested_time, reason) VALUES ($pid, $teacher_id, $sid, '$date', '$time', '$reason')");
-        $msg = '<div class="alert alert-success"><i class="fa-solid fa-check-circle"></i> PTM request submitted!</div>';
+    $date = trim((string)($_POST['requested_date'] ?? ''));
+    $time = trim((string)($_POST['requested_time'] ?? ''));
+    $timeVal = $time !== '' ? $time : null;
+    $reason = trim((string)($_POST['reason'] ?? ''));
+    if ($teacher_id && $date !== '') {
+        $stmt = $conn->prepare("INSERT INTO ptm_requests (parent_id, teacher_id, student_id, requested_date, requested_time, reason) VALUES (?, ?, ?, ?, ?, ?)");
+        if ($stmt && $stmt->bind_param('iiisss', $pid, $teacher_id, $sid, $date, $timeVal, $reason) && $stmt->execute()) {
+            require_once __DIR__ . '/../includes/notification_helper.php';
+            notifyPtmRequestCreated($conn, $teacher_id, (string)($_SESSION['name'] ?? 'Parent'), (int)$sid, $date);
+            $msg = '<div class="alert alert-success"><i class="fa-solid fa-check-circle"></i> PTM request submitted! The teacher has been notified.</div>';
+        } else {
+            $msg = '<div class="alert alert-danger">Could not submit PTM request.</div>';
+        }
+        if ($stmt) $stmt->close();
     }
 }
+
+// Mark parent's PTM notifications as read when viewing PTM page
+$conn->query("UPDATE notifications SET is_read = 1 WHERE user_id = $pid AND type = 'ptm' AND is_read = 0");
 
 // Child's teachers
 $teachers = $conn->query("
@@ -84,6 +95,18 @@ $requests = $conn->query("
             </div>
             <?php if ($r['reason']): ?><p style="font-size:0.82rem;color:var(--text-secondary);margin-top:4px;"><?= htmlspecialchars($r['reason']) ?></p><?php endif; ?>
             <?php if ($r['teacher_remarks']): ?><p style="font-size:0.82rem;color:var(--secondary);margin-top:4px;"><i class="fa-solid fa-reply"></i> <?= htmlspecialchars($r['teacher_remarks']) ?></p><?php endif; ?>
+            <?php if ($r['status'] === 'approved'):
+                $isLiveCall = ($r['meeting_status'] ?? 'not_started') === 'live';
+            ?>
+            <div style="margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <a href="<?= BASE_URL ?>session_room.php?ptm_id=<?= (int)$r['id'] ?>" target="_blank" class="btn <?= $isLiveCall ? 'btn-primary' : 'btn-secondary' ?> btn-sm">
+                    <i class="fa-solid fa-video"></i> <?= $isLiveCall ? 'Join LIVE Video Call Now' : 'Join PTM Video Call' ?>
+                </a>
+                <?php if ($isLiveCall): ?>
+                <span class="badge-pill badge-danger" style="font-size:0.72rem;"><i class="fa-solid fa-circle"></i> Teacher is waiting in call</span>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
         </div>
         <?php endwhile; endif; ?>
     </div>

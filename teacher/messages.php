@@ -66,16 +66,39 @@ $groups = $conn->query("
     WHERE teacher_id = $tid AND status = 'active'
 ");
 
-// My students + Admin for chatting (DMs)
+// Ensure parent_students schema exists cleanly using shared helper
+require_once __DIR__ . '/../includes/ensure_parent_tables.php';
+ensureParentSchema($conn);
+
+// My students + linked parents + anyone (parents/admin/students) who messaged me
 $contacts = $conn->query("
     SELECT DISTINCT u.id, u.name, u.role, u.avatar,
            (SELECT COUNT(*) FROM messages WHERE sender_id=u.id AND receiver_id=$me AND is_read=0) as unread
-    FROM batch_students bs
-    JOIN batches b ON bs.batch_id=b.id
-    JOIN students s ON bs.student_id=s.id
-    JOIN users u ON s.user_id=u.id
-    WHERE b.teacher_id=$tid AND b.status='active'
-    ORDER BY role ASC, name ASC
+    FROM users u
+    WHERE u.id != $me
+      AND (
+          u.id IN (
+              SELECT s.user_id
+              FROM batch_students bs
+              JOIN batches b ON bs.batch_id=b.id
+              JOIN students s ON bs.student_id=s.id
+              WHERE b.teacher_id=$tid AND b.status='active'
+          )
+          OR u.id IN (
+              SELECT ps.parent_id
+              FROM parent_students ps
+              JOIN batch_students bs ON ps.student_id=bs.student_id
+              JOIN batches b ON bs.batch_id=b.id
+              WHERE b.teacher_id=$tid AND b.status='active'
+          )
+          OR u.id IN (
+              SELECT sender_id FROM messages WHERE receiver_id=$me AND sender_id IS NOT NULL
+          )
+          OR u.id IN (
+              SELECT receiver_id FROM messages WHERE sender_id=$me AND receiver_id IS NOT NULL
+          )
+      )
+    ORDER BY (unread > 0) DESC, FIELD(u.role, 'parent', 'student', 'admin', 'teacher'), u.name ASC
 ");
 
 $with = (int)($_GET['with'] ?? 0);
@@ -132,7 +155,7 @@ require_once __DIR__ . '/../includes/header.php';
 .active-chat { background: rgba(108,99,255,0.08) !important; border-left: 4px solid var(--primary); }
 </style>
 
-<div class="page-header"><div><h1>Messages</h1><p>Communicate with your batches and students</p></div></div>
+<div class="page-header"><div><h1>Messages</h1><p>Communicate with your batches, students, and parents</p></div></div>
 
 <div class="chat-container" style="display:grid;grid-template-columns:300px 1fr;gap:20px;min-height:550px;">
     <!-- Contact & Group List -->
@@ -141,7 +164,7 @@ require_once __DIR__ . '/../includes/header.php';
             <!-- Groups Section -->
             <div style="padding:14px 16px;background:rgba(0,0,0,0.02);font-size:0.75rem;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:var(--text-secondary);">Your Batches</div>
             <?php while ($g = $groups->fetch_assoc()): ?>
-            <a href="?batch_id=<?= $g['id'] ?>" class="sidebar-chat-item <?= $batch_id === $g['id'] ? 'active-chat' : '' ?>">
+            <a href="?batch_id=<?= (int)$g['id'] ?>" class="sidebar-chat-item <?= $batch_id === (int)$g['id'] ? 'active-chat' : '' ?>">
                 <div style="width:40px;height:40px;border-radius:12px;background:var(--secondary);display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:var(--neu-sm);"><i class="fa-solid fa-users"></i></div>
                 <div style="flex:1;">
                     <strong style="font-size:0.88rem;color:var(--text-primary);"><?= htmlspecialchars($g['name']) ?></strong><br>
@@ -151,12 +174,12 @@ require_once __DIR__ . '/../includes/header.php';
             <?php endwhile; ?>
 
             <!-- DMs Section -->
-            <div style="padding:14px 16px;background:rgba(0,0,0,0.02);font-size:0.75rem;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:var(--text-secondary);margin-top:10px;">Direct Messages</div>
-            <?php if ($contacts->num_rows === 0): ?>
-            <p class="empty-msg" style="padding:20px;">No students yet.</p>
+            <div style="padding:14px 16px;background:rgba(0,0,0,0.02);font-size:0.75rem;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:var(--text-secondary);margin-top:10px;">Direct Messages (Students &amp; Parents)</div>
+            <?php if (!$contacts || $contacts->num_rows === 0): ?>
+            <p class="empty-msg" style="padding:20px;">No contacts yet.</p>
             <?php else: ?>
             <?php while ($c = $contacts->fetch_assoc()): ?>
-            <a href="?with=<?= $c['id'] ?>" class="sidebar-chat-item <?= $with === $c['id'] ? 'active-chat' : '' ?>">
+            <a href="?with=<?= (int)$c['id'] ?>" class="sidebar-chat-item <?= $with === (int)$c['id'] ? 'active-chat' : '' ?>">
                 <?= renderAvatar($c['avatar'] ?? '', $c['name'], 40) ?>
                 <div style="flex:1;">
                     <strong style="font-size:0.88rem;color:var(--text-primary);"><?= htmlspecialchars($c['name']) ?></strong><br>
@@ -204,7 +227,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <i class="fa-solid fa-comments" style="font-size:3rem;color:var(--secondary);opacity:0.2;"></i>
             </div>
             <h3 style="color:var(--text-primary);">Your Messages</h3>
-            <p style="max-width:300px;text-align:center;">Select a batch group or a student from the list to start interacting.</p>
+            <p style="max-width:300px;text-align:center;">Select a batch group, student, or parent from the list to start interacting.</p>
         </div>
         <?php endif; ?>
     </div>

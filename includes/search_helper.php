@@ -234,18 +234,6 @@ function performGlobalSearch(mysqli $conn, string $rawQuery, string $role, int $
             'ss',
             [$q, $q]
         );
-
-        // Study Materials
-        $runPrepared(
-            "SELECT 'material' AS type, m.title AS name, '' AS email,
-                    UPPER(m.type) AS extra,
-                    'parent/materials.php' AS url_raw
-             FROM study_materials m
-             WHERE m.title LIKE ?
-             ORDER BY m.created_at DESC LIMIT 5",
-            's',
-            [$q]
-        );
     }
 
     // Build final relative URLs cleanly

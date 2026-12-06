@@ -39,11 +39,16 @@ function ensureParentSchema(mysqli $conn): void {
             `reason` TEXT DEFAULT NULL,
             `status` ENUM('pending','approved','rejected','completed') DEFAULT 'pending',
             `teacher_remarks` TEXT DEFAULT NULL,
+            `meeting_status` ENUM('not_started','live','ended') NOT NULL DEFAULT 'not_started',
             `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             KEY `idx_ptm_parent` (`parent_id`),
             KEY `idx_ptm_teacher` (`teacher_id`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
+    $ptmCol = $conn->query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ptm_requests' AND COLUMN_NAME = 'meeting_status'");
+    if ($ptmCol && $ptmCol->num_rows === 0) {
+        $conn->query("ALTER TABLE `ptm_requests` ADD COLUMN `meeting_status` ENUM('not_started','live','ended') NOT NULL DEFAULT 'not_started' AFTER `teacher_remarks`");
+    }
 
     // 4. Ensure ai_predictions and aptitude_results exist for parent/aptitude.php
     $conn->query("

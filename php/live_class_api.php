@@ -72,20 +72,48 @@ switch ($action) {
                 if (!$enrolled) { echo json_encode(['success' => false, 'msg' => 'You are not enrolled in this class batch']); exit; }
             }
 
-            // Upsert attendance record (join_time only if first join)
+            // Ensure attention columns exist and mark live class attendance as Present automatically
+            ensureLiveAttendanceAttentionColumns($conn);
             $exists = $conn->query("SELECT id, join_time FROM live_attendance WHERE class_id=$class_id AND student_id=$sid")->fetch_assoc();
             if (!$exists) {
-                $conn->query("INSERT INTO live_attendance (class_id, student_id, join_time) VALUES ($class_id, $sid, NOW())");
+                $stmtLa = $conn->prepare("INSERT INTO live_attendance (class_id, student_id, join_time, percentage, attention_state) VALUES (?, ?, NOW(), 100, 'Present')");
+                if ($stmtLa) {
+                    $stmtLa->bind_param('ii', $class_id, $sid);
+                    $stmtLa->execute();
+                    $stmtLa->close();
+                }
             } elseif (!$exists['join_time']) {
-                $conn->query("UPDATE live_attendance SET join_time=NOW() WHERE class_id=$class_id AND student_id=$sid");
+                $conn->query("UPDATE live_attendance SET join_time=NOW(), percentage=IF(percentage IS NULL OR percentage=0, 100, percentage), attention_state=COALESCE(attention_state, 'Present') WHERE class_id=$class_id AND student_id=$sid");
             }
+
+            // Also automatically mark today's daily batch attendance as Present if not already marked
+            if ($bid > 0) {
+                $today = date('Y-m-d');
+                $attChk = $conn->query("SELECT id FROM attendance WHERE student_id=$sid AND batch_id=$bid AND date='$today' LIMIT 1");
+                if ($attChk && $attChk->num_rows === 0) {
+                    $autoRemark = 'Auto-marked from Live Class: ' . (string)($lc['title'] ?? 'Live Class');
+                    $stmtAtt = $conn->prepare("INSERT INTO attendance (student_id, batch_id, date, status, marked_by, remarks) VALUES (?, ?, ?, 'present', ?, ?)");
+                    if ($stmtAtt) {
+                        $stmtAtt->bind_param('iisis', $sid, $bid, $today, $uid, $autoRemark);
+                        $stmtAtt->execute();
+                        $stmtAtt->close();
+                    }
+                }
+            }
+            // Mark live_class notifications as read once student enters the classroom
+            $conn->query("UPDATE notifications SET is_read = 1 WHERE user_id = $uid AND type = 'live_class' AND is_read = 0");
         }
 
-        // Mark class as live if teacher starts it
+        // Mark class as live if teacher starts it and notify students + parents
         if ($role === 'teacher') {
             $tid = getTeacherId($conn, $uid);
             if ($lc['teacher_id'] == $tid) {
+                $wasNotLive = (($lc['status'] ?? '') !== 'live');
                 $conn->query("UPDATE live_classes SET status='live', start_time=IFNULL(start_time,NOW()) WHERE id=$class_id");
+                if ($wasNotLive) {
+                    require_once __DIR__ . '/../includes/notification_helper.php';
+                    notifyLiveClassEvent($conn, $class_id, 'live');
+                }
             }
         }
 
