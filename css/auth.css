@@ -2,6 +2,8 @@
     --primary: #FF5F5F;
     --secondary: #6C63FF;
     --background: #F5F6FA;
+    --surface: #FFFFFF;
+    --border-color: #d5dbe5;
     --text-primary: #2E2E2E;
     --text-secondary: #8A8A8A;
     --shadow-light: #ffffff;
@@ -13,6 +15,22 @@
     --warning: #FF9800;
     --info: #2196F3;
 }
+
+:root[data-theme='dark'] {
+    --background: #111111;
+    --surface: #18181b;
+    --border-color: #2a2a30;
+    --text-primary: #FFFFFF;
+    --text-secondary: #AAAAAA;
+    --shadow-light: #1f1f1f;
+    --shadow-dark: #050505;
+    --primary: #FF3B30;
+    --secondary: #007AFF;
+    --neu: 6px 6px 14px var(--shadow-dark), -6px -6px 14px var(--shadow-light);
+    --neu-in: inset 4px 4px 8px var(--shadow-dark), inset -4px -4px 8px var(--shadow-light);
+}
+
+:root[data-theme='dark'] select option { background: #18181b; color: #FFFFFF; }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 

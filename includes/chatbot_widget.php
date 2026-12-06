@@ -68,14 +68,17 @@ $chatbotWidget = <<<HTML
 }
 
 [data-theme="dark"] {
-    --edubot-bg: #0f172a;
-    --edubot-surface: #1e293b;
-    --edubot-border: #334155;
-    --edubot-text: #f1f5f9;
-    --edubot-text-muted: #94a3b8;
-    --edubot-bot-bubble: #1e293b;
-    --edubot-bot-text: #f1f5f9;
-    --edubot-shadow: 0 20px 45px -10px rgba(0, 0, 0, 0.6);
+    --edubot-primary: #FF3B30;
+    --edubot-primary-hover: #e0342b;
+    --edubot-secondary: #007AFF;
+    --edubot-bg: #161618;
+    --edubot-surface: #18181b;
+    --edubot-border: #2a2a30;
+    --edubot-text: #FFFFFF;
+    --edubot-text-muted: #AAAAAA;
+    --edubot-bot-bubble: #1e1e22;
+    --edubot-bot-text: #FFFFFF;
+    --edubot-shadow: 0 20px 45px -10px rgba(0, 0, 0, 0.7);
 }
 
 /* Floating Launcher Button */

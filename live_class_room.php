@@ -77,6 +77,19 @@ $currentVideoQuality = '720p'; // Default video quality
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= $class_title ?> — EduSys Live Class</title>
+    <script>
+        (function () {
+            var m = document.cookie.match(/(?:^|;\s*)edusys-theme=(dark|light)/);
+            var t = localStorage.getItem('edusys-theme') || (m ? m[1] : 'light');
+            document.documentElement.setAttribute('data-theme', t);
+            localStorage.setItem('edusys-theme', t);
+            document.cookie = 'edusys-theme=' + t + ';path=/;max-age=31536000';
+            document.addEventListener('DOMContentLoaded', function () {
+                var btn = document.getElementById('btn-theme-toggle');
+                if (btn) btn.innerHTML = (t === 'dark' ? '<i class="fa-solid fa-sun"></i>' : '<i class="fa-solid fa-moon"></i>');
+            });
+        })();
+    </script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Native WebRTC Signaling & Media Call -->
@@ -100,15 +113,26 @@ $currentVideoQuality = '720p'; // Default video quality
             --chat-bg: #eef0f5;
         }
         [data-theme="dark"] {
-            --bg: #1a1d2e;
-            --surface: #22263a;
-            --card: #1e2235;
-            --text: #e2e8f0;
-            --text-sec: #a0aec0;
-            --neu-out: 6px 6px 14px #13151f, -6px -6px 14px #21253d;
-            --neu-in: inset 4px 4px 10px #13151f, inset -4px -4px 10px #21253d;
-            --chat-bg: #1e2235;
+            --bg: #111111;
+            --surface: #18181b;
+            --card: #161618;
+            --bg-secondary: #1e1e22;
+            --border-color: #2a2a30;
+            --text: #FFFFFF;
+            --text-sec: #AAAAAA;
+            --primary: #FF3B30;
+            --secondary: #007AFF;
+            --neu-out: 6px 6px 14px #050505, -6px -6px 14px #1f1f1f;
+            --neu-in: inset 4px 4px 10px #050505, inset -4px -4px 10px #1f1f1f;
+            --chat-bg: #161618;
         }
+        [data-theme="dark"] .live-topbar { border-bottom: 1px solid var(--border-color); }
+        [data-theme="dark"] .sidebar-panel { border-left-color: var(--border-color); }
+        [data-theme="dark"] .panel-tabs,
+        [data-theme="dark"] .chat-input-row,
+        [data-theme="dark"] .doubt-submit-row,
+        [data-theme="dark"] .doubt-replies { border-color: var(--border-color); }
+        [data-theme="dark"] select option { background: #18181b; color: #FFFFFF; }
 
         body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
 
@@ -216,9 +240,9 @@ $currentVideoQuality = '720p'; // Default video quality
             z-index: 10;
         }
         [data-theme="dark"] .video-tile .tile-name {
-            background: rgba(30, 34, 53, 0.85); color: #e2e8f0;
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+            background: rgba(24, 24, 27, 0.88); color: #FFFFFF;
+            border: 1px solid #2a2a30;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.45);
         }
         .video-tile .tile-muted {
             position: absolute; top: 8px; right: 8px;
@@ -254,8 +278,8 @@ $currentVideoQuality = '720p'; // Default video quality
             flex-wrap: wrap;
         }
         [data-theme="dark"] .controls-bar {
-            background: rgba(26, 29, 46, 0.7); 
-            border-top: 1px solid rgba(255, 255, 255, 0.05);
+            background: rgba(17, 17, 17, 0.88);
+            border-top: 1px solid #2a2a30;
         }
         .ctrl-btn {
             width: 46px; height: 46px; border-radius: 50%; border: none; cursor: pointer;
@@ -527,7 +551,7 @@ $currentVideoQuality = '720p'; // Default video quality
                 </div>
 
                 <!-- Fullscreen Toggle Button -->
-                <button class="topbar-btn" id="btn-fullscreen-toggle" onclick="toggleMainVideoFullscreen()" title="Toggle Fullscreen" style="position: absolute; bottom: 12px; right: 12px; z-index: 15; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 50%; box-shadow: 0 4px 10px rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.2); background: rgba(30, 34, 53, 0.7); backdrop-filter: blur(8px); color: #fff; cursor: pointer; transition: transform 0.2s;">
+                <button class="topbar-btn" id="btn-fullscreen-toggle" onclick="toggleMainVideoFullscreen()" title="Toggle Fullscreen" style="position: absolute; bottom: 12px; right: 12px; z-index: 15; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 50%; box-shadow: 0 4px 10px rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.2); background: rgba(24, 24, 27, 0.78); backdrop-filter: blur(8px); color: #fff; cursor: pointer; transition: transform 0.2s;">
                     <i class="fa-solid fa-expand"></i>
                 </button>
             </div>
@@ -2756,6 +2780,7 @@ function toggleClassroomTheme() {
     const newTheme = currentTheme === 'light' ? 'dark' : 'light';
     
     htmlEl.setAttribute('data-theme', newTheme);
+    localStorage.setItem('edusys-theme', newTheme);
     document.cookie = `edusys-theme=${newTheme};path=/;max-age=31536000`; // Persist for 1 year
     
     // Update button icons across the page if any

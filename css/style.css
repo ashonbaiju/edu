@@ -23,6 +23,19 @@
         -15px -15px 30px var(--shadow-light);
 }
 
+:root[data-theme='dark'] {
+    --background: #111111;
+    --card: #161618;
+    --surface: #18181b;
+    --border-color: #2a2a30;
+    --text-primary: #FFFFFF;
+    --text-secondary: #AAAAAA;
+    --shadow-light: #1f1f1f;
+    --shadow-dark: #050505;
+    --primary: #FF3B30;
+    --secondary: #007AFF;
+}
+
 * {
     margin: 0;
     padding: 0;

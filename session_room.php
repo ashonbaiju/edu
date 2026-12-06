@@ -186,6 +186,19 @@ $my_name = $name;
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= $session_title ?> — Private Session</title>
+    <script>
+        (function () {
+            var m = document.cookie.match(/(?:^|;\s*)edusys-theme=(dark|light)/);
+            var t = localStorage.getItem('edusys-theme') || (m ? m[1] : 'light');
+            document.documentElement.setAttribute('data-theme', t);
+            localStorage.setItem('edusys-theme', t);
+            document.cookie = 'edusys-theme=' + t + ';path=/;max-age=31536000';
+            document.addEventListener('DOMContentLoaded', function () {
+                var btn = document.getElementById('btn-theme-toggle');
+                if (btn) btn.innerHTML = (t === 'dark' ? '<i class="fa-solid fa-sun"></i>' : '<i class="fa-solid fa-moon"></i>');
+            });
+        })();
+    </script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
@@ -200,12 +213,16 @@ $my_name = $name;
             --radius: 18px; --chat-bg: #eef0f5;
         }
         [data-theme="dark"] {
-            --bg: #1a1d2e; --surface: #22263a; --card: #1e2235;
-            --text: #e2e8f0; --text-sec: #a0aec0;
-            --neu-out: 6px 6px 14px #13151f, -6px -6px 14px #21253d;
-            --neu-in: inset 4px 4px 10px #13151f, inset -4px -4px 10px #21253d;
-            --chat-bg: #1e2235;
+            --bg: #111111; --surface: #18181b; --card: #161618; --border-color: #2a2a30;
+            --text: #FFFFFF; --text-sec: #AAAAAA;
+            --primary: #FF3B30; --secondary: #007AFF;
+            --neu-out: 6px 6px 14px #050505, -6px -6px 14px #1f1f1f;
+            --neu-in: inset 4px 4px 10px #050505, inset -4px -4px 10px #1f1f1f;
+            --chat-bg: #161618;
         }
+        [data-theme="dark"] .live-topbar { border-bottom: 1px solid var(--border-color); }
+        [data-theme="dark"] .sidebar-panel { border-left-color: var(--border-color); }
+        [data-theme="dark"] .panel-tabs, [data-theme="dark"] .chat-input-row { border-color: var(--border-color); }
         body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
         .live-topbar { display: flex; align-items: center; justify-content: space-between; padding: 10px 18px; background: var(--surface); box-shadow: 0 2px 12px rgba(0,0,0,.1); gap: 12px; flex-wrap: wrap; }
         .live-topbar .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1rem; }
@@ -229,13 +246,13 @@ $my_name = $name;
         .main-video-container { flex: 1; width: 100%; position: relative; display: flex; align-items: center; justify-content: center; background: var(--surface); border-radius: 14px; overflow: hidden; box-shadow: var(--neu-out); border: 1px solid rgba(100,100,100,.15); }
         .main-video-container video { width: 100%; height: 100%; object-fit: contain; background: transparent; z-index: 2; }
         .tile-name { position: absolute; bottom: 8px; left: 10px; background: rgba(255,255,255,.85); color: #2d3748; border-radius: 8px; padding: 4px 10px; font-size: 0.72rem; font-weight: 600; backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.4); box-shadow: 0 2px 8px rgba(0,0,0,.08); z-index: 10; }
-        [data-theme="dark"] .tile-name { background: rgba(30,34,53,.85); color: #e2e8f0; border: 1px solid rgba(255,255,255,.08); box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+        [data-theme="dark"] .tile-name { background: rgba(24,24,27,.88); color: #FFFFFF; border: 1px solid #2a2a30; box-shadow: 0 2px 8px rgba(0,0,0,.45); }
         .tile-muted { position: absolute; top: 8px; right: 8px; background: rgba(255,95,95,.95); color: #fff; border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; font-size: 0.65rem; box-shadow: 0 2px 5px rgba(0,0,0,.2); z-index: 10; }
         .avatar-placeholder { width: 64px; height: 64px; border-radius: 50%; background: var(--secondary); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.6rem; font-weight: 700; box-shadow: var(--neu-out); }
         .student-pip-tile { position: absolute; top: 16px; right: 16px; width: 140px; height: 80px; aspect-ratio: 16/9; z-index: 12; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,.3); border: 1px solid rgba(255,255,255,.2); backdrop-filter: blur(8px); display: flex; background: var(--surface); }
         .student-pip-tile video { width: 100%; height: 100%; object-fit: cover; }
         .controls-bar { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 14px 18px; background: rgba(238,240,245,.7); backdrop-filter: blur(16px); border-top: 1px solid rgba(0,0,0,.06); flex-wrap: wrap; }
-        [data-theme="dark"] .controls-bar { background: rgba(26,29,46,.7); border-top: 1px solid rgba(255,255,255,.05); }
+        [data-theme="dark"] .controls-bar { background: rgba(17,17,17,.88); border-top: 1px solid #2a2a30; }
         .ctrl-btn { width: 46px; height: 46px; border-radius: 50%; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 1.05rem; transition: transform .15s, background .15s, box-shadow .15s; color: var(--text); background: var(--surface); box-shadow: var(--neu-out); }
         .ctrl-btn:hover { transform: scale(1.06); background: var(--surface); box-shadow: var(--neu-in); }
         .ctrl-btn.active { background: var(--primary); color: #fff; box-shadow: inset 2px 2px 5px rgba(0,0,0,.15); }
@@ -332,7 +349,7 @@ $my_name = $name;
                     <div class="tile-muted" id="localMutedBadge" style="display:none;"><i class="fa-solid fa-microphone-slash"></i></div>
                     <div class="avatar-placeholder" id="localAvatar" style="display:none;font-size:1.2rem;width:36px;height:36px;"></div>
                 </div>
-                <button class="topbar-btn" onclick="toggleMainVideoFullscreen()" title="Fullscreen" style="position:absolute;bottom:12px;right:12px;z-index:15;background:rgba(30,34,53,.7);color:#fff;border:1px solid rgba(255,255,255,.2);">
+                <button class="topbar-btn" onclick="toggleMainVideoFullscreen()" title="Fullscreen" style="position:absolute;bottom:12px;right:12px;z-index:15;background:rgba(24,24,27,.78);color:#fff;border:1px solid rgba(255,255,255,.2);">
                     <i class="fa-solid fa-expand"></i>
                 </button>
             </div>
@@ -617,9 +634,11 @@ function toggleFocusMode() {
 
 function toggleTheme() {
     const html = document.documentElement;
-    html.dataset.theme = html.dataset.theme === 'dark' ? 'light' : 'dark';
-    document.cookie = 'edusys-theme=' + html.dataset.theme + ';path=/';
-    document.getElementById('btn-theme-toggle').innerHTML = html.dataset.theme === 'dark' ? '<i class="fa-solid fa-sun"></i>' : '<i class="fa-solid fa-moon"></i>';
+    const t = html.dataset.theme === 'dark' ? 'light' : 'dark';
+    html.dataset.theme = t;
+    localStorage.setItem('edusys-theme', t);
+    document.cookie = 'edusys-theme=' + t + ';path=/;max-age=31536000';
+    document.getElementById('btn-theme-toggle').innerHTML = t === 'dark' ? '<i class="fa-solid fa-sun"></i>' : '<i class="fa-solid fa-moon"></i>';
 }
 
 // ─── WEBRTC ───

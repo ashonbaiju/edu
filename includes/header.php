@@ -54,11 +54,19 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
     <link rel="stylesheet" href="<?= BASE_URL ?>css/responsive.css">
     <script>var BASE_URL = '<?= BASE_URL ?>';</script>
     <script>
-        function setTheme(theme) {
-            document.documentElement.setAttribute('data-theme', theme);
-            localStorage.setItem('edusys-theme', theme || 'light');
+        function _syncThemeCookie(theme) {
+            document.cookie = 'edusys-theme=' + (theme || 'light') + ';path=/;max-age=31536000';
+        }
+        function _updateThemeIcon(theme) {
             const icon = document.querySelector('#themeToggleBtn i');
             if (icon) icon.className = (theme === 'dark' ? 'fa-solid fa-sun' : 'fa-solid fa-moon');
+        }
+        function setTheme(theme) {
+            const t = theme === 'dark' ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-theme', t);
+            localStorage.setItem('edusys-theme', t);
+            _syncThemeCookie(t);
+            _updateThemeIcon(t);
         }
         function toggleTheme() {
             const current = document.documentElement.getAttribute('data-theme') || 'light';
@@ -66,8 +74,12 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
             setTheme(next);
         }
         (function () {
-            const t = localStorage.getItem('edusys-theme') || 'light';
+            const m = document.cookie.match(/(?:^|;\s*)edusys-theme=(dark|light)/);
+            const t = localStorage.getItem('edusys-theme') || (m ? m[1] : 'light');
             document.documentElement.setAttribute('data-theme', t);
+            localStorage.setItem('edusys-theme', t);
+            _syncThemeCookie(t);
+            document.addEventListener('DOMContentLoaded', function () { _updateThemeIcon(t); });
         })();
     </script>
     <script>
