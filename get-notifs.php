@@ -15,7 +15,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS notifications (
     INDEX(user_id)
 ) ENGINE=InnoDB");
 $data = [];
-$result = $conn->query("SELECT * FROM notifications WHERE user_id=$uid ORDER BY created_at DESC LIMIT 20");
+$result = $conn->query("SELECT * FROM notifications WHERE user_id=$uid AND is_read=0 ORDER BY id DESC LIMIT 20");
 if ($result) { while ($row = $result->fetch_assoc()) { $data[] = $row; } }
 header('Content-Type: application/json');
 echo json_encode($data);

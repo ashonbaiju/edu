@@ -38,7 +38,7 @@ if (($role ?? '') === 'student' && isset($conn) && isset($_SESSION['user_id'])) 
                 </span>
             </div>
             <div style="font-size:1.15rem;font-weight:800;color:var(--primary,#6c63ff);margin-bottom:2px;">
-                ₹<?= number_format((float)$feeSummary['pending_total'], 2) ?>
+                ₹<?= number_format($latestAmt, 2) ?>
             </div>
             <div style="font-size:0.8rem;color:var(--text-secondary,#64748b);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="<?= htmlspecialchars($latestDesc) ?>">
                 <?= htmlspecialchars($latestDesc) ?>
@@ -46,10 +46,19 @@ if (($role ?? '') === 'student' && isset($conn) && isset($_SESSION['user_id'])) 
             <div style="font-size:0.75rem;color:var(--text-secondary,#64748b);margin-top:2px;">
                 <i class="fa-regular fa-calendar"></i> Due: <?= htmlspecialchars($dueStr) ?>
             </div>
+            <?php if ((int)$feeSummary['pending_count'] > 1): ?>
+            <div style="font-size:0.74rem;color:var(--text-secondary,#64748b);margin-top:4px;padding-top:4px;border-top:1px dashed var(--border-color,#e2e8f0);">
+                All <?= (int)$feeSummary['pending_count'] ?> pending fees total: <strong>₹<?= number_format((float)$feeSummary['pending_total'], 2) ?></strong>
+            </div>
+            <?php endif; ?>
         </div>
     </div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <?php if ((int)$feeSummary['pending_count'] > 1): ?>
+        <a href="<?= htmlspecialchars(BASE_URL . 'student/fees.php', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline btn-sm" style="font-size:0.78rem;padding:6px 10px;">View All</a>
+        <?php else: ?>
         <button type="button" onclick="dismissStudentFeePopup()" class="btn btn-outline btn-sm" style="font-size:0.78rem;padding:6px 12px;">Later</button>
+        <?php endif; ?>
         <button type="button" onclick="triggerStudentFeePayNow(<?= $latestId ?>, <?= $latestAmt ?>, '<?= htmlspecialchars($payHref, ENT_QUOTES, 'UTF-8') ?>')" class="btn btn-primary btn-sm" style="font-size:0.8rem;padding:6px 14px;">
             <i class="fa-solid fa-credit-card"></i> Pay Now
         </button>

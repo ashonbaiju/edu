@@ -485,3 +485,73 @@ function notifyLiveClassEvent(mysqli $conn, int $classId, string $mode = 'live')
     $chkStmt->close();
     $insStmt->close();
 }
+
+function safeCountQuery(mysqli $conn, string $sql): int
+{
+    try {
+        $res = $conn->query($sql);
+        if ($res) {
+            $row = $res->fetch_row();
+            return (int)($row[0] ?? 0);
+        }
+    } catch (Throwable $e) {
+    }
+    return 0;
+}
+
+/**
+ * Returns sidebar menu red-badge counts for Fees, Messages, Requests, etc. across all 4 panels.
+ */
+function getSidebarMenuCounts(mysqli $conn, string $role, int $uid, int $activeStudentId = 0): array
+{
+    $counts = [];
+    if ($uid <= 0 || !$conn || $conn->connect_error) {
+        return $counts;
+    }
+
+    // Unread direct messages + unread batch group message notifications across all roles
+    $dmUnread = safeCountQuery($conn, "SELECT COUNT(*) FROM messages WHERE receiver_id = $uid AND is_read = 0");
+    $grpUnread = safeCountQuery($conn, "SELECT COUNT(*) FROM notifications WHERE user_id = $uid AND is_read = 0 AND type = 'message' AND title LIKE 'New Message (%'");
+    $counts['messages'] = $dmUnread + $grpUnread;
+
+    if ($role === 'admin') {
+        $counts['fees']       = safeCountQuery($conn, "SELECT COUNT(*) FROM fees WHERE status IN ('unpaid','overdue','partial')");
+        $counts['salary']     = safeCountQuery($conn, "SELECT COUNT(*) FROM salary_requests WHERE status = 'pending'")
+                              + safeCountQuery($conn, "SELECT COUNT(*) FROM payout_requests WHERE status = 'pending'");
+        $counts['complaints'] = safeCountQuery($conn, "SELECT COUNT(*) FROM complaints WHERE status IN ('open','pending','in_progress')");
+        $counts['requests']   = safeCountQuery($conn, "SELECT COUNT(*) FROM admission_requests WHERE status = 'pending'");
+        $counts['teachers']   = safeCountQuery($conn, "SELECT COUNT(*) FROM teachers WHERE verification_status = 'pending'");
+        $counts['helpdesk']   = safeCountQuery($conn, "SELECT COUNT(*) FROM helpdesk_tickets WHERE status = 'open'");
+    } elseif ($role === 'teacher') {
+        $tid = safeCountQuery($conn, "SELECT id FROM teachers WHERE user_id = $uid LIMIT 1");
+        if ($tid > 0) {
+            $counts['live-class']      = safeCountQuery($conn, "SELECT COUNT(*) FROM live_classes WHERE teacher_id = $tid AND status = 'live'");
+            $counts['requests']        = safeCountQuery($conn, "SELECT COUNT(*) FROM admission_requests ar JOIN batches b ON ar.batch_id = b.id WHERE b.teacher_id = $tid AND ar.status = 'pending'");
+            $counts['ptm']             = safeCountQuery($conn, "SELECT COUNT(*) FROM ptm_requests WHERE teacher_id = $tid AND status = 'pending'");
+            $counts['doubts']          = safeCountQuery($conn, "SELECT COUNT(DISTINCT d.id) FROM doubts d JOIN batch_students bs ON d.student_id = bs.student_id JOIN batches b ON bs.batch_id = b.id WHERE b.teacher_id = $tid AND d.status = 'open'");
+            $counts['salary-requests'] = safeCountQuery($conn, "SELECT COUNT(*) FROM salary_requests WHERE teacher_id = $tid AND status = 'pending'");
+        }
+    } elseif ($role === 'student') {
+        $sid = safeCountQuery($conn, "SELECT id FROM students WHERE user_id = $uid LIMIT 1");
+        if ($sid > 0) {
+            $counts['fees']        = safeCountQuery($conn, "SELECT COUNT(*) FROM fees WHERE student_id = $sid AND status IN ('unpaid','overdue','partial')");
+            $counts['assignments'] = safeCountQuery($conn, "SELECT COUNT(*) FROM assignments a JOIN batch_students bs ON a.batch_id = bs.batch_id WHERE bs.student_id = $sid AND a.id NOT IN (SELECT assignment_id FROM submissions WHERE student_id = $sid)");
+            $counts['live-class']  = safeCountQuery($conn, "SELECT COUNT(DISTINCT lc.id) FROM live_classes lc JOIN batch_students bs ON lc.batch_id = bs.batch_id WHERE bs.student_id = $sid AND lc.status = 'live'");
+        }
+    } elseif ($role === 'parent') {
+        $sid = $activeStudentId > 0
+            ? safeCountQuery($conn, "SELECT student_id FROM parent_students WHERE parent_id = $uid AND student_id = $activeStudentId LIMIT 1")
+            : 0;
+        if ($sid <= 0) {
+            $sid = safeCountQuery($conn, "SELECT student_id FROM parent_students WHERE parent_id = $uid ORDER BY is_primary DESC, id ASC LIMIT 1");
+        }
+        if ($sid > 0) {
+            $counts['fees']         = safeCountQuery($conn, "SELECT COUNT(*) FROM fees WHERE student_id = $sid AND status IN ('unpaid','overdue','partial')");
+            $counts['live-classes'] = safeCountQuery($conn, "SELECT COUNT(DISTINCT lc.id) FROM live_classes lc JOIN batch_students bs ON lc.batch_id = bs.batch_id WHERE bs.student_id = $sid AND lc.status = 'live'");
+        }
+        $counts['ptm']      = safeCountQuery($conn, "SELECT COUNT(*) FROM notifications WHERE user_id = $uid AND is_read = 0 AND type = 'ptm'");
+        $counts['packages'] = safeCountQuery($conn, "SELECT COUNT(*) FROM notifications WHERE user_id = $uid AND is_read = 0 AND type = 'package'");
+    }
+
+    return $counts;
+}

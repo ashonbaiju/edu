@@ -32,7 +32,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     } elseif ($action === 'start') {
         $lcid = (int)$_POST['class_id'];
-        $conn->query("UPDATE live_classes SET status='live', start_time=IFNULL(start_time,NOW()) WHERE id=$lcid AND teacher_id=$tid");
+        $nowIst = date('Y-m-d H:i:s');
+        $conn->query("UPDATE live_classes SET status='live', start_time=IFNULL(start_time,'$nowIst') WHERE id=$lcid AND teacher_id=$tid");
         require_once __DIR__ . '/../includes/notification_helper.php';
         notifyLiveClassEvent($conn, $lcid, 'live');
         header("Location: " . BASE_URL . "live_class_room.php?class_id=$lcid");

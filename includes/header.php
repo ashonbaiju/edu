@@ -28,6 +28,14 @@ $role = $_SESSION['role'];
 $name = $_SESSION['name'];
 $avatar = $_SESSION['avatar'] ?? '';
 $current_page = basename($_SERVER['PHP_SELF'], '.php');
+$headerChildId = ($role === 'parent') ? (int)($_GET['child'] ?? $_SESSION['active_child'] ?? 0) : 0;
+$sidebarCounts = getSidebarMenuCounts($conn, $role, (int)$_SESSION['user_id'], $headerChildId);
+function renderNavBadge(array $counts, string $key): string {
+    $val = (int)($counts[$key] ?? 0);
+    $style = $val > 0 ? '' : 'display:none;';
+    $display = $val > 99 ? '99+' : (string)$val;
+    return '<span class="nav-badge" data-nav-badge="' . htmlspecialchars($key, ENT_QUOTES, 'UTF-8') . '" style="' . $style . '">' . $display . '</span>';
+}
 
 if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logout') {
     $res = $conn->query("SELECT verification_status FROM teachers WHERE user_id = {$_SESSION['user_id']}");
@@ -89,52 +97,121 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
     var _userRole = '<?= htmlspecialchars($role, ENT_QUOTES, 'UTF-8') ?>';
     var _lastN = -1, _notifList = null;
 
-    function _notifPost(selfAction, fallbackEndpoint) {
+    function _notifPost(selfAction, fallbackEndpoint, extraParams) {
         var fd = new URLSearchParams();
         fd.append('action', selfAction);
+        if (extraParams) {
+            Object.keys(extraParams).forEach(function(k) { fd.append(k, extraParams[k]); });
+        }
         return fetch(window.location.href.split('#')[0], {
             method: 'POST',
             credentials: 'same-origin',
+            keepalive: true,
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: fd.toString()
         }).then(function(r) {
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.json();
         }).catch(function() {
-            return fetch(_notifBase + fallbackEndpoint, { method: 'POST', credentials: 'same-origin' })
-                .then(function(r) { return r.json(); });
+            var fbBody = new URLSearchParams();
+            if (extraParams) {
+                Object.keys(extraParams).forEach(function(k) { fbBody.append(k, extraParams[k]); });
+            }
+            return fetch(_notifBase + fallbackEndpoint, {
+                method: 'POST',
+                credentials: 'same-origin',
+                keepalive: true,
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: fbBody.toString()
+            }).then(function(r) { return r.json(); });
+        });
+    }
+
+    function _syncBellBadge(countVal) {
+        var btn = document.querySelector('#notifDropdown .icon-btn');
+        var badge = btn ? btn.querySelector('.badge') : null;
+        if (countVal > 0) {
+            if (badge) { badge.textContent = countVal; }
+            else if (btn) {
+                var b = document.createElement('span');
+                b.className = 'badge';
+                b.textContent = countVal;
+                btn.appendChild(b);
+            }
+        } else if (badge) {
+            badge.remove();
+        }
+        _lastN = countVal;
+    }
+
+    function _applySidebarCounts(sc) {
+        if (!sc) return;
+        document.querySelectorAll('.nav-badge[data-nav-badge]').forEach(function(el){
+            var key = el.getAttribute('data-nav-badge');
+            var v = parseInt(sc[key] || 0, 10) || 0;
+            el.textContent = v > 99 ? '99+' : String(v);
+            el.style.display = v > 0 ? 'inline-flex' : 'none';
         });
     }
 
     function _pollNotif() {
         _notifPost('notif_count', 'notif-count.php')
             .then(function(d){
-                var c = d.count || 0, badge = document.querySelector('#notifDropdown .icon-btn .badge');
-                if (c > 0) {
-                    if (badge) { badge.textContent = c; }
-                    else {
-                        var btn = document.querySelector('#notifDropdown .icon-btn');
-                        if (btn) { var b = document.createElement('span'); b.className = 'badge'; b.textContent = c; btn.appendChild(b); }
-                    }
-                    if (_lastN >= 0 && c > _lastN && _notifList) {
-                        _loadNotifs();
-                        var tc = document.getElementById('toastContainer') || (function(){
-                            var t = document.createElement('div'); t.id = 'toastContainer';
-                            t.style.cssText = 'position:fixed;top:20px;right:20px;z-index:9999;display:flex;flex-direction:column;gap:8px;';
-                            document.body.appendChild(t); return t;
-                        })();
-                        var t = document.createElement('div');
-                        t.style.cssText = 'padding:12px 20px;border-radius:12px;background:#6c63ff;color:#fff;box-shadow:0 4px 15px rgba(0,0,0,.2);font-size:0.85rem;font-weight:600;display:flex;align-items:center;gap:10px;cursor:pointer;animation:slideIn .3s ease-out;';
-                        t.innerHTML = '<i class="fa-solid fa-bell"></i> ' + (c-_lastN) + ' new notification' + (c-_lastN>1?'s':'');
-                        t.onclick = function(){ var dd=document.getElementById('notifDropdown'); if(dd)dd.querySelector('.dropdown-menu')?.classList.add('open'); this.remove(); };
-                        tc.appendChild(t);
-                        setTimeout(function(){ t.style.opacity='0'; t.style.transform='translateX(100%)'; setTimeout(function(){t.remove();},300); },5000);
-                    }
-                } else { if(badge) badge.remove(); }
-                _lastN = c;
+                var c = d.count || 0;
+                var prev = _lastN;
+                _syncBellBadge(c);
+                if (c > 0 && prev >= 0 && c > prev && _notifList) {
+                    _loadNotifs();
+                    var tc = document.getElementById('toastContainer') || (function(){
+                        var t = document.createElement('div'); t.id = 'toastContainer';
+                        t.style.cssText = 'position:fixed;top:20px;right:20px;z-index:9999;display:flex;flex-direction:column;gap:8px;';
+                        document.body.appendChild(t); return t;
+                    })();
+                    var t = document.createElement('div');
+                    t.style.cssText = 'padding:12px 20px;border-radius:12px;background:#6c63ff;color:#fff;box-shadow:0 4px 15px rgba(0,0,0,.2);font-size:0.85rem;font-weight:600;display:flex;align-items:center;gap:10px;cursor:pointer;animation:slideIn .3s ease-out;';
+                    t.innerHTML = '<i class="fa-solid fa-bell"></i> ' + (c-prev) + ' new notification' + (c-prev>1?'s':'');
+                    t.onclick = function(){ var dd=document.getElementById('notifDropdown'); if(dd)dd.querySelector('.dropdown-menu')?.classList.add('open'); this.remove(); };
+                    tc.appendChild(t);
+                    setTimeout(function(){ t.style.opacity='0'; t.style.transform='translateX(100%)'; setTimeout(function(){t.remove();},300); },5000);
+                }
+                if (d && d.sidebar_counts) _applySidebarCounts(d.sidebar_counts);
             })
             .catch(function(){});
     }
+
+    window._markNotifRead = function(notifId, el, targetHref) {
+        if (el) {
+            el.classList.remove('unread');
+            el.classList.add('is-read');
+        }
+        var curBadge = document.querySelector('#notifDropdown .icon-btn .badge');
+        var curCnt = curBadge ? (parseInt(curBadge.textContent, 10) || 0) : (_lastN > 0 ? _lastN : 0);
+        if (curCnt > 0) _syncBellBadge(curCnt - 1);
+
+        var req = _notifPost('notif_mark_one', 'mark-notifs-read.php', { notif_id: notifId })
+            .then(function(d){
+                if (d && typeof d.count !== 'undefined') _syncBellBadge(d.count);
+                if (d && d.sidebar_counts) _applySidebarCounts(d.sidebar_counts);
+            })
+            .catch(function(){});
+
+        if (targetHref) {
+            Promise.race([req, new Promise(function(res){ setTimeout(res, 180); })]).then(function(){
+                window.location.href = targetHref;
+            });
+        } else if (el) {
+            setTimeout(function(){
+                el.style.opacity = '0';
+                setTimeout(function(){
+                    if (el.parentNode) el.parentNode.removeChild(el);
+                    if (_notifList && _notifList.querySelectorAll('.notif-item').length === 0) {
+                        _notifList.innerHTML = '<p class="empty-msg">No new notifications</p>';
+                    }
+                }, 220);
+            }, 250);
+        }
+    };
+
     function _loadNotifs() {
         if (!_notifList) return;
         _notifPost('notif_list', 'get-notifs.php')
@@ -151,8 +228,9 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                     var isSalary = (n.type === 'salary') || (n.title && n.title.indexOf('Salary') !== -1);
                     var icon = isMsg ? 'fa-comment-dots' : (isAssign ? 'fa-pen-to-square' : (isReq ? 'fa-user-plus' : (isPtm ? 'fa-handshake' : (isPkg ? 'fa-box' : (isLiveClass ? 'fa-video' : (isFee ? 'fa-file-invoice-dollar' : (isSalary ? 'fa-wallet' : 'fa-bell')))))));
                     var targetHref = isMsg ? (_notifBase + _userRole + '/messages.php') : (isAssign ? (_notifBase + _userRole + '/assignments.php') : (isReq && _userRole === 'teacher' ? (_notifBase + 'teacher/requests.php') : (isPtm ? (_notifBase + (_userRole === 'teacher' ? 'teacher/ptm.php' : 'parent/ptm.php')) : (isPkg ? (_notifBase + (_userRole === 'parent' ? 'parent/packages.php' : 'student/classes.php?tab=packages')) : (isLiveClass ? (_notifBase + (_userRole === 'parent' ? 'parent/live-classes.php' : 'student/live-class.php')) : (isFee && (_userRole === 'parent' || _userRole === 'student') ? (_notifBase + _userRole + '/fees.php') : (isSalary && _userRole === 'teacher' ? (_notifBase + 'teacher/earnings.php') : '')))))));
-                    var onclickAttr = targetHref ? ' onclick="window.location.href=\'' + targetHref + '\'" style="cursor:pointer;"' : '';
-                    return '<div class="notif-item'+(n.is_read==0?' unread':'')+'"'+onclickAttr+'><div class="notif-icon"><i class="fa-solid '+icon+'"></i></div><div class="notif-text"><h5>'+escHtml(n.title)+'</h5><p>'+escHtml(n.message)+'</p></div></div>';
+                    var nid = parseInt(n.id, 10) || 0;
+                    var hrefJs = targetHref ? JSON.stringify(targetHref).replace(/"/g, '&quot;') : '\'\'';
+                    return '<div class="notif-item'+(n.is_read==0?' unread':' is-read')+'" onclick="window._markNotifRead('+nid+', this, '+hrefJs+')"><div class="notif-icon"><i class="fa-solid '+icon+'"></i></div><div class="notif-text"><h5>'+escHtml(n.title)+'</h5><p>'+escHtml(n.message)+'</p></div></div>';
                 }).join('');
             })
             .catch(function(){ if(_notifList) _notifList.innerHTML = '<p class="empty-msg">Could not load notifications</p>'; });
@@ -165,10 +243,17 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
             _notifPost('notif_mark_read', 'mark-notifs-read.php')
                 .then(function(d){
                     if(d.success){
-                        var badge = document.querySelector('#notifDropdown .icon-btn .badge');
-                        if(badge) badge.remove();
-                        _lastN = 0;
-                        if(_notifList) _notifList.querySelectorAll('.unread').forEach(function(el){ el.classList.remove('unread'); });
+                        _syncBellBadge(0);
+                        if (d.sidebar_counts) _applySidebarCounts(d.sidebar_counts);
+                        if(_notifList) {
+                            _notifList.querySelectorAll('.notif-item').forEach(function(el){
+                                el.classList.remove('unread');
+                                el.classList.add('is-read');
+                            });
+                            setTimeout(function(){
+                                _notifList.innerHTML = '<p class="empty-msg">No new notifications</p>';
+                            }, 250);
+                        }
                     }
                 });
         }
@@ -209,7 +294,7 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                             class="fa-solid fa-users"></i><span>Students</span></a>
                     <a href="<?= BASE_URL ?>admin/teachers.php"
                         class="nav-link <?= $current_page === 'teachers' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-chalkboard-user"></i><span>Teachers</span></a>
+                            class="fa-solid fa-chalkboard-user"></i><span>Teachers</span><?= renderNavBadge($sidebarCounts, 'teachers') ?></a>
                     <a href="<?= BASE_URL ?>admin/batches.php"
                         class="nav-link <?= $current_page === 'batches' ? 'active' : '' ?>"><i
                             class="fa-solid fa-layer-group"></i><span>Batches</span></a>
@@ -218,10 +303,10 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                             class="fa-solid fa-calendar-check"></i><span>Attendance</span></a>
                     <a href="<?= BASE_URL ?>admin/fees.php"
                         class="nav-link <?= $current_page === 'fees' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-file-invoice-dollar"></i><span>Fees</span></a>
+                            class="fa-solid fa-file-invoice-dollar"></i><span>Fees</span><?= renderNavBadge($sidebarCounts, 'fees') ?></a>
                     <a href="<?= BASE_URL ?>admin/salary.php"
                         class="nav-link <?= $current_page === 'salary' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-money-bill-wave"></i><span>Salary</span></a>
+                            class="fa-solid fa-money-bill-wave"></i><span>Salary</span><?= renderNavBadge($sidebarCounts, 'salary') ?></a>
                     <a href="<?= BASE_URL ?>admin/exams.php"
                         class="nav-link <?= $current_page === 'exams' ? 'active' : '' ?>"><i
                             class="fa-solid fa-file-alt"></i><span>Exams</span></a>
@@ -244,19 +329,19 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                             class="fa-solid fa-bullhorn"></i><span>Notices</span></a>
                     <a href="<?= BASE_URL ?>admin/messages.php"
                         class="nav-link <?= $current_page === 'messages' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-envelope"></i><span>Messages</span></a>
+                            class="fa-solid fa-envelope"></i><span>Messages</span><?= renderNavBadge($sidebarCounts, 'messages') ?></a>
                     <a href="<?= BASE_URL ?>admin/complaints.php"
                         class="nav-link <?= $current_page === 'complaints' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-triangle-exclamation"></i><span>Complaints</span></a>
+                            class="fa-solid fa-triangle-exclamation"></i><span>Complaints</span><?= renderNavBadge($sidebarCounts, 'complaints') ?></a>
                     <a href="<?= BASE_URL ?>admin/feedback.php"
                         class="nav-link <?= $current_page === 'feedback' ? 'active' : '' ?>"><i
                             class="fa-solid fa-star-half-alt"></i><span>Feedback</span></a>
                     <a href="<?= BASE_URL ?>admin/requests.php"
                         class="nav-link <?= $current_page === 'requests' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-user-plus"></i><span>Admission Req.</span></a>
+                            class="fa-solid fa-user-plus"></i><span>Admission Req.</span><?= renderNavBadge($sidebarCounts, 'requests') ?></a>
                     <a href="<?= BASE_URL ?>admin/helpdesk.php"
                         class="nav-link <?= $current_page === 'helpdesk' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-headset"></i><span>Help Desk</span></a>
+                            class="fa-solid fa-headset"></i><span>Help Desk</span><?= renderNavBadge($sidebarCounts, 'helpdesk') ?></a>
 
                 <?php elseif ($role === 'teacher'): ?>
                     <div class="nav-section-label">Main</div>
@@ -272,7 +357,7 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                             class="fa-solid fa-layer-group"></i><span>My Batches</span></a>
                     <a href="<?= BASE_URL ?>teacher/live-class.php"
                         class="nav-link <?= $current_page === 'live-class' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-video"></i><span>Live Class</span></a>
+                            class="fa-solid fa-video"></i><span>Live Class</span><?= renderNavBadge($sidebarCounts, 'live-class') ?></a>
                     <a href="<?= BASE_URL ?>teacher/attendance.php"
                         class="nav-link <?= $current_page === 'attendance' ? 'active' : '' ?>"><i
                             class="fa-solid fa-calendar-check"></i><span>Attendance</span></a>
@@ -294,23 +379,23 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                             class="fa-solid fa-brain"></i><span>Aptitude & AI</span></a>
                     <a href="<?= BASE_URL ?>teacher/requests.php"
                         class="nav-link <?= $current_page === 'requests' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-user-plus"></i><span>Enrollment Req.</span></a>
+                            class="fa-solid fa-user-plus"></i><span>Enrollment Req.</span><?= renderNavBadge($sidebarCounts, 'requests') ?></a>
                     <a href="<?= BASE_URL ?>teacher/ptm.php"
                         class="nav-link <?= $current_page === 'ptm' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-handshake"></i><span>PTM Meetings</span></a>
+                            class="fa-solid fa-handshake"></i><span>PTM Meetings</span><?= renderNavBadge($sidebarCounts, 'ptm') ?></a>
                     <a href="<?= BASE_URL ?>teacher/doubts.php"
                         class="nav-link <?= $current_page === 'doubts' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-question-circle"></i><span>Doubt Tracker</span></a>
+                            class="fa-solid fa-question-circle"></i><span>Doubt Tracker</span><?= renderNavBadge($sidebarCounts, 'doubts') ?></a>
                     <a href="<?= BASE_URL ?>teacher/messages.php"
                         class="nav-link <?= $current_page === 'messages' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-comment-dots"></i><span>Messages</span></a>
+                            class="fa-solid fa-comment-dots"></i><span>Messages</span><?= renderNavBadge($sidebarCounts, 'messages') ?></a>
                     <div class="nav-section-label">Finance</div>
                     <a href="<?= BASE_URL ?>teacher/earnings.php"
                         class="nav-link <?= $current_page === 'earnings' ? 'active' : '' ?>"><i
                             class="fa-solid fa-wallet"></i><span>Earnings</span></a>
                     <a href="<?= BASE_URL ?>teacher/salary-requests.php"
                         class="nav-link <?= $current_page === 'salary-requests' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-hand-holding-dollar"></i><span>Requests</span></a>
+                            class="fa-solid fa-hand-holding-dollar"></i><span>Requests</span><?= renderNavBadge($sidebarCounts, 'salary-requests') ?></a>
                     <a href="<?= BASE_URL ?>teacher/packages.php"
                         class="nav-link <?= $current_page === 'packages' ? 'active' : '' ?>"><i
                             class="fa-solid fa-box"></i><span>Packages</span></a>
@@ -346,7 +431,7 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                     <div class="nav-section-label">Academics</div>
                     <a href="<?= BASE_URL ?>student/live-class.php"
                         class="nav-link <?= $current_page === 'live-class' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-video"></i><span>Live Classes</span></a>
+                            class="fa-solid fa-video"></i><span>Live Classes</span><?= renderNavBadge($sidebarCounts, 'live-class') ?></a>
                     <a href="<?= BASE_URL ?>student/classes.php"
                         class="nav-link <?= $current_page === 'classes' ? 'active' : '' ?>"><i
                             class="fa-solid fa-layer-group"></i><span>My Batches</span></a>
@@ -358,7 +443,7 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                             class="fa-solid fa-calendar-check"></i><span>Attendance</span></a>
                     <a href="<?= BASE_URL ?>student/assignments.php"
                         class="nav-link <?= $current_page === 'assignments' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-pen-to-square"></i><span>Assignments</span></a>
+                            class="fa-solid fa-pen-to-square"></i><span>Assignments</span><?= renderNavBadge($sidebarCounts, 'assignments') ?></a>
                     <a href="<?= BASE_URL ?>student/results.php"
                         class="nav-link <?= $current_page === 'results' ? 'active' : '' ?>"><i
                             class="fa-solid fa-trophy"></i><span>Results</span></a>
@@ -374,7 +459,7 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                             class="fa-solid fa-bullhorn"></i><span>Notice Board</span></a>
                     <a href="<?= BASE_URL ?>student/messages.php"
                         class="nav-link <?= $current_page === 'messages' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-comment-dots"></i><span>Messages</span></a>
+                            class="fa-solid fa-comment-dots"></i><span>Messages</span><?= renderNavBadge($sidebarCounts, 'messages') ?></a>
                     <a href="<?= BASE_URL ?>student/doubts.php"
                         class="nav-link <?= $current_page === 'doubts' ? 'active' : '' ?>"><i
                             class="fa-solid fa-question-circle"></i><span>Ask Doubts</span></a>
@@ -384,7 +469,7 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                     <div class="nav-section-label">My Account</div>
                     <a href="<?= BASE_URL ?>student/fees.php"
                         class="nav-link <?= $current_page === 'fees' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-file-invoice-dollar"></i><span>Fees</span></a>
+                            class="fa-solid fa-file-invoice-dollar"></i><span>Fees</span><?= renderNavBadge($sidebarCounts, 'fees') ?></a>
                     <a href="<?= BASE_URL ?>student/performance.php"
                         class="nav-link <?= $current_page === 'performance' ? 'active' : '' ?>"><i
                             class="fa-solid fa-chart-line"></i><span>Performance</span></a>
@@ -440,23 +525,23 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                     <div class="nav-section-label">Monitoring</div>
                     <a href="<?= BASE_URL ?>parent/live-classes.php"
                         class="nav-link <?= $current_page === 'live-classes' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-video"></i><span>Live Classes</span></a>
+                            class="fa-solid fa-video"></i><span>Live Classes</span><?= renderNavBadge($sidebarCounts, 'live-classes') ?></a>
                     <a href="<?= BASE_URL ?>parent/fees.php"
                         class="nav-link <?= $current_page === 'fees' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-file-invoice-dollar"></i><span>Fees</span></a>
+                            class="fa-solid fa-file-invoice-dollar"></i><span>Fees</span><?= renderNavBadge($sidebarCounts, 'fees') ?></a>
                     <a href="<?= BASE_URL ?>parent/packages.php"
                         class="nav-link <?= $current_page === 'packages' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-box"></i><span>Packages</span></a>
+                            class="fa-solid fa-box"></i><span>Packages</span><?= renderNavBadge($sidebarCounts, 'packages') ?></a>
                     <a href="<?= BASE_URL ?>parent/reports.php"
                         class="nav-link <?= $current_page === 'reports' ? 'active' : '' ?>"><i
                             class="fa-solid fa-chart-line"></i><span>Progress Reports</span></a>
                     <div class="nav-section-label">Communication</div>
                     <a href="<?= BASE_URL ?>parent/messages.php"
                         class="nav-link <?= $current_page === 'messages' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-comment-dots"></i><span>Messages</span></a>
+                            class="fa-solid fa-comment-dots"></i><span>Messages</span><?= renderNavBadge($sidebarCounts, 'messages') ?></a>
                     <a href="<?= BASE_URL ?>parent/ptm.php"
                         class="nav-link <?= $current_page === 'ptm' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-handshake"></i><span>PTM Request</span></a>
+                            class="fa-solid fa-handshake"></i><span>PTM Request</span><?= renderNavBadge($sidebarCounts, 'ptm') ?></a>
                     <a href="<?= BASE_URL ?>parent/complaints.php"
                         class="nav-link <?= $current_page === 'complaints' ? 'active' : '' ?>"><i
                             class="fa-solid fa-triangle-exclamation"></i><span>Complaints</span></a>
@@ -610,6 +695,9 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                             </div>
                             <div id="notif-list">
                                 <p class="empty-msg">Loading...</p>
+                            </div>
+                            <div class="notif-footer">
+                                <a href="<?= BASE_URL ?>notifications.php"><i class="fa-solid fa-list-check"></i> View All Notifications</a>
                             </div>
                         </div>
                     </div>

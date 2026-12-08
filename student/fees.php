@@ -43,19 +43,19 @@ $fees = $conn->query("
     WHERE student_id=$sid
     ORDER BY
         CASE WHEN status != 'paid' THEN 0 ELSE 1 END ASC,
+        CASE WHEN status != 'paid' THEN id END DESC,
         CASE WHEN status = 'paid' THEN COALESCE(paid_date, DATE(created_at)) END DESC,
-        CASE WHEN status != 'paid' THEN COALESCE(due_date, '9999-12-31') END ASC,
         id DESC
 ");
-$total_paid    = $conn->query("SELECT SUM(amount) as t FROM fees WHERE student_id=$sid AND status='paid'")->fetch_assoc()['t'] ?? 0;
-$total_pending = $conn->query("SELECT SUM(amount) as t FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue','partial')")->fetch_assoc()['t'] ?? 0;
+$total_paid    = $conn->query("SELECT COALESCE(SUM(amount),0) as t FROM fees WHERE student_id=$sid AND status='paid'")->fetch_assoc()['t'] ?? 0;
+$total_pending = $conn->query("SELECT COALESCE(SUM(amount),0) as t FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue','partial')")->fetch_assoc()['t'] ?? 0;
 ?>
 <div class="page-header"><div><h1>Fee Payments</h1><p>View and pay your fees</p></div></div>
 <?= $msg ?>
 
 <div class="stats-grid stats-grid-3" style="margin-bottom:20px;">
-    <div class="stat-card"><div class="stat-card-header"><div class="stat-icon green"><i class="fa-solid fa-check-circle"></i></div></div><div class="stat-value">₹<?= number_format($total_paid) ?></div><div class="stat-label">Total Paid</div></div>
-    <div class="stat-card"><div class="stat-card-header"><div class="stat-icon red"><i class="fa-solid fa-hourglass-half"></i></div></div><div class="stat-value">₹<?= number_format($total_pending) ?></div><div class="stat-label">Total Pending</div></div>
+    <div class="stat-card"><div class="stat-card-header"><div class="stat-icon green"><i class="fa-solid fa-check-circle"></i></div></div><div class="stat-value">₹<?= number_format((float)$total_paid, 2) ?></div><div class="stat-label">Total Paid</div></div>
+    <div class="stat-card"><div class="stat-card-header"><div class="stat-icon red"><i class="fa-solid fa-hourglass-half"></i></div></div><div class="stat-value">₹<?= number_format((float)$total_pending, 2) ?></div><div class="stat-label">Total Pending</div></div>
 </div>
 
 <div class="table-card">
@@ -143,7 +143,7 @@ $total_pending = $conn->query("SELECT SUM(amount) as t FROM fees WHERE student_i
 <script>
 function openPayModal(id, amount) {
     document.getElementById('pay_fee_id').value = id;
-    document.getElementById('pay_amount_display').textContent = '₹' + parseFloat(amount).toLocaleString('en-IN');
+    document.getElementById('pay_amount_display').textContent = '₹' + parseFloat(amount).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     openModal('payModal');
 }
 

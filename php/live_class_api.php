@@ -74,16 +74,17 @@ switch ($action) {
 
             // Ensure attention columns exist and mark live class attendance as Present automatically
             ensureLiveAttendanceAttentionColumns($conn);
+            $nowIst = date('Y-m-d H:i:s');
             $exists = $conn->query("SELECT id, join_time FROM live_attendance WHERE class_id=$class_id AND student_id=$sid")->fetch_assoc();
             if (!$exists) {
-                $stmtLa = $conn->prepare("INSERT INTO live_attendance (class_id, student_id, join_time, percentage, attention_state) VALUES (?, ?, NOW(), 100, 'Present')");
+                $stmtLa = $conn->prepare("INSERT INTO live_attendance (class_id, student_id, join_time, percentage, attention_state) VALUES (?, ?, ?, 100, 'Present')");
                 if ($stmtLa) {
-                    $stmtLa->bind_param('ii', $class_id, $sid);
+                    $stmtLa->bind_param('iis', $class_id, $sid, $nowIst);
                     $stmtLa->execute();
                     $stmtLa->close();
                 }
             } elseif (!$exists['join_time']) {
-                $conn->query("UPDATE live_attendance SET join_time=NOW(), percentage=IF(percentage IS NULL OR percentage=0, 100, percentage), attention_state=COALESCE(attention_state, 'Present') WHERE class_id=$class_id AND student_id=$sid");
+                $conn->query("UPDATE live_attendance SET join_time='$nowIst', percentage=IF(percentage IS NULL OR percentage=0, 100, percentage), attention_state=COALESCE(attention_state, 'Present') WHERE class_id=$class_id AND student_id=$sid");
             }
 
             // Also automatically mark today's daily batch attendance as Present if not already marked
@@ -109,7 +110,8 @@ switch ($action) {
             $tid = getTeacherId($conn, $uid);
             if ($lc['teacher_id'] == $tid) {
                 $wasNotLive = (($lc['status'] ?? '') !== 'live');
-                $conn->query("UPDATE live_classes SET status='live', start_time=IFNULL(start_time,NOW()) WHERE id=$class_id");
+                $nowIst = date('Y-m-d H:i:s');
+                $conn->query("UPDATE live_classes SET status='live', start_time=IFNULL(start_time,'$nowIst') WHERE id=$class_id");
                 if ($wasNotLive) {
                     require_once __DIR__ . '/../includes/notification_helper.php';
                     notifyLiveClassEvent($conn, $class_id, 'live');
@@ -135,10 +137,11 @@ switch ($action) {
                     // Calculate duration and percentage
                     $attn = $conn->query("SELECT * FROM live_attendance WHERE class_id=$class_id AND student_id=$sid")->fetch_assoc();
                     if ($attn && $attn['join_time'] && !$attn['leave_time']) {
-                        $duration_secs = time() - strtotime($attn['join_time']);
+                        $nowIst = date('Y-m-d H:i:s');
+                        $duration_secs = max(0, time() - strtotime($attn['join_time']));
                         $class_duration_secs = $lc['duration_minutes'] * 60;
                         $pct = $class_duration_secs > 0 ? round(min(100, ($duration_secs / $class_duration_secs) * 100), 2) : 0;
-                        $conn->query("UPDATE live_attendance SET leave_time=NOW(), duration=$duration_secs, percentage=$pct WHERE class_id=$class_id AND student_id=$sid");
+                        $conn->query("UPDATE live_attendance SET leave_time='$nowIst', duration=$duration_secs, percentage=$pct WHERE class_id=$class_id AND student_id=$sid");
                     }
                 }
             }
@@ -157,14 +160,15 @@ switch ($action) {
         $tid = getTeacherId($conn, $uid);
         $lc = getClass($conn, $class_id);
         if ($lc && $lc['teacher_id'] == $tid) {
-            $conn->query("UPDATE live_classes SET status='ended', end_time=NOW() WHERE id=$class_id");
+            $nowIst = date('Y-m-d H:i:s');
+            $conn->query("UPDATE live_classes SET status='ended', end_time='$nowIst' WHERE id=$class_id");
             // Finalize attendance for any students still in class
             $remaining = $conn->query("SELECT * FROM live_attendance WHERE class_id=$class_id AND leave_time IS NULL AND join_time IS NOT NULL");
             $class_duration_secs = $lc['duration_minutes'] * 60;
             while ($a = $remaining->fetch_assoc()) {
-                $dur = time() - strtotime($a['join_time']);
+                $dur = max(0, time() - strtotime($a['join_time']));
                 $pct = $class_duration_secs > 0 ? round(min(100, ($dur / $class_duration_secs) * 100), 2) : 100;
-                $conn->query("UPDATE live_attendance SET leave_time=NOW(), duration=$dur, percentage=$pct WHERE id={$a['id']}");
+                $conn->query("UPDATE live_attendance SET leave_time='$nowIst', duration=$dur, percentage=$pct WHERE id={$a['id']}");
             }
             echo json_encode(['success' => true]);
         } else {

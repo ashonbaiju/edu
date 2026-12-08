@@ -10,10 +10,10 @@
 
 require_once __DIR__ . '/notification_helper.php';
 
-function getFeeTableColumns(mysqli $conn): array
+function getFeeTableColumns(mysqli $conn, bool $refresh = false): array
 {
     static $cols = null;
-    if ($cols !== null) return $cols;
+    if ($cols !== null && !$refresh) return $cols;
     $cols = [];
     try {
         $res = $conn->query("SHOW COLUMNS FROM `fees`");
@@ -47,6 +47,8 @@ function ensureFeeBillingSchema(mysqli $conn): void
         'batch_id'        => "ADD COLUMN `batch_id` INT NULL DEFAULT NULL",
         'teacher_id'      => "ADD COLUMN `teacher_id` INT NULL DEFAULT NULL",
         'billing_month'   => "ADD COLUMN `billing_month` VARCHAR(7) NULL DEFAULT NULL",
+        'collection_id'   => "ADD COLUMN `collection_id` INT NULL DEFAULT NULL",
+        'paid_at'         => "ADD COLUMN `paid_at` DATETIME NULL DEFAULT NULL",
         'admin_share'     => "ADD COLUMN `admin_share` DECIMAL(10,2) NOT NULL DEFAULT 0.00",
         'teacher_share'   => "ADD COLUMN `teacher_share` DECIMAL(10,2) NOT NULL DEFAULT 0.00",
         'split_processed' => "ADD COLUMN `split_processed` TINYINT(1) NOT NULL DEFAULT 0",
@@ -85,22 +87,49 @@ function ensureFeeBillingSchema(mysqli $conn): void
         $conn->query("INSERT IGNORE INTO `fee_settings` (id, auto_monthly_enabled, default_monthly_amount, due_day) VALUES (1, 1, 3500.00, 10)");
     } catch (Throwable $e) {
     }
+
+    try {
+        // 4. Ensure fee_collections campaign tracking table exists
+        $conn->query("
+            CREATE TABLE IF NOT EXISTS `fee_collections` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `title` VARCHAR(180) NOT NULL,
+                `billing_month` VARCHAR(7) NULL DEFAULT NULL,
+                `amount` DECIMAL(10,2) NOT NULL,
+                `due_date` DATE NULL DEFAULT NULL,
+                `scope` ENUM('all_students','by_batch','single_batch') NOT NULL DEFAULT 'all_students',
+                `batch_id` INT NULL DEFAULT NULL,
+                `status` ENUM('active','closed') NOT NULL DEFAULT 'active',
+                `created_by` INT NULL DEFAULT NULL,
+                `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+    } catch (Throwable $e) {
+    }
+    getFeeTableColumns($conn, true);
 }
 
 /**
  * Safely creates a fee record for a student (adapts cleanly even if optional columns are missing),
  * sends notification to the student/parents, or processes 70/30 split when status is already paid.
  */
-function createFeeRecord(mysqli $conn, int $studentId, ?int $batchId, ?int $teacherId, float $amount, string $desc, ?string $dueDate, string $status = 'unpaid', int $actorUid = 0): array
+function createFeeRecord(mysqli $conn, int $studentId, ?int $batchId, ?int $teacherId, float $amount, string $desc, ?string $dueDate, string $status = 'unpaid', int $actorUid = 0, ?int $collectionId = null): array
 {
     ensureFeeBillingSchema($conn);
     $cols = getFeeTableColumns($conn);
     $hasExtended = in_array('batch_id', $cols, true) && in_array('teacher_id', $cols, true) && in_array('billing_month', $cols, true);
+    $hasCollectionCol = in_array('collection_id', $cols, true);
 
     $billingMonth = $dueDate ? date('Y-m', strtotime($dueDate)) : null;
     $newFeeId = 0;
 
-    if ($hasExtended) {
+    if ($hasExtended && $hasCollectionCol) {
+        $stmt = $conn->prepare("INSERT INTO fees (student_id, batch_id, teacher_id, collection_id, amount, description, due_date, billing_month, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'unpaid')");
+        if ($stmt && $stmt->bind_param('iiiidsss', $studentId, $batchId, $teacherId, $collectionId, $amount, $desc, $dueDate, $billingMonth) && $stmt->execute()) {
+            $newFeeId = (int)$conn->insert_id;
+        }
+        if ($stmt) $stmt->close();
+    } elseif ($hasExtended) {
         $stmt = $conn->prepare("INSERT INTO fees (student_id, batch_id, teacher_id, amount, description, due_date, billing_month, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'unpaid')");
         if ($stmt && $stmt->bind_param('iiidsss', $studentId, $batchId, $teacherId, $amount, $desc, $dueDate, $billingMonth) && $stmt->execute()) {
             $newFeeId = (int)$conn->insert_id;
@@ -159,7 +188,7 @@ function getStudentPendingFeeSummary(mysqli $conn, int $studentUserId): array
             SELECT id, amount, description, due_date, status
             FROM fees
             WHERE student_id = $sid AND status IN ('unpaid', 'overdue', 'partial')
-            ORDER BY FIELD(status, 'overdue', 'unpaid', 'partial'), id DESC
+            ORDER BY id DESC
             LIMIT 1
         ")->fetch_assoc();
 
@@ -317,7 +346,7 @@ function ensureMonthlyFeeRequests(mysqli $conn, ?string $targetMonth = null, boo
         $insStmt = $conn->prepare("INSERT INTO fees (student_id, batch_id, teacher_id, amount, description, due_date, billing_month, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'unpaid')");
         if (!$chkStmt || !$insStmt) return 0;
 
-        $created = 0;
+        $createdIds = [];
         while ($row = $enrRes->fetch_assoc()) {
             $sid = (int)$row['student_id'];
             $bid = (int)$row['batch_id'];
@@ -332,12 +361,26 @@ function ensureMonthlyFeeRequests(mysqli $conn, ?string $targetMonth = null, boo
             $desc = 'Monthly Fee - ' . $row['batch_name'] . ' (' . $monthLabel . ')';
             $insStmt->bind_param('iiidsss', $sid, $bid, $tid, $defaultAmount, $desc, $dueDate, $monthYm);
             if ($insStmt->execute()) {
+                $createdIds[] = (int)$conn->insert_id;
                 notifyFeeRequestRecipients($conn, $sid, $defaultAmount, $desc, $dueDate);
-                $created++;
             }
         }
         $chkStmt->close();
         $insStmt->close();
+        $created = count($createdIds);
+
+        if ($created > 0 && in_array('collection_id', $cols, true)) {
+            $campTitle = 'Monthly Auto Collection (' . $monthLabel . ')';
+            $cStmt = $conn->prepare("INSERT INTO fee_collections (title, billing_month, amount, due_date, scope, status) VALUES (?, ?, ?, ?, 'by_batch', 'active')");
+            if ($cStmt && $cStmt->bind_param('ssds', $campTitle, $monthYm, $defaultAmount, $dueDate) && $cStmt->execute()) {
+                $cid = (int)$conn->insert_id;
+                $cStmt->close();
+                $idCsv = implode(',', array_map('intval', $createdIds));
+                $conn->query("UPDATE fees SET collection_id = $cid WHERE id IN ($idCsv)");
+            } elseif ($cStmt) {
+                $cStmt->close();
+            }
+        }
 
         $upd = $conn->prepare("UPDATE fee_settings SET last_generated_month = ? WHERE id = 1");
         if ($upd) {
@@ -393,14 +436,18 @@ function processFeePaymentSplit(mysqli $conn, int $feeId, int $payerUid = 0, str
         $adminShare        = $amount;
     }
 
-    $finalTxn = $txnId ?: (!empty($fee['transaction_id']) ? $fee['transaction_id'] : ('TXN' . strtoupper(substr(uniqid('', true), -8))));
-    $method   = trim($payMethod) !== '' ? trim($payMethod) : 'Online';
+    $finalTxn    = $txnId ?: (!empty($fee['transaction_id']) ? $fee['transaction_id'] : ('TXN' . strtoupper(substr(uniqid('', true), -8))));
+    $method      = trim($payMethod) !== '' ? trim($payMethod) : 'Online';
+    $paidDateIst = date('Y-m-d');
+    $paidAtIst   = date('Y-m-d H:i:s');
+    $hasPaidAt   = in_array('paid_at', $cols, true);
 
-    if ($hasSplitCols) {
+    if ($hasSplitCols && $hasPaidAt) {
         $upd = $conn->prepare("
             UPDATE fees
             SET status = 'paid',
-                paid_date = CURDATE(),
+                paid_date = ?,
+                paid_at = ?,
                 payment_method = ?,
                 transaction_id = ?,
                 admin_share = ?,
@@ -411,13 +458,29 @@ function processFeePaymentSplit(mysqli $conn, int $feeId, int $payerUid = 0, str
         if (!$upd) {
             return ['success' => false, 'msg' => 'Failed to prepare split update'];
         }
-        $upd->bind_param('ssddi', $method, $finalTxn, $adminShare, $teacherShareTotal, $feeId);
+        $upd->bind_param('ssssddi', $paidDateIst, $paidAtIst, $method, $finalTxn, $adminShare, $teacherShareTotal, $feeId);
+    } elseif ($hasSplitCols) {
+        $upd = $conn->prepare("
+            UPDATE fees
+            SET status = 'paid',
+                paid_date = ?,
+                payment_method = ?,
+                transaction_id = ?,
+                admin_share = ?,
+                teacher_share = ?,
+                split_processed = 1
+            WHERE id = ? AND split_processed = 0
+        ");
+        if (!$upd) {
+            return ['success' => false, 'msg' => 'Failed to prepare split update'];
+        }
+        $upd->bind_param('sssddi', $paidDateIst, $method, $finalTxn, $adminShare, $teacherShareTotal, $feeId);
     } else {
-        $upd = $conn->prepare("UPDATE fees SET status = 'paid', paid_date = CURDATE(), payment_method = ?, transaction_id = ? WHERE id = ? AND status != 'paid'");
+        $upd = $conn->prepare("UPDATE fees SET status = 'paid', paid_date = ?, payment_method = ?, transaction_id = ? WHERE id = ? AND status != 'paid'");
         if (!$upd) {
             return ['success' => false, 'msg' => 'Failed to prepare payment update'];
         }
-        $upd->bind_param('ssi', $method, $finalTxn, $feeId);
+        $upd->bind_param('sssi', $paidDateIst, $method, $finalTxn, $feeId);
     }
     $upd->execute();
     $affected = $upd->affected_rows;
@@ -427,14 +490,14 @@ function processFeePaymentSplit(mysqli $conn, int $feeId, int $payerUid = 0, str
         return ['success' => true, 'already_processed' => true, 'txn_id' => $finalTxn];
     }
 
-    // Record student/parent fee_payment transaction if not already recorded
+    // Record student/parent fee_payment transaction with exact IST timestamp
     $txUid = $payerUid > 0 ? $payerUid : (int)$fee['student_uid'];
     $txChk = $conn->query("SELECT id FROM transactions WHERE type = 'fee_payment' AND reference_id = $feeId LIMIT 1");
     if (!$txChk || $txChk->num_rows === 0) {
         $txDesc = (string)($fee['description'] ?: 'Fee Payment');
-        $txStmt = $conn->prepare("INSERT INTO transactions (user_id, amount, type, description, reference_id, status) VALUES (?, ?, 'fee_payment', ?, ?, 'success')");
+        $txStmt = $conn->prepare("INSERT INTO transactions (user_id, amount, type, description, reference_id, status, created_at) VALUES (?, ?, 'fee_payment', ?, ?, 'success', ?)");
         if ($txStmt) {
-            $txStmt->bind_param('idsi', $txUid, $amount, $txDesc, $feeId);
+            $txStmt->bind_param('idsis', $txUid, $amount, $txDesc, $feeId, $paidAtIst);
             $txStmt->execute();
             $txStmt->close();
         }
@@ -450,14 +513,14 @@ function processFeePaymentSplit(mysqli $conn, int $feeId, int $payerUid = 0, str
         $feeDesc  = trim((string)($fee['description'] ?? 'Monthly Fee'));
         $stuName  = trim((string)($fee['student_name'] ?? 'Student'));
 
-        $salStmt = $conn->prepare("INSERT INTO salary (teacher_id, amount, month, year, paid_date, status, remarks, fee_id) VALUES (?, ?, ?, ?, CURDATE(), 'paid', ?, ?)");
+        $salStmt = $conn->prepare("INSERT INTO salary (teacher_id, amount, month, year, paid_date, status, remarks, fee_id) VALUES (?, ?, ?, ?, ?, 'paid', ?, ?)");
         $notStmt = $conn->prepare("INSERT INTO notifications (user_id, title, message, type) VALUES (?, 'Salary Credited', ?, 'salary')");
 
         foreach ($teacherIds as $idx => $tid) {
             $creditAmt = $idx === 0 ? round($basePerTeacher + $remainder, 2) : $basePerTeacher;
             $salRemark = 'Salary credited — ' . $stuName . ' (' . $feeDesc . ')';
             if ($salStmt) {
-                $salStmt->bind_param('idsisi', $tid, $creditAmt, $curMonth, $curYear, $salRemark, $feeId);
+                $salStmt->bind_param('idsissi', $tid, $creditAmt, $curMonth, $curYear, $paidDateIst, $salRemark, $feeId);
                 $salStmt->execute();
             }
             $tUserRow = $conn->query("SELECT user_id FROM teachers WHERE id = $tid LIMIT 1")->fetch_assoc();
@@ -482,14 +545,206 @@ function processFeePaymentSplit(mysqli $conn, int $feeId, int $payerUid = 0, str
 }
 
 /**
+ * Sends a bulk fee collection request across all students, per enrolled batch, or for a single batch,
+ * creating a tracked `fee_collections` campaign and notifying every targeted student & linked parent.
+ */
+function createBulkFeeCollection(mysqli $conn, string $title, float $amount, ?string $dueDate, string $scope = 'all_students', ?int $batchId = null, int $actorUid = 0): array
+{
+    ensureFeeBillingSchema($conn);
+    $amount = round(max(1.0, $amount), 2);
+    $cleanTitle = trim($title) !== '' ? trim($title) : ('Monthly Fee Collection - ' . date('M Y'));
+    $validScope = in_array($scope, ['all_students', 'by_batch', 'single_batch'], true) ? $scope : 'all_students';
+    $billingMonth = $dueDate ? date('Y-m', strtotime($dueDate)) : date('Y-m');
+    $scopeBatchId = ($validScope === 'single_batch' && $batchId && $batchId > 0) ? $batchId : null;
+
+    $collectionId = 0;
+    try {
+        $cStmt = $conn->prepare("INSERT INTO fee_collections (title, billing_month, amount, due_date, scope, batch_id, status, created_by) VALUES (?, ?, ?, ?, ?, ?, 'active', ?)");
+        if ($cStmt && $cStmt->bind_param('ssdssii', $cleanTitle, $billingMonth, $amount, $dueDate, $validScope, $scopeBatchId, $actorUid) && $cStmt->execute()) {
+            $collectionId = (int)$conn->insert_id;
+        }
+        if ($cStmt) $cStmt->close();
+    } catch (Throwable $e) {
+    }
+
+    $created = 0;
+    if ($validScope === 'single_batch' && $scopeBatchId) {
+        $bRow = $conn->query("SELECT id, name, teacher_id FROM batches WHERE id = $scopeBatchId LIMIT 1")->fetch_assoc();
+        $bName = $bRow['name'] ?? 'Batch';
+        $bTid = !empty($bRow['teacher_id']) ? (int)$bRow['teacher_id'] : null;
+        $res = $conn->query("SELECT DISTINCT bs.student_id FROM batch_students bs JOIN students s ON bs.student_id = s.id WHERE bs.batch_id = $scopeBatchId ORDER BY bs.student_id ASC");
+        if ($res) {
+            while ($r = $res->fetch_assoc()) {
+                $sid = (int)$r['student_id'];
+                $desc = $cleanTitle . ' (' . $bName . ')';
+                $cr = createFeeRecord($conn, $sid, $scopeBatchId, $bTid, $amount, $desc, $dueDate, 'unpaid', $actorUid, $collectionId ?: null);
+                if (!empty($cr['success'])) $created++;
+            }
+        }
+    } elseif ($validScope === 'by_batch') {
+        $res = $conn->query("
+            SELECT bs.student_id, bs.batch_id, b.teacher_id, b.name AS batch_name
+            FROM batch_students bs
+            JOIN batches b ON bs.batch_id = b.id
+            JOIN students s ON bs.student_id = s.id
+            WHERE b.status = 'active'
+            ORDER BY bs.student_id ASC, bs.batch_id ASC
+        ");
+        if ($res) {
+            while ($r = $res->fetch_assoc()) {
+                $sid = (int)$r['student_id'];
+                $bid = (int)$r['batch_id'];
+                $tid = !empty($r['teacher_id']) ? (int)$r['teacher_id'] : null;
+                $desc = $cleanTitle . ' - ' . $r['batch_name'];
+                $cr = createFeeRecord($conn, $sid, $bid, $tid, $amount, $desc, $dueDate, 'unpaid', $actorUid, $collectionId ?: null);
+                if (!empty($cr['success'])) $created++;
+            }
+        }
+    } else {
+        // Default: ALL registered students (1 fee request per student, resolved to primary batch teacher for 70/30 split)
+        $res = $conn->query("SELECT s.id AS student_id FROM students s JOIN users u ON s.user_id = u.id ORDER BY s.id ASC");
+        if ($res) {
+            while ($r = $res->fetch_assoc()) {
+                $sid = (int)$r['student_id'];
+                $pRow = $conn->query("
+                    SELECT bs.batch_id, b.teacher_id
+                    FROM batch_students bs
+                    JOIN batches b ON bs.batch_id = b.id
+                    WHERE bs.student_id = $sid AND b.status = 'active'
+                    ORDER BY bs.id ASC LIMIT 1
+                ")->fetch_assoc();
+                $bid = !empty($pRow['batch_id']) ? (int)$pRow['batch_id'] : null;
+                $tid = !empty($pRow['teacher_id']) ? (int)$pRow['teacher_id'] : null;
+                if (!$tid) {
+                    $tIds = resolveFeeTeacherIds($conn, $sid, $bid, null);
+                    $tid = !empty($tIds) ? (int)$tIds[0] : null;
+                }
+                $cr = createFeeRecord($conn, $sid, $bid, $tid, $amount, $cleanTitle, $dueDate, 'unpaid', $actorUid, $collectionId ?: null);
+                if (!empty($cr['success'])) $created++;
+            }
+        }
+    }
+
+    return [
+        'success'       => $created > 0,
+        'collection_id' => $collectionId,
+        'created'       => $created,
+        'title'         => $cleanTitle,
+    ];
+}
+
+/**
+ * Re-sends notifications to all students with pending fees in a collection campaign.
+ */
+function remindUnpaidCollectionStudents(mysqli $conn, int $collectionId): int
+{
+    ensureFeeBillingSchema($conn);
+    $cols = getFeeTableColumns($conn);
+    if (!in_array('collection_id', $cols, true)) return 0;
+
+    $reminded = 0;
+    $res = $conn->query("SELECT student_id, amount, description, due_date FROM fees WHERE collection_id = $collectionId AND status IN ('unpaid','overdue','partial')");
+    if ($res) {
+        while ($f = $res->fetch_assoc()) {
+            notifyFeeRequestRecipients($conn, (int)$f['student_id'], (float)$f['amount'], (string)($f['description'] ?? 'Fee Reminder'), $f['due_date'] ?? null);
+            $reminded++;
+        }
+    }
+    return $reminded;
+}
+
+/**
+ * Toggles a fee collection campaign between active and closed.
+ */
+function toggleFeeCollectionStatus(mysqli $conn, int $collectionId, string $status): bool
+{
+    ensureFeeBillingSchema($conn);
+    $st = $status === 'closed' ? 'closed' : 'active';
+    $stmt = $conn->prepare("UPDATE fee_collections SET status = ? WHERE id = ?");
+    if (!$stmt) return false;
+    $stmt->bind_param('si', $st, $collectionId);
+    $ok = $stmt->execute();
+    $stmt->close();
+    return $ok;
+}
+
+/**
+ * Returns collection campaigns paired with student payment progress metrics.
+ */
+function getFeeCollectionsProgress(mysqli $conn): array
+{
+    ensureFeeBillingSchema($conn);
+    $cols = getFeeTableColumns($conn);
+    $campaigns = [];
+
+    try {
+        $hasColId = in_array('collection_id', $cols, true);
+        if (!$hasColId) return [];
+
+        // Auto-group any existing monthly billing_month fees that pre-dated fee_collections
+        $orphanRes = $conn->query("
+            SELECT billing_month, MAX(amount) AS amt, MAX(due_date) AS dd
+            FROM fees
+            WHERE billing_month IS NOT NULL AND billing_month != '' AND collection_id IS NULL AND description LIKE 'Monthly Fee -%'
+            GROUP BY billing_month
+        ");
+        if ($orphanRes) {
+            while ($or = $orphanRes->fetch_assoc()) {
+                $bm = (string)$or['billing_month'];
+                $bmEsc = $conn->real_escape_string($bm);
+                $lbl = date('M Y', strtotime($bm . '-01'));
+                $title = 'Monthly Fee (' . $lbl . ')';
+                $amt = (float)$or['amt'];
+                $dd = $or['dd'] ?: null;
+                $cStmt = $conn->prepare("INSERT INTO fee_collections (title, billing_month, amount, due_date, scope, status) VALUES (?, ?, ?, ?, 'by_batch', 'active')");
+                if ($cStmt && $cStmt->bind_param('ssds', $title, $bm, $amt, $dd) && $cStmt->execute()) {
+                    $newCid = (int)$conn->insert_id;
+                    $conn->query("UPDATE fees SET collection_id = $newCid WHERE billing_month = '$bmEsc' AND collection_id IS NULL AND description LIKE 'Monthly Fee -%'");
+                }
+                if ($cStmt) $cStmt->close();
+            }
+        }
+
+        $res = $conn->query("
+            SELECT fc.*,
+                   b.name AS scope_batch_name,
+                   COUNT(f.id) AS total_requests,
+                   SUM(CASE WHEN f.status = 'paid' THEN 1 ELSE 0 END) AS paid_count,
+                   SUM(CASE WHEN f.status IN ('unpaid','overdue','partial') THEN 1 ELSE 0 END) AS pending_count,
+                   COALESCE(SUM(f.amount), 0) AS target_amount,
+                   COALESCE(SUM(CASE WHEN f.status = 'paid' THEN f.amount ELSE 0 END), 0) AS collected_amount,
+                   COALESCE(SUM(CASE WHEN f.status IN ('unpaid','overdue','partial') THEN f.amount ELSE 0 END), 0) AS pending_amount
+            FROM fee_collections fc
+            LEFT JOIN batches b ON fc.batch_id = b.id
+            LEFT JOIN fees f ON f.collection_id = fc.id
+            GROUP BY fc.id
+            ORDER BY fc.id DESC
+            LIMIT 25
+        ");
+        if ($res) {
+            while ($r = $res->fetch_assoc()) {
+                $campaigns[] = $r;
+            }
+        }
+    } catch (Throwable $e) {
+    }
+    return $campaigns;
+}
+
+/**
  * Reverses auto-credited teacher salary rows when Admin undoes a fee payment.
  */
 function undoFeePaymentSplit(mysqli $conn, int $feeId): bool
 {
     ensureFeeBillingSchema($conn);
+    $cols = getFeeTableColumns($conn);
+    $hasPaidAt = in_array('paid_at', $cols, true);
     $conn->query("DELETE FROM salary WHERE fee_id = $feeId");
     $conn->query("DELETE FROM transactions WHERE type = 'fee_payment' AND reference_id = $feeId");
-    $stmt = $conn->prepare("UPDATE fees SET status = 'unpaid', paid_date = NULL, payment_method = NULL, transaction_id = NULL, admin_share = 0.00, teacher_share = 0.00, split_processed = 0 WHERE id = ?");
+    $sql = $hasPaidAt
+        ? "UPDATE fees SET status = 'unpaid', paid_date = NULL, paid_at = NULL, payment_method = NULL, transaction_id = NULL, admin_share = 0.00, teacher_share = 0.00, split_processed = 0 WHERE id = ?"
+        : "UPDATE fees SET status = 'unpaid', paid_date = NULL, payment_method = NULL, transaction_id = NULL, admin_share = 0.00, teacher_share = 0.00, split_processed = 0 WHERE id = ?";
+    $stmt = $conn->prepare($sql);
     if (!$stmt) return false;
     $stmt->bind_param('i', $feeId);
     $ok = $stmt->execute();

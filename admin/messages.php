@@ -11,13 +11,16 @@ if ($action === 'fetch' || $action === 'send') {
     header('Content-Type: application/json');
 
     if ($action === 'fetch') {
+        require_once __DIR__ . '/../includes/notification_helper.php';
         $with = (int)($_POST['with'] ?? 0);
         $batch_id = (int)($_POST['batch_id'] ?? 0);
         if (!$with && !$batch_id) { echo json_encode(['error' => 'missing']); exit; }
         if ($with) {
             $conn->query("UPDATE messages SET is_read = 1 WHERE sender_id = $with AND receiver_id = $me");
+            markMessageNotificationsRead($conn, (int)$me, $with, 0);
             $sql = "SELECT m.*, u.name as sender_name FROM messages m JOIN users u ON m.sender_id = u.id WHERE (m.sender_id = $me AND m.receiver_id = $with) OR (m.sender_id = $with AND m.receiver_id = $me) ORDER BY m.sent_at ASC";
         } else {
+            markMessageNotificationsRead($conn, (int)$me, 0, $batch_id);
             $sql = "SELECT m.*, u.name as sender_name FROM messages m JOIN users u ON m.sender_id = u.id WHERE m.batch_id = $batch_id ORDER BY m.sent_at ASC";
         }
         $res = $conn->query($sql);

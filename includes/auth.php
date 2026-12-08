@@ -56,7 +56,7 @@ if (isset($_POST['action']) && $_POST['action'] === 'global_search') {
 }
 
 // ── Self-contained Notification API (POST to active page bypasses InfinityFree proxy blocks) ──
-if (isset($_POST['action']) && in_array($_POST['action'], ['notif_count', 'notif_list', 'notif_mark_read'], true)) {
+if (isset($_POST['action']) && in_array($_POST['action'], ['notif_count', 'notif_list', 'notif_mark_read', 'notif_mark_one'], true)) {
     header('Content-Type: application/json; charset=UTF-8');
     if (!isset($_SESSION['user_id']) || !$conn || $conn->connect_error) {
         echo json_encode($_POST['action'] === 'notif_list' ? [] : ['count' => 0, 'success' => false]);
@@ -65,19 +65,48 @@ if (isset($_POST['action']) && in_array($_POST['action'], ['notif_count', 'notif
     require_once __DIR__ . '/notification_helper.php';
     ensureNotificationsTable($conn);
     $nUid = (int)$_SESSION['user_id'];
+    $nRole = (string)($_SESSION['role'] ?? '');
+    $nChild = (int)($_SESSION['active_child'] ?? 0);
+
     if ($_POST['action'] === 'notif_count') {
         $r = $conn->query("SELECT COUNT(*) as c FROM notifications WHERE user_id=$nUid AND is_read=0");
-        echo json_encode(['count' => $r ? (int)$r->fetch_assoc()['c'] : 0]);
+        $sidebarCounts = getSidebarMenuCounts($conn, $nRole, $nUid, $nChild);
+        echo json_encode([
+            'count' => $r ? (int)$r->fetch_assoc()['c'] : 0,
+            'sidebar_counts' => $sidebarCounts,
+        ]);
     } elseif ($_POST['action'] === 'notif_list') {
         $data = [];
-        $r = $conn->query("SELECT * FROM notifications WHERE user_id=$nUid ORDER BY created_at DESC LIMIT 20");
+        $r = $conn->query("SELECT * FROM notifications WHERE user_id=$nUid AND is_read=0 ORDER BY id DESC LIMIT 20");
         if ($r) {
             while ($row = $r->fetch_assoc()) $data[] = $row;
         }
         echo json_encode($data);
+    } elseif ($_POST['action'] === 'notif_mark_one') {
+        $nid = (int)($_POST['notif_id'] ?? 0);
+        if ($nid > 0) {
+            $stmt = $conn->prepare("UPDATE notifications SET is_read=1 WHERE id=? AND user_id=?");
+            if ($stmt) {
+                $stmt->bind_param('ii', $nid, $nUid);
+                $stmt->execute();
+                $stmt->close();
+            }
+        }
+        $r = $conn->query("SELECT COUNT(*) as c FROM notifications WHERE user_id=$nUid AND is_read=0");
+        $sidebarCounts = getSidebarMenuCounts($conn, $nRole, $nUid, $nChild);
+        echo json_encode([
+            'success' => true,
+            'count' => $r ? (int)$r->fetch_assoc()['c'] : 0,
+            'sidebar_counts' => $sidebarCounts,
+        ]);
     } else {
         $conn->query("UPDATE notifications SET is_read=1 WHERE user_id=$nUid");
-        echo json_encode(['success' => true]);
+        $sidebarCounts = getSidebarMenuCounts($conn, $nRole, $nUid, $nChild);
+        echo json_encode([
+            'success' => true,
+            'count' => 0,
+            'sidebar_counts' => $sidebarCounts,
+        ]);
     }
     exit;
 }

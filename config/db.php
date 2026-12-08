@@ -4,6 +4,9 @@
  * Supports both Local (XAMPP) and Hosting (InfinityFree) environments.
  */
 
+// Set consistent application timezone (IST) across local XAMPP and hosting
+date_default_timezone_set('Asia/Kolkata');
+
 // Disable mysqli exceptions (PHP 8 compatibility) for manual error handling
 mysqli_report(MYSQLI_REPORT_OFF);
 
@@ -82,8 +85,9 @@ if (!$conn->select_db(DB_NAME)) {
     }
 }
 
-// 7. Set Character Set
+// 7. Set Character Set & MySQL Session Timezone (IST)
 $conn->set_charset('utf8mb4');
+@$conn->query("SET time_zone = '+05:30'");
 
 // We use $conn globally across the project
 ?>
