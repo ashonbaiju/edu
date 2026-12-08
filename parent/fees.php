@@ -49,7 +49,15 @@ if (isset($_GET['paid_txn'])) {
     $msg = '<div class="alert alert-success"><i class="fa-solid fa-check-circle"></i> Payment successful! TXN ID: <strong>' . htmlspecialchars($_GET['paid_txn']) . '</strong></div>';
 }
 
-$all_fees = $conn->query("SELECT * FROM fees WHERE student_id=$sid ORDER BY FIELD(status,'overdue','unpaid','partial','paid'), due_date ASC");
+$all_fees = $conn->query("
+    SELECT * FROM fees
+    WHERE student_id=$sid
+    ORDER BY
+        CASE WHEN status != 'paid' THEN 0 ELSE 1 END ASC,
+        CASE WHEN status != 'paid' THEN id END DESC,
+        CASE WHEN status = 'paid' THEN COALESCE(paid_date, DATE(created_at)) END DESC,
+        id DESC
+");
 $paid_total = $conn->query("SELECT COALESCE(SUM(amount),0) as t FROM fees WHERE student_id=$sid AND status='paid'")->fetch_assoc()['t'];
 $due_total  = $conn->query("SELECT COALESCE(SUM(amount),0) as t FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue','partial')")->fetch_assoc()['t'];
 ?>
@@ -75,7 +83,9 @@ $due_total  = $conn->query("SELECT COALESCE(SUM(amount),0) as t FROM fees WHERE 
             <tbody>
             <?php if ($all_fees->num_rows === 0): ?>
             <tr><td colspan="7" style="text-align:center;padding:30px;color:var(--text-secondary);">No fee records found.</td></tr>
-            <?php else: while ($f = $all_fees->fetch_assoc()): ?>
+            <?php else: while ($f = $all_fees->fetch_assoc()):
+                $f_json = htmlspecialchars(json_encode($f), ENT_QUOTES, 'UTF-8');
+            ?>
             <tr>
                 <td><strong><?= htmlspecialchars($f['description'] ?? 'Tuition Fee') ?></strong></td>
                 <td style="font-weight:700;">₹<?= number_format($f['amount'], 2) ?></td>
@@ -88,19 +98,30 @@ $due_total  = $conn->query("SELECT COALESCE(SUM(amount),0) as t FROM fees WHERE 
                     <?php endif; ?>
                 </td>
                 <td><span class="badge-pill <?= $f['status']==='paid'?'badge-success':($f['status']==='overdue'?'badge-danger':'badge-warning') ?>"><?= ucfirst($f['status']) ?></span></td>
-                <td>
+                <td style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-outline btn-sm" onclick='showParentFeeDetails(<?= $f_json ?>)'><i class="fa-solid fa-circle-info"></i> Details</button>
                     <?php if ($f['status'] !== 'paid'): ?>
                         <button type="button" class="btn btn-primary btn-sm" onclick="openParentPayModal(<?= (int)$f['id'] ?>, <?= (float)$f['amount'] ?>, '<?= htmlspecialchars(addslashes($f['description'] ?? 'Tuition Fee')) ?>')">
                             <i class="fa-solid fa-credit-card"></i> Pay Now
                         </button>
                     <?php else: ?>
-                        <span style="font-size:12px;color:var(--success,#16a34a);font-weight:600;"><i class="fa-solid fa-check-circle"></i> Paid</span>
+                        <button type="button" class="btn btn-primary btn-sm" onclick='printFeeInvoice(<?= $f_json ?>)'>
+                            <i class="fa-solid fa-file-invoice"></i> Invoice
+                        </button>
                     <?php endif; ?>
                 </td>
             </tr>
             <?php endwhile; endif; ?>
             </tbody>
         </table>
+    </div>
+</div>
+
+<!-- Parent Fee Details Modal -->
+<div class="modal-overlay" id="parentDetailsModal">
+    <div class="modal">
+        <div class="modal-header"><h3>Fee Details</h3><button class="modal-close" onclick="closeModal('parentDetailsModal')"><i class="fa-solid fa-times"></i></button></div>
+        <div id="parent-fee-details-content" style="padding:20px;"></div>
     </div>
 </div>
 
@@ -135,12 +156,70 @@ $due_total  = $conn->query("SELECT COALESCE(SUM(amount),0) as t FROM fees WHERE 
     </div>
 </div>
 
+<?php
+require_once __DIR__ . '/../includes/fee_invoice_print.php';
+renderFeeInvoicePrinter([
+    'name'  => $child['child_name'] ?? 'Student',
+    'roll'  => $child['roll_number'] ?? '-',
+    'grade' => $child['grade'] ?? '-',
+    'email' => $child['child_email'] ?? '-',
+]);
+?>
+
 <script>
 function openParentPayModal(id, amount, desc) {
     document.getElementById('parentPayFeeId').value = id;
     document.getElementById('parentPayFeeDesc').textContent = desc;
-    document.getElementById('parentPayFeeAmt').textContent = '₹' + Number(amount).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    document.getElementById('parentPayFeeAmt').textContent = fmtMoneyInr(amount);
     openModal('parentPayModal');
+}
+
+function showParentFeeDetails(fee) {
+    window._parentFeeDetail = fee;
+    const container = document.getElementById('parent-fee-details-content');
+    const statusClass = ['paid','unpaid','overdue','partial'].includes(fee.status)
+        ? 'badge-' + (fee.status === 'paid' ? 'success' : (fee.status === 'unpaid' ? 'warning' : 'danger'))
+        : 'badge-info';
+
+    let html = `
+        <div style="display:flex;flex-direction:column;gap:15px;">
+            <div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--shadow-dark);padding-bottom:10px;">
+                <span><strong>Description:</strong></span>
+                <span>${escInvHtml(fee.description || 'Monthly Fee')}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--shadow-dark);padding-bottom:10px;">
+                <span><strong>Status:</strong></span>
+                <span class="badge-pill ${statusClass}">${escInvHtml((fee.status || '').toUpperCase())}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--shadow-dark);padding-bottom:10px;">
+                <span><strong>Amount:</strong></span>
+                <span style="color:var(--primary);font-weight:700;">${fmtMoneyInr(fee.amount)}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--shadow-dark);padding-bottom:10px;">
+                <span><strong>Due Date:</strong></span>
+                <span>${escInvHtml(fee.due_date || 'N/A')}</span>
+            </div>
+    `;
+
+    if (fee.status === 'paid') {
+        html += `
+            <div style="background:var(--bg-secondary);padding:15px;border-radius:12px;margin-top:10px;border:1px solid var(--border-color);">
+                <p style="margin-bottom:8px;"><strong>Payment Info:</strong></p>
+                <p style="font-size:0.85rem;margin-bottom:4px;">Date: ${escInvHtml(fee.paid_at || fee.paid_date || '-')}</p>
+                <p style="font-size:0.85rem;margin-bottom:4px;">Method: ${escInvHtml(fee.payment_method || 'Online')}</p>
+                <p style="font-size:0.85rem;margin-bottom:4px;">TXN ID: <code style="color:var(--secondary);">${escInvHtml(fee.transaction_id || '-')}</code></p>
+            </div>
+            <button class="btn btn-primary" style="width:100%;margin-top:15px;" onclick="printFeeInvoice(window._parentFeeDetail)"><i class="fa-solid fa-file-invoice"></i> Download Invoice (1-Page Bill)</button>
+        `;
+    } else {
+        html += `
+            <button class="btn btn-primary" style="width:100%;margin-top:15px;" onclick="closeModal('parentDetailsModal'); openParentPayModal(${parseInt(fee.id, 10)}, ${parseFloat(fee.amount) || 0}, ${JSON.stringify(fee.description || 'Tuition Fee').replace(/"/g, '&quot;')});"><i class="fa-solid fa-credit-card"></i> Pay Now</button>
+        `;
+    }
+
+    html += `</div>`;
+    container.innerHTML = html;
+    openModal('parentDetailsModal');
 }
 </script>
 

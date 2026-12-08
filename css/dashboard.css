@@ -101,6 +101,62 @@ body { font-family: 'Inter', sans-serif; background: var(--background); color: v
 .nav-link i { font-size: 0.95rem; width: 18px; text-align: center; }
 .nav-link:hover { background: rgba(255, 95, 95, 0.06); color: var(--primary); }
 .nav-link.active { background: linear-gradient(135deg, rgba(255,95,95,0.12), rgba(108,99,255,0.06)); color: var(--primary); font-weight: 700; }
+
+/* Collapsible Sidebar Menu Groups */
+.nav-group { margin: 4px 0; }
+.nav-group-toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 15px;
+    border-radius: 12px;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.2s ease;
+}
+.nav-group-toggle > i:first-child { font-size: 0.95rem; width: 18px; text-align: center; color: var(--text-secondary); transition: color 0.2s; }
+.nav-group-toggle:hover { background: rgba(255, 95, 95, 0.06); color: var(--primary); }
+.nav-group-toggle:hover > i:first-child { color: var(--primary); }
+.nav-group.open > .nav-group-toggle,
+.nav-group.has-active > .nav-group-toggle {
+    background: rgba(108, 99, 255, 0.06);
+    color: var(--primary);
+}
+.nav-group.open > .nav-group-toggle > i:first-child,
+.nav-group.has-active > .nav-group-toggle > i:first-child { color: var(--primary); }
+.nav-group-chevron {
+    margin-left: auto;
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+    transition: transform 0.24s ease;
+    flex-shrink: 0;
+}
+.nav-group.open > .nav-group-toggle .nav-group-chevron { transform: rotate(180deg); color: var(--primary); }
+.nav-group-badge { margin-left: auto; margin-right: 4px; }
+.nav-group-badge + .nav-group-chevron { margin-left: 4px; }
+.nav-group.open .nav-group-badge { display: none !important; }
+.nav-group-items {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.24s ease;
+}
+.nav-group.open > .nav-group-items { grid-template-rows: 1fr; }
+.nav-group-inner {
+    overflow: hidden;
+    min-height: 0;
+    margin: 2px 0 4px 18px;
+    padding-left: 8px;
+    border-left: 2px solid var(--border-color);
+}
+.nav-group-inner .nav-link { padding: 9px 12px; font-size: 0.84rem; }
+
 .nav-badge {
     margin-left: auto;
     min-width: 20px;

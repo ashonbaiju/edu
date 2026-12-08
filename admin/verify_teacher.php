@@ -1,11 +1,31 @@
 <?php
 require_once '../config/db.php';
 require_once '../includes/auth.php';
+require_once '../includes/ocr_helper.php';
 requireRole('admin');
+
+ensureTeacherOcrColumn($conn);
+handleOcrAiPostRequest($conn, 'admin', $_SESSION['name'] ?? 'Admin', $_SESSION['user_id'] ?? 0);
 
 $tid = (int)($_GET['id'] ?? 0);
 if (!$tid) {
     echo "Invalid teacher ID.";
+    exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_ocr_analysis') {
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    header('Content-Type: application/json; charset=utf-8');
+    $decoded = parseTeacherOcrAnalysis((string)($_POST['ocr_analysis_json'] ?? ''));
+    if (!$decoded) {
+        echo json_encode(['success' => false, 'msg' => 'Invalid OCR payload']);
+        exit;
+    }
+    $escaped = $conn->real_escape_string(json_encode($decoded, JSON_UNESCAPED_UNICODE));
+    $ok = $conn->query("UPDATE teachers SET ocr_analysis='$escaped' WHERE id=$tid");
+    echo json_encode(['success' => (bool)$ok]);
     exit;
 }
 
@@ -94,14 +114,50 @@ require_once '../includes/header.php';
             <li><strong>Address:</strong> <?= htmlspecialchars($teacher['address'] ?? 'N/A') ?></li>
         </ul>
         
-        <?php if ($teacher['verification_status'] === 'submitted'): ?>
-        <div style="margin-top:20px;padding:15px;background:rgba(76,175,80,0.1);border-radius:10px;border:1px solid rgba(76,175,80,0.3);">
-            <h4 style="color:var(--success);margin-top:0;"><i class="fa-solid fa-microchip"></i> System Automated OCR Check</h4>
-            <ul style="list-style:none;padding:0;margin:0;font-size:0.85rem;">
-                <li><i class="fa-solid fa-check" style="color:var(--success)"></i> Name Match Confidence: 94%</li>
-                <li><i class="fa-solid fa-check" style="color:var(--success)"></i> Document Clarity: Good</li>
-                <li><i class="fa-solid fa-check" style="color:var(--success)"></i> Aadhaar Format Valid</li>
-            </ul>
+        <?php
+            $ocrReport = parseTeacherOcrAnalysis($teacher['ocr_analysis'] ?? '');
+            $aadhaarDigits = preg_replace('/\D/', '', (string)($teacher['aadhar_number'] ?? ''));
+            $hasDocs = !empty($teacher['aadhar_file']) || !empty($teacher['certificate_file']);
+        ?>
+        <?php if ($teacher['verification_status'] !== 'pending_submission' || $hasDocs): ?>
+        <div id="adminOcrCard" style="margin-top:20px;padding:15px;background:var(--bg-secondary);border-radius:10px;border:1px solid var(--border-color);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+                <h4 style="color:var(--primary);margin:0;"><i class="fa-solid fa-microchip"></i> Real OCR Verification Check</h4>
+                <?php if ($hasDocs): ?>
+                <button type="button" id="adminRescanBtn" class="btn btn-outline btn-sm" onclick="runAdminOcrScan()">
+                    <i class="fa-solid fa-rotate"></i> <?= $ocrReport ? 'Re-Scan Documents' : 'Scan Uploaded Documents' ?>
+                </button>
+                <?php endif; ?>
+            </div>
+            <div id="adminOcrProgress" style="display:none;margin-bottom:10px;">
+                <div style="font-size:0.78rem;color:var(--text-secondary);margin-bottom:4px;" id="adminOcrStatusText">Scanning...</div>
+                <div style="height:6px;background:var(--border-color);border-radius:99px;overflow:hidden;">
+                    <div id="adminOcrBar" style="height:100%;width:0%;background:var(--primary);transition:width .2s;"></div>
+                </div>
+            </div>
+            <div id="adminOcrContent">
+                <?php if ($ocrReport): ?>
+                <ul style="list-style:none;padding:0;margin:0;font-size:0.85rem;line-height:1.8;">
+                    <li><i class="fa-solid fa-<?= ((int)($ocrReport['name_match_pct'] ?? 0) >= 65 ? 'check' : 'triangle-exclamation') ?>" style="color:var(--<?= ((int)($ocrReport['name_match_pct'] ?? 0) >= 65 ? 'success' : 'warning') ?>)"></i> Name Match Confidence: <strong><?= (int)($ocrReport['name_match_pct'] ?? 0) ?>%</strong></li>
+                    <li><i class="fa-solid fa-eye" style="color:var(--primary)"></i> Document Clarity: <strong><?= htmlspecialchars($ocrReport['clarity_label'] ?? 'N/A') ?> (<?= (int)($ocrReport['clarity_score'] ?? 0) ?>%)</strong> &middot; OCR Confidence: <strong><?= (int)($ocrReport['confidence'] ?? 0) ?>%</strong></li>
+                    <li><i class="fa-solid fa-id-card" style="color:var(--<?= (!empty($ocrReport['aadhaar_exact_match']) || !empty($ocrReport['aadhaar_verhoeff_detected'])) ? 'success' : 'warning' ?>)"></i> Aadhaar Check: <strong><?= !empty($ocrReport['aadhaar_exact_match']) ? 'Matches Profile & Valid Verhoeff' : (!empty($ocrReport['aadhaar_detected']) ? ('Detected ' . htmlspecialchars($ocrReport['aadhaar_detected']) . (!empty($ocrReport['aadhaar_verhoeff_detected']) ? ' (Valid)' : ' (Checksum Mismatch)')) : (strlen($aadhaarDigits) === 12 ? '12 digits entered (Scan to cross-check)' : 'Not detected')) ?></strong></li>
+                    <li><i class="fa-solid fa-graduation-cap" style="color:var(--primary)"></i> Qualification Match: <strong><?= (int)($ocrReport['qualification_match_pct'] ?? 0) ?>%</strong></li>
+                </ul>
+                <?php if (!empty($ocrReport['ai_summary'])): ?>
+                <div style="margin-top:10px;padding:10px;border-radius:8px;background:var(--surface);border:1px solid var(--border-color);font-size:0.82rem;">
+                    <strong><i class="fa-solid fa-wand-magic-sparkles" style="color:var(--primary);"></i> AI Analysis:</strong> <?= htmlspecialchars($ocrReport['ai_summary']) ?>
+                </div>
+                <?php endif; ?>
+                <?php if (!empty($ocrReport['extracted_text_preview'])): ?>
+                <details style="margin-top:10px;">
+                    <summary style="cursor:pointer;font-size:0.82rem;font-weight:600;color:var(--primary);">View Extracted Document Text</summary>
+                    <pre style="margin-top:6px;padding:10px;border-radius:8px;background:var(--surface);border:1px solid var(--border-color);white-space:pre-wrap;font-size:0.76rem;max-height:200px;overflow:auto;"><?= htmlspecialchars($ocrReport['extracted_text_preview']) ?></pre>
+                </details>
+                <?php endif; ?>
+                <?php else: ?>
+                <p style="font-size:0.84rem;color:var(--text-secondary);margin:0;">No OCR report saved yet. Click <strong>Scan Uploaded Documents</strong> to run accurate in-browser OCR &amp; AI verification now.</p>
+                <?php endif; ?>
+            </div>
         </div>
         <?php endif; ?>
     </div>
@@ -116,12 +172,12 @@ require_once '../includes/header.php';
         <div style="margin-bottom:25px;">
             <h4>Aadhaar Card</h4>
             <?php if (!empty($teacher['aadhar_file'])): ?>
-            <div style="padding:10px; border:1px solid var(--shadow-dark); border-radius:10px; background:#f9f9f9; text-align:center;">
+            <div style="padding:10px; border:1px solid var(--border-color); border-radius:10px; background:var(--bg-secondary); text-align:center;">
                 <?php 
                     $ext = strtolower(pathinfo($teacher['aadhar_file'], PATHINFO_EXTENSION));
                     $docUrl = BASE_URL . "uploads/documents/" . $teacher['aadhar_file'];
                 ?>
-                <?php if (in_array($ext, ['jpg','jpeg','png'])): ?>
+                <?php if (in_array($ext, ['jpg','jpeg','png','webp'])): ?>
                     <img src="<?= $docUrl ?>" style="max-width:100%; max-height:400px; border-radius:5px;">
                 <?php else: ?>
                     <a href="<?= $docUrl ?>" target="_blank" class="btn btn-primary"><i class="fa-solid fa-file-pdf"></i> View Aadhaar PDF</a>
@@ -135,12 +191,12 @@ require_once '../includes/header.php';
         <div>
             <h4>Educational Certificate (+2/Degree)</h4>
             <?php if (!empty($teacher['certificate_file'])): ?>
-            <div style="padding:10px; border:1px solid var(--shadow-dark); border-radius:10px; background:#f9f9f9; text-align:center;">
+            <div style="padding:10px; border:1px solid var(--border-color); border-radius:10px; background:var(--bg-secondary); text-align:center;">
                 <?php 
                     $ext2 = strtolower(pathinfo($teacher['certificate_file'], PATHINFO_EXTENSION));
                     $docUrl2 = BASE_URL . "uploads/documents/" . $teacher['certificate_file'];
                 ?>
-                <?php if (in_array($ext2, ['jpg','jpeg','png'])): ?>
+                <?php if (in_array($ext2, ['jpg','jpeg','png','webp'])): ?>
                     <img src="<?= $docUrl2 ?>" style="max-width:100%; max-height:400px; border-radius:5px;">
                 <?php else: ?>
                     <a href="<?= $docUrl2 ?>" target="_blank" class="btn btn-primary"><i class="fa-solid fa-file-pdf"></i> View Certificate PDF</a>
@@ -154,5 +210,116 @@ require_once '../includes/header.php';
         <?php endif; ?>
     </div>
 </div>
+
+<script src="<?= BASE_URL ?>js/edusys_ocr.js"></script>
+<script>
+async function runAdminOcrScan() {
+    const aadharUrl = <?= json_encode(!empty($teacher['aadhar_file']) ? (BASE_URL . 'uploads/documents/' . $teacher['aadhar_file']) : '') ?>;
+    const certUrl = <?= json_encode(!empty($teacher['certificate_file']) ? (BASE_URL . 'uploads/documents/' . $teacher['certificate_file']) : '') ?>;
+    const expectedName = <?= json_encode($teacher['name'] ?? '') ?>;
+    const expectedAadhaar = <?= json_encode($teacher['aadhar_number'] ?? '') ?>;
+    const expectedQual = <?= json_encode($teacher['qualification'] ?? '') ?>;
+
+    if (!aadharUrl && !certUrl) return;
+
+    const btn = document.getElementById('adminRescanBtn');
+    const prog = document.getElementById('adminOcrProgress');
+    const st = document.getElementById('adminOcrStatusText');
+    const bar = document.getElementById('adminOcrBar');
+    const content = document.getElementById('adminOcrContent');
+    if (btn) btn.disabled = true;
+    if (prog) prog.style.display = 'block';
+
+    try {
+        let combinedText = '';
+        let confs = [];
+        let clars = [];
+        let methods = [];
+
+        if (aadharUrl) {
+            const r1 = await EduSysOCR.scanDocument(aadharUrl, {
+                maxPages: 2,
+                deepScan: true,
+                onProgress: (p, m) => {
+                    const sc = certUrl ? Math.round(p * 0.5) : p;
+                    st.textContent = 'Aadhaar: ' + m;
+                    bar.style.width = sc + '%';
+                }
+            });
+            combinedText += '=== AADHAAR DOCUMENT ===\n' + r1.text + '\n\n';
+            confs.push(r1.confidence);
+            clars.push(r1.clarity);
+            methods.push(r1.method);
+        }
+
+        if (certUrl) {
+            const r2 = await EduSysOCR.scanDocument(certUrl, {
+                maxPages: 3,
+                deepScan: true,
+                onProgress: (p, m) => {
+                    const sc = aadharUrl ? 50 + Math.round(p * 0.5) : p;
+                    st.textContent = 'Certificate: ' + m;
+                    bar.style.width = sc + '%';
+                }
+            });
+            combinedText += '=== CERTIFICATE DOCUMENT ===\n' + r2.text;
+            confs.push(r2.confidence);
+            clars.push(r2.clarity);
+            methods.push(r2.method);
+        }
+
+        const avgConf = Math.round(confs.reduce((a, b) => a + b, 0) / Math.max(1, confs.length));
+        const avgClar = Math.round(clars.reduce((a, c) => a + (c ? c.score : 0), 0) / Math.max(1, clars.length));
+        const clarLbl = avgClar >= 78 ? 'Sharp' : (avgClar >= 58 ? 'Good' : (avgClar >= 40 ? 'Fair' : 'Blurry'));
+
+        const report = EduSysOCR.analyzeKycDocument(
+            { text: combinedText, confidence: avgConf, clarity: { score: avgClar, label: clarLbl }, method: methods.join(' + ') },
+            { expectedName, expectedAadhaar, expectedQualification: expectedQual }
+        );
+
+        st.textContent = 'Running AI verification analysis...';
+        try {
+            const aiRes = await EduSysOCR.requestAiAnalysis('verify_teacher.php?id=<?= $tid ?>', {
+                text: combinedText,
+                mode: 'kyc',
+                context: {
+                    doc_type: 'Teacher KYC Documents',
+                    expected_name: expectedName,
+                    expected_aadhaar: expectedAadhaar,
+                    expected_qualification: expectedQual
+                }
+            });
+            if (aiRes && aiRes.success && aiRes.analysis) {
+                report.ai_summary = aiRes.analysis.summary || '';
+            }
+        } catch (e) {}
+
+        // Persist OCR report
+        const fd = new FormData();
+        fd.append('action', 'save_ocr_analysis');
+        fd.append('ocr_analysis_json', JSON.stringify(report));
+        await fetch('verify_teacher.php?id=<?= $tid ?>', { method: 'POST', credentials: 'same-origin', body: fd });
+
+        content.innerHTML = `
+            <ul style="list-style:none;padding:0;margin:0;font-size:0.85rem;line-height:1.8;">
+                <li><i class="fa-solid fa-${report.name_match_pct >= 65 ? 'check' : 'triangle-exclamation'}" style="color:var(--${report.name_match_pct >= 65 ? 'success' : 'warning'})"></i> Name Match Confidence: <strong>${report.name_match_pct}%</strong></li>
+                <li><i class="fa-solid fa-eye" style="color:var(--primary)"></i> Document Clarity: <strong>${EduSysOCR.escapeHtml(report.clarity_label)} (${report.clarity_score}%)</strong> &middot; OCR Confidence: <strong>${report.confidence}%</strong></li>
+                <li><i class="fa-solid fa-id-card" style="color:var(--${(report.aadhaar_exact_match || report.aadhaar_verhoeff_detected) ? 'success' : 'warning'})"></i> Aadhaar Check: <strong>${report.aadhaar_exact_match ? 'Matches Profile & Valid Verhoeff' : (report.aadhaar_detected ? ('Detected ' + EduSysOCR.escapeHtml(report.aadhaar_detected) + (report.aadhaar_verhoeff_detected ? ' (Valid)' : ' (Checksum Mismatch)')) : 'Not detected in scan')}</strong></li>
+                <li><i class="fa-solid fa-graduation-cap" style="color:var(--primary)"></i> Qualification Match: <strong>${report.qualification_match_pct}%</strong></li>
+            </ul>
+            ${report.ai_summary ? `<div style="margin-top:10px;padding:10px;border-radius:8px;background:var(--surface);border:1px solid var(--border-color);font-size:0.82rem;"><strong><i class="fa-solid fa-wand-magic-sparkles" style="color:var(--primary);"></i> AI Analysis:</strong> ${EduSysOCR.escapeHtml(report.ai_summary)}</div>` : ''}
+            <details style="margin-top:10px;">
+                <summary style="cursor:pointer;font-size:0.82rem;font-weight:600;color:var(--primary);">View Extracted Document Text</summary>
+                <pre style="margin-top:6px;padding:10px;border-radius:8px;background:var(--surface);border:1px solid var(--border-color);white-space:pre-wrap;font-size:0.76rem;max-height:200px;overflow:auto;">${EduSysOCR.escapeHtml(combinedText.trim() || '(No text detected)')}</pre>
+            </details>
+        `;
+    } catch (err) {
+        content.innerHTML = '<div class="alert alert-error">' + EduSysOCR.escapeHtml(err.message || 'OCR scan failed') + '</div>';
+    } finally {
+        if (prog) prog.style.display = 'none';
+        if (btn) btn.disabled = false;
+    }
+}
+</script>
 
 <?php require_once '../includes/footer.php'; ?>

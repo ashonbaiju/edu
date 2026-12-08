@@ -144,6 +144,22 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
         _lastN = countVal;
     }
 
+    function _syncGroupBadges() {
+        document.querySelectorAll('.nav-group').forEach(function(grp){
+            var gBadge = grp.querySelector('.nav-group-badge');
+            if (!gBadge) return;
+            var total = 0;
+            grp.querySelectorAll('.nav-group-inner .nav-badge[data-nav-badge]').forEach(function(b){
+                if (b.style.display !== 'none') {
+                    var txt = b.textContent.replace('+', '');
+                    total += (parseInt(txt, 10) || 0);
+                }
+            });
+            gBadge.textContent = total > 99 ? '99+' : String(total);
+            gBadge.style.display = total > 0 ? 'inline-flex' : 'none';
+        });
+    }
+
     function _applySidebarCounts(sc) {
         if (!sc) return;
         document.querySelectorAll('.nav-badge[data-nav-badge]').forEach(function(el){
@@ -152,6 +168,7 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
             el.textContent = v > 99 ? '99+' : String(v);
             el.style.display = v > 0 ? 'inline-flex' : 'none';
         });
+        _syncGroupBadges();
     }
 
     function _pollNotif() {
@@ -282,275 +299,220 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                 <span class="brand-name">EduSys</span>
             </div>
 
-            <nav class="sidebar-nav">
-                <?php if ($role === 'admin'): ?>
-                    <div class="nav-section-label">Main</div>
-                    <a href="<?= BASE_URL ?>admin/dashboard.php"
-                        class="nav-link <?= $current_page === 'dashboard' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-gauge-high"></i><span>Dashboard</span></a>
-                    <div class="nav-section-label">Management</div>
-                    <a href="<?= BASE_URL ?>admin/students.php"
-                        class="nav-link <?= $current_page === 'students' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-users"></i><span>Students</span></a>
-                    <a href="<?= BASE_URL ?>admin/teachers.php"
-                        class="nav-link <?= $current_page === 'teachers' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-chalkboard-user"></i><span>Teachers</span><?= renderNavBadge($sidebarCounts, 'teachers') ?></a>
-                    <a href="<?= BASE_URL ?>admin/batches.php"
-                        class="nav-link <?= $current_page === 'batches' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-layer-group"></i><span>Batches</span></a>
-                    <a href="<?= BASE_URL ?>admin/attendance.php"
-                        class="nav-link <?= $current_page === 'attendance' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-calendar-check"></i><span>Attendance</span></a>
-                    <a href="<?= BASE_URL ?>admin/fees.php"
-                        class="nav-link <?= $current_page === 'fees' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-file-invoice-dollar"></i><span>Fees</span><?= renderNavBadge($sidebarCounts, 'fees') ?></a>
-                    <a href="<?= BASE_URL ?>admin/salary.php"
-                        class="nav-link <?= $current_page === 'salary' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-money-bill-wave"></i><span>Salary</span><?= renderNavBadge($sidebarCounts, 'salary') ?></a>
-                    <a href="<?= BASE_URL ?>admin/exams.php"
-                        class="nav-link <?= $current_page === 'exams' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-file-alt"></i><span>Exams</span></a>
-                    <div class="nav-section-label">Analytics</div>
-                    <a href="<?= BASE_URL ?>admin/reports.php"
-                        class="nav-link <?= $current_page === 'reports' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-chart-bar"></i><span>Reports</span></a>
-                    <a href="<?= BASE_URL ?>admin/ai-predictions.php"
-                        class="nav-link <?= $current_page === 'ai-predictions' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-brain"></i><span>AI Predictions</span></a>
-                    <a href="<?= BASE_URL ?>admin/ai-assistant.php"
-                        class="nav-link <?= $current_page === 'ai-assistant' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-robot"></i><span>AI Chatbot & APIs</span></a>
-                    <a href="<?= BASE_URL ?>admin/live-class-reports.php"
-                        class="nav-link <?= $current_page === 'live-class-reports' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-video"></i><span>Live Classes</span></a>
-                    <div class="nav-section-label">Communication</div>
-                    <a href="<?= BASE_URL ?>admin/notices.php"
-                        class="nav-link <?= $current_page === 'notices' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-bullhorn"></i><span>Notices</span></a>
-                    <a href="<?= BASE_URL ?>admin/messages.php"
-                        class="nav-link <?= $current_page === 'messages' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-envelope"></i><span>Messages</span><?= renderNavBadge($sidebarCounts, 'messages') ?></a>
-                    <a href="<?= BASE_URL ?>admin/complaints.php"
-                        class="nav-link <?= $current_page === 'complaints' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-triangle-exclamation"></i><span>Complaints</span><?= renderNavBadge($sidebarCounts, 'complaints') ?></a>
-                    <a href="<?= BASE_URL ?>admin/feedback.php"
-                        class="nav-link <?= $current_page === 'feedback' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-star-half-alt"></i><span>Feedback</span></a>
-                    <a href="<?= BASE_URL ?>admin/requests.php"
-                        class="nav-link <?= $current_page === 'requests' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-user-plus"></i><span>Admission Req.</span><?= renderNavBadge($sidebarCounts, 'requests') ?></a>
-                    <a href="<?= BASE_URL ?>admin/helpdesk.php"
-                        class="nav-link <?= $current_page === 'helpdesk' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-headset"></i><span>Help Desk</span><?= renderNavBadge($sidebarCounts, 'helpdesk') ?></a>
-
-                <?php elseif ($role === 'teacher'): ?>
-                    <div class="nav-section-label">Main</div>
-                    <a href="<?= BASE_URL ?>teacher/dashboard.php"
-                        class="nav-link <?= $current_page === 'dashboard' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-gauge-high"></i><span>Dashboard</span></a>
-                    <div class="nav-section-label">Teaching</div>
-                    <a href="<?= BASE_URL ?>teacher/schedule.php"
-                        class="nav-link <?= $current_page === 'schedule' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-calendar-alt"></i><span>Schedule</span></a>
-                    <a href="<?= BASE_URL ?>teacher/batches.php"
-                        class="nav-link <?= $current_page === 'batches' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-layer-group"></i><span>My Batches</span></a>
-                    <a href="<?= BASE_URL ?>teacher/live-class.php"
-                        class="nav-link <?= $current_page === 'live-class' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-video"></i><span>Live Class</span><?= renderNavBadge($sidebarCounts, 'live-class') ?></a>
-                    <a href="<?= BASE_URL ?>teacher/attendance.php"
-                        class="nav-link <?= $current_page === 'attendance' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-calendar-check"></i><span>Attendance</span></a>
-                    <a href="<?= BASE_URL ?>teacher/assignments.php"
-                        class="nav-link <?= $current_page === 'assignments' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-pen-to-square"></i><span>Assignments</span></a>
-                    <a href="<?= BASE_URL ?>teacher/exams.php"
-                        class="nav-link <?= $current_page === 'exams' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-file-alt"></i><span>Exams</span></a>
-                    <a href="<?= BASE_URL ?>teacher/materials.php"
-                        class="nav-link <?= $current_page === 'materials' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-book-open"></i><span>Materials</span></a>
-                    <div class="nav-section-label">Students</div>
-                    <a href="<?= BASE_URL ?>teacher/students.php"
-                        class="nav-link <?= $current_page === 'students' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-users"></i><span>Students</span></a>
-                    <a href="<?= BASE_URL ?>teacher/aptitude-reports.php"
-                        class="nav-link <?= $current_page === 'aptitude-reports' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-brain"></i><span>Aptitude & AI</span></a>
-                    <a href="<?= BASE_URL ?>teacher/requests.php"
-                        class="nav-link <?= $current_page === 'requests' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-user-plus"></i><span>Enrollment Req.</span><?= renderNavBadge($sidebarCounts, 'requests') ?></a>
-                    <a href="<?= BASE_URL ?>teacher/ptm.php"
-                        class="nav-link <?= $current_page === 'ptm' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-handshake"></i><span>PTM Meetings</span><?= renderNavBadge($sidebarCounts, 'ptm') ?></a>
-                    <a href="<?= BASE_URL ?>teacher/doubts.php"
-                        class="nav-link <?= $current_page === 'doubts' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-question-circle"></i><span>Doubt Tracker</span><?= renderNavBadge($sidebarCounts, 'doubts') ?></a>
-                    <a href="<?= BASE_URL ?>teacher/messages.php"
-                        class="nav-link <?= $current_page === 'messages' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-comment-dots"></i><span>Messages</span><?= renderNavBadge($sidebarCounts, 'messages') ?></a>
-                    <div class="nav-section-label">Finance</div>
-                    <a href="<?= BASE_URL ?>teacher/earnings.php"
-                        class="nav-link <?= $current_page === 'earnings' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-wallet"></i><span>Earnings</span></a>
-                    <a href="<?= BASE_URL ?>teacher/salary-requests.php"
-                        class="nav-link <?= $current_page === 'salary-requests' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-hand-holding-dollar"></i><span>Requests</span><?= renderNavBadge($sidebarCounts, 'salary-requests') ?></a>
-                    <a href="<?= BASE_URL ?>teacher/packages.php"
-                        class="nav-link <?= $current_page === 'packages' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-box"></i><span>Packages</span></a>
-                    <div class="nav-section-label">Communication</div>
-                    <a href="<?= BASE_URL ?>teacher/notices.php"
-                        class="nav-link <?= $current_page === 'notices' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-bullhorn"></i><span>Notices</span></a>
-                    <a href="<?= BASE_URL ?>teacher/complaints.php"
-                        class="nav-link <?= $current_page === 'complaints' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-triangle-exclamation"></i><span>Complaints</span></a>
-                    <a href="<?= BASE_URL ?>teacher/feedback.php"
-                        class="nav-link <?= $current_page === 'feedback' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-star-half-alt"></i><span>Feedback</span></a>
-                    <div class="nav-section-label">Profile</div>
-                    <a href="<?= BASE_URL ?>teacher/profile.php"
-                        class="nav-link <?= $current_page === 'profile' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-user-circle"></i><span>Profile</span></a>
-                    <a href="<?= BASE_URL ?>teacher/sessions.php"
-                        class="nav-link <?= $current_page === 'sessions' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-handshake"></i><span>1 To 1 Sessions</span></a>
-                    <a href="<?= BASE_URL ?>teacher/offline-setup.php"
-                        class="nav-link <?= $current_page === 'offline-setup' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-map-location-dot"></i><span>Offline Setup</span></a>
-                    <a href="<?= BASE_URL ?>teacher/settings.php"
-                        class="nav-link <?= $current_page === 'settings' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-gear"></i><span>Settings</span></a>
-
-                <?php elseif ($role === 'student'): ?>
-                    <div class="nav-section-label">Main</div>
-                    <a href="<?= BASE_URL ?>student/dashboard.php"
-                        class="nav-link <?= $current_page === 'dashboard' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-gauge-high"></i><span>Dashboard</span></a>
-                    <div class="nav-section-label">Academics</div>
-                    <a href="<?= BASE_URL ?>student/live-class.php"
-                        class="nav-link <?= $current_page === 'live-class' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-video"></i><span>Live Classes</span><?= renderNavBadge($sidebarCounts, 'live-class') ?></a>
-                    <a href="<?= BASE_URL ?>student/classes.php"
-                        class="nav-link <?= $current_page === 'classes' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-layer-group"></i><span>My Batches</span></a>
-                    <a href="<?= BASE_URL ?>student/schedule.php"
-                        class="nav-link <?= $current_page === 'schedule' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-calendar-alt"></i><span>Schedule</span></a>
-                    <a href="<?= BASE_URL ?>student/attendance.php"
-                        class="nav-link <?= $current_page === 'attendance' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-calendar-check"></i><span>Attendance</span></a>
-                    <a href="<?= BASE_URL ?>student/assignments.php"
-                        class="nav-link <?= $current_page === 'assignments' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-pen-to-square"></i><span>Assignments</span><?= renderNavBadge($sidebarCounts, 'assignments') ?></a>
-                    <a href="<?= BASE_URL ?>student/results.php"
-                        class="nav-link <?= $current_page === 'results' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-trophy"></i><span>Results</span></a>
-                    <a href="<?= BASE_URL ?>student/materials.php"
-                        class="nav-link <?= $current_page === 'materials' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-book-open"></i><span>Study Materials</span></a>
-                    <a href="<?= BASE_URL ?>student/tests.php"
-                        class="nav-link <?= $current_page === 'tests' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-file-pen"></i><span>Exams</span></a>
-                    <div class="nav-section-label">Connect</div>
-                    <a href="<?= BASE_URL ?>student/notices.php"
-                        class="nav-link <?= $current_page === 'notices' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-bullhorn"></i><span>Notice Board</span></a>
-                    <a href="<?= BASE_URL ?>student/messages.php"
-                        class="nav-link <?= $current_page === 'messages' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-comment-dots"></i><span>Messages</span><?= renderNavBadge($sidebarCounts, 'messages') ?></a>
-                    <a href="<?= BASE_URL ?>student/doubts.php"
-                        class="nav-link <?= $current_page === 'doubts' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-question-circle"></i><span>Ask Doubts</span></a>
-                    <a href="<?= BASE_URL ?>student/forum.php"
-                        class="nav-link <?= $current_page === 'forum' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-comments"></i><span>Forum</span></a>
-                    <div class="nav-section-label">My Account</div>
-                    <a href="<?= BASE_URL ?>student/fees.php"
-                        class="nav-link <?= $current_page === 'fees' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-file-invoice-dollar"></i><span>Fees</span><?= renderNavBadge($sidebarCounts, 'fees') ?></a>
-                    <a href="<?= BASE_URL ?>student/performance.php"
-                        class="nav-link <?= $current_page === 'performance' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-chart-line"></i><span>Performance</span></a>
-                    <a href="<?= BASE_URL ?>student/ai-prediction.php"
-                        class="nav-link <?= $current_page === 'ai-prediction' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-brain"></i><span>AI Insights</span></a>
-                    <a href="<?= BASE_URL ?>student/complaints.php"
-                        class="nav-link <?= $current_page === 'complaints' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-triangle-exclamation"></i><span>Complaints</span></a>
-                    <a href="<?= BASE_URL ?>student/feedback.php"
-                        class="nav-link <?= $current_page === 'feedback' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-star"></i><span>Feedback</span></a>
-                    <a href="<?= BASE_URL ?>student/helpdesk.php"
-                        class="nav-link <?= $current_page === 'helpdesk' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-headset"></i><span>Help Desk</span></a>
-                    <a href="<?= BASE_URL ?>student/profile.php"
-                        class="nav-link <?= $current_page === 'profile' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-user-circle"></i><span>Profile</span></a>
-                    <a href="<?= BASE_URL ?>student/book-session.php"
-                        class="nav-link <?= $current_page === 'book-session' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-calendar-plus"></i><span>1 To 1 Sessions</span></a>
-                    <a href="<?= BASE_URL ?>student/tuition-finder.php"
-                        class="nav-link <?= $current_page === 'tuition-finder' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-map-marked-alt"></i><span>Find Tuition</span></a>
-                    <a href="<?= BASE_URL ?>student/aptitude-results.php"
-                        class="nav-link <?= $current_page === 'aptitude-results' || $current_page === 'aptitude-test' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-brain"></i><span>Aptitude Test</span></a>
-
-                <?php elseif ($role === 'parent'): ?>
-                    <div class="nav-section-label">Main</div>
-                    <a href="<?= BASE_URL ?>parent/dashboard.php"
-                        class="nav-link <?= $current_page === 'dashboard' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-gauge-high"></i><span>Dashboard</span></a>
-                    <a href="<?= BASE_URL ?>parent/child-profile.php"
-                        class="nav-link <?= $current_page === 'child-profile' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-child"></i><span>Child Profile</span></a>
-                    <div class="nav-section-label">Academics</div>
-                    <a href="<?= BASE_URL ?>parent/attendance.php"
-                        class="nav-link <?= $current_page === 'attendance' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-calendar-check"></i><span>Attendance</span></a>
-                    <a href="<?= BASE_URL ?>parent/results.php"
-                        class="nav-link <?= $current_page === 'results' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-trophy"></i><span>Exam Results</span></a>
-                    <a href="<?= BASE_URL ?>parent/aptitude.php"
-                        class="nav-link <?= $current_page === 'aptitude' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-brain"></i><span>Aptitude Results</span></a>
-                    <a href="<?= BASE_URL ?>parent/assignments.php"
-                        class="nav-link <?= $current_page === 'assignments' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-pen-to-square"></i><span>Assignments</span></a>
-                    <a href="<?= BASE_URL ?>parent/schedule.php"
-                        class="nav-link <?= $current_page === 'schedule' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-calendar-alt"></i><span>Schedule</span></a>
-                    <div class="nav-section-label">Monitoring</div>
-                    <a href="<?= BASE_URL ?>parent/live-classes.php"
-                        class="nav-link <?= $current_page === 'live-classes' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-video"></i><span>Live Classes</span><?= renderNavBadge($sidebarCounts, 'live-classes') ?></a>
-                    <a href="<?= BASE_URL ?>parent/fees.php"
-                        class="nav-link <?= $current_page === 'fees' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-file-invoice-dollar"></i><span>Fees</span><?= renderNavBadge($sidebarCounts, 'fees') ?></a>
-                    <a href="<?= BASE_URL ?>parent/packages.php"
-                        class="nav-link <?= $current_page === 'packages' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-box"></i><span>Packages</span><?= renderNavBadge($sidebarCounts, 'packages') ?></a>
-                    <a href="<?= BASE_URL ?>parent/reports.php"
-                        class="nav-link <?= $current_page === 'reports' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-chart-line"></i><span>Progress Reports</span></a>
-                    <div class="nav-section-label">Communication</div>
-                    <a href="<?= BASE_URL ?>parent/messages.php"
-                        class="nav-link <?= $current_page === 'messages' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-comment-dots"></i><span>Messages</span><?= renderNavBadge($sidebarCounts, 'messages') ?></a>
-                    <a href="<?= BASE_URL ?>parent/ptm.php"
-                        class="nav-link <?= $current_page === 'ptm' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-handshake"></i><span>PTM Request</span><?= renderNavBadge($sidebarCounts, 'ptm') ?></a>
-                    <a href="<?= BASE_URL ?>parent/complaints.php"
-                        class="nav-link <?= $current_page === 'complaints' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-triangle-exclamation"></i><span>Complaints</span></a>
-                    <div class="nav-section-label">Account</div>
-                    <a href="<?= BASE_URL ?>parent/settings.php"
-                        class="nav-link <?= $current_page === 'settings' ? 'active' : '' ?>"><i
-                            class="fa-solid fa-gear"></i><span>Settings</span></a>
+            <nav class="sidebar-nav" id="sidebarNav">
+                <?php
+                $navConfig = [
+                    'admin' => [
+                        'dashboard' => ['admin/dashboard.php', 'fa-gauge-high', 'Dashboard'],
+                        'groups' => [
+                            ['key' => 'admin_management', 'label' => 'Management', 'icon' => 'fa-briefcase', 'items' => [
+                                ['admin/students.php', 'fa-users', 'Students', ['students']],
+                                ['admin/teachers.php', 'fa-chalkboard-user', 'Teachers', ['teachers'], 'teachers'],
+                                ['admin/batches.php', 'fa-layer-group', 'Batches', ['batches']],
+                                ['admin/attendance.php', 'fa-calendar-check', 'Attendance', ['attendance']],
+                                ['admin/fees.php', 'fa-file-invoice-dollar', 'Fees', ['fees'], 'fees'],
+                                ['admin/salary.php', 'fa-money-bill-wave', 'Salary', ['salary'], 'salary'],
+                                ['admin/exams.php', 'fa-file-alt', 'Exams', ['exams']],
+                            ]],
+                            ['key' => 'admin_analytics', 'label' => 'Analytics', 'icon' => 'fa-chart-pie', 'items' => [
+                                ['admin/reports.php', 'fa-chart-bar', 'Reports', ['reports']],
+                                ['admin/ai-predictions.php', 'fa-brain', 'AI Predictions', ['ai-predictions']],
+                                ['admin/ai-assistant.php', 'fa-robot', 'AI Chatbot & APIs', ['ai-assistant']],
+                                ['admin/live-class-reports.php', 'fa-video', 'Live Classes', ['live-class-reports']],
+                            ]],
+                            ['key' => 'admin_comm', 'label' => 'Communication', 'icon' => 'fa-comments', 'items' => [
+                                ['admin/notices.php', 'fa-bullhorn', 'Notices', ['notices']],
+                                ['admin/messages.php', 'fa-envelope', 'Messages', ['messages'], 'messages'],
+                                ['admin/complaints.php', 'fa-triangle-exclamation', 'Complaints', ['complaints'], 'complaints'],
+                                ['admin/feedback.php', 'fa-star-half-alt', 'Feedback', ['feedback']],
+                                ['admin/requests.php', 'fa-user-plus', 'Admission Req.', ['requests'], 'requests'],
+                                ['admin/helpdesk.php', 'fa-headset', 'Help Desk', ['helpdesk'], 'helpdesk'],
+                            ]],
+                        ],
+                    ],
+                    'teacher' => [
+                        'dashboard' => ['teacher/dashboard.php', 'fa-gauge-high', 'Dashboard'],
+                        'groups' => [
+                            ['key' => 'teacher_teaching', 'label' => 'Teaching', 'icon' => 'fa-chalkboard', 'items' => [
+                                ['teacher/schedule.php', 'fa-calendar-alt', 'Schedule', ['schedule']],
+                                ['teacher/batches.php', 'fa-layer-group', 'My Batches', ['batches']],
+                                ['teacher/live-class.php', 'fa-video', 'Live Class', ['live-class'], 'live-class'],
+                                ['teacher/attendance.php', 'fa-calendar-check', 'Attendance', ['attendance']],
+                                ['teacher/assignments.php', 'fa-pen-to-square', 'Assignments', ['assignments', 'assignment-submissions']],
+                                ['teacher/exams.php', 'fa-file-alt', 'Exams', ['exams']],
+                                ['teacher/materials.php', 'fa-book-open', 'Materials', ['materials']],
+                                ['teacher/document-ocr.php', 'fa-microchip', 'Document OCR', ['document-ocr']],
+                            ]],
+                            ['key' => 'teacher_students', 'label' => 'Students', 'icon' => 'fa-user-graduate', 'items' => [
+                                ['teacher/students.php', 'fa-users', 'Students', ['students']],
+                                ['teacher/aptitude-reports.php', 'fa-brain', 'Aptitude & AI', ['aptitude-reports']],
+                                ['teacher/requests.php', 'fa-user-plus', 'Enrollment Req.', ['requests'], 'requests'],
+                                ['teacher/ptm.php', 'fa-handshake', 'PTM Meetings', ['ptm'], 'ptm'],
+                                ['teacher/doubts.php', 'fa-question-circle', 'Doubt Tracker', ['doubts'], 'doubts'],
+                                ['teacher/messages.php', 'fa-comment-dots', 'Messages', ['messages'], 'messages'],
+                            ]],
+                            ['key' => 'teacher_finance', 'label' => 'Finance', 'icon' => 'fa-wallet', 'items' => [
+                                ['teacher/earnings.php', 'fa-wallet', 'Earnings', ['earnings']],
+                                ['teacher/salary-requests.php', 'fa-hand-holding-dollar', 'Requests', ['salary-requests'], 'salary-requests'],
+                                ['teacher/packages.php', 'fa-box', 'Packages', ['packages']],
+                            ]],
+                            ['key' => 'teacher_comm', 'label' => 'Communication', 'icon' => 'fa-bullhorn', 'items' => [
+                                ['teacher/notices.php', 'fa-bullhorn', 'Notices', ['notices']],
+                                ['teacher/complaints.php', 'fa-triangle-exclamation', 'Complaints', ['complaints']],
+                                ['teacher/feedback.php', 'fa-star-half-alt', 'Feedback', ['feedback']],
+                            ]],
+                            ['key' => 'teacher_profile', 'label' => 'Profile', 'icon' => 'fa-user-gear', 'items' => [
+                                ['teacher/profile.php', 'fa-user-circle', 'Profile', ['profile']],
+                                ['teacher/sessions.php', 'fa-handshake', '1 To 1 Sessions', ['sessions']],
+                                ['teacher/offline-setup.php', 'fa-map-location-dot', 'Offline Setup', ['offline-setup']],
+                                ['teacher/settings.php', 'fa-gear', 'Settings', ['settings']],
+                            ]],
+                        ],
+                    ],
+                    'student' => [
+                        'dashboard' => ['student/dashboard.php', 'fa-gauge-high', 'Dashboard'],
+                        'groups' => [
+                            ['key' => 'student_academics', 'label' => 'Academics', 'icon' => 'fa-graduation-cap', 'items' => [
+                                ['student/live-class.php', 'fa-video', 'Live Classes', ['live-class'], 'live-class'],
+                                ['student/classes.php', 'fa-layer-group', 'My Batches', ['classes']],
+                                ['student/schedule.php', 'fa-calendar-alt', 'Schedule', ['schedule']],
+                                ['student/attendance.php', 'fa-calendar-check', 'Attendance', ['attendance']],
+                                ['student/assignments.php', 'fa-pen-to-square', 'Assignments', ['assignments'], 'assignments'],
+                                ['student/results.php', 'fa-trophy', 'Results', ['results']],
+                                ['student/materials.php', 'fa-book-open', 'Study Materials', ['materials']],
+                                ['student/tests.php', 'fa-file-pen', 'Exams', ['tests']],
+                            ]],
+                            ['key' => 'student_connect', 'label' => 'Connect', 'icon' => 'fa-comments', 'items' => [
+                                ['student/notices.php', 'fa-bullhorn', 'Notice Board', ['notices']],
+                                ['student/messages.php', 'fa-comment-dots', 'Messages', ['messages'], 'messages'],
+                                ['student/doubts.php', 'fa-question-circle', 'Ask Doubts', ['doubts']],
+                                ['student/forum.php', 'fa-comments', 'Forum', ['forum']],
+                            ]],
+                            ['key' => 'student_account', 'label' => 'My Account', 'icon' => 'fa-user-circle', 'items' => [
+                                ['student/fees.php', 'fa-file-invoice-dollar', 'Fees', ['fees'], 'fees'],
+                                ['student/performance.php', 'fa-chart-line', 'Performance', ['performance']],
+                                ['student/ai-prediction.php', 'fa-brain', 'AI Insights', ['ai-prediction']],
+                                ['student/complaints.php', 'fa-triangle-exclamation', 'Complaints', ['complaints']],
+                                ['student/feedback.php', 'fa-star', 'Feedback', ['feedback']],
+                                ['student/helpdesk.php', 'fa-headset', 'Help Desk', ['helpdesk']],
+                                ['student/profile.php', 'fa-user-circle', 'Profile', ['profile']],
+                                ['student/book-session.php', 'fa-calendar-plus', '1 To 1 Sessions', ['book-session']],
+                                ['student/tuition-finder.php', 'fa-map-marked-alt', 'Find Tuition', ['tuition-finder']],
+                                ['student/aptitude-results.php', 'fa-brain', 'Aptitude Test', ['aptitude-results', 'aptitude-test']],
+                            ]],
+                        ],
+                    ],
+                    'parent' => [
+                        'dashboard' => ['parent/dashboard.php', 'fa-gauge-high', 'Dashboard'],
+                        'groups' => [
+                            ['key' => 'parent_academics', 'label' => 'Academics', 'icon' => 'fa-graduation-cap', 'items' => [
+                                ['parent/attendance.php', 'fa-calendar-check', 'Attendance', ['attendance']],
+                                ['parent/results.php', 'fa-trophy', 'Exam Results', ['results']],
+                                ['parent/aptitude.php', 'fa-brain', 'Aptitude Results', ['aptitude']],
+                                ['parent/assignments.php', 'fa-pen-to-square', 'Assignments', ['assignments']],
+                                ['parent/schedule.php', 'fa-calendar-alt', 'Schedule', ['schedule']],
+                            ]],
+                            ['key' => 'parent_monitoring', 'label' => 'Monitoring', 'icon' => 'fa-desktop', 'items' => [
+                                ['parent/live-classes.php', 'fa-video', 'Live Classes', ['live-classes'], 'live-classes'],
+                                ['parent/fees.php', 'fa-file-invoice-dollar', 'Fees', ['fees'], 'fees'],
+                                ['parent/packages.php', 'fa-box', 'Packages', ['packages'], 'packages'],
+                                ['parent/reports.php', 'fa-chart-line', 'Progress Reports', ['reports']],
+                            ]],
+                            ['key' => 'parent_comm', 'label' => 'Communication', 'icon' => 'fa-comments', 'items' => [
+                                ['parent/messages.php', 'fa-comment-dots', 'Messages', ['messages'], 'messages'],
+                                ['parent/ptm.php', 'fa-handshake', 'PTM Request', ['ptm'], 'ptm'],
+                                ['parent/complaints.php', 'fa-triangle-exclamation', 'Complaints', ['complaints']],
+                            ]],
+                            ['key' => 'parent_account', 'label' => 'Account', 'icon' => 'fa-user-gear', 'items' => [
+                                ['parent/child-profile.php', 'fa-child', 'Child Profile', ['child-profile']],
+                                ['parent/settings.php', 'fa-gear', 'Settings', ['settings']],
+                            ]],
+                        ],
+                    ],
+                ];
+                $roleNav = $navConfig[$role] ?? null;
+                if ($roleNav):
+                    $dash = $roleNav['dashboard'];
+                ?>
+                    <a href="<?= BASE_URL . $dash[0] ?>" class="nav-link <?= $current_page === 'dashboard' ? 'active' : '' ?>">
+                        <i class="fa-solid <?= $dash[1] ?>"></i><span><?= htmlspecialchars($dash[2]) ?></span>
+                    </a>
+                    <?php foreach ($roleNav['groups'] as $grp):
+                        $grpHasActive = false;
+                        $grpTotalBadge = 0;
+                        foreach ($grp['items'] as $it) {
+                            if (in_array($current_page, $it[3], true)) $grpHasActive = true;
+                            if (!empty($it[4])) $grpTotalBadge += (int)($sidebarCounts[$it[4]] ?? 0);
+                        }
+                        $grpBadgeDisplay = $grpTotalBadge > 99 ? '99+' : (string)$grpTotalBadge;
+                    ?>
+                        <div class="nav-group <?= $grpHasActive ? 'open has-active' : '' ?>" data-nav-group="<?= htmlspecialchars($grp['key']) ?>">
+                            <button type="button" class="nav-group-toggle" aria-expanded="<?= $grpHasActive ? 'true' : 'false' ?>" onclick="window._toggleNavGroup(this)">
+                                <i class="fa-solid <?= $grp['icon'] ?>"></i>
+                                <span><?= htmlspecialchars($grp['label']) ?></span>
+                                <span class="nav-badge nav-group-badge" style="<?= $grpTotalBadge > 0 ? '' : 'display:none;' ?>"><?= $grpBadgeDisplay ?></span>
+                                <i class="fa-solid fa-chevron-down nav-group-chevron"></i>
+                            </button>
+                            <div class="nav-group-items">
+                                <div class="nav-group-inner">
+                                    <?php foreach ($grp['items'] as $it):
+                                        $isItemActive = in_array($current_page, $it[3], true);
+                                        $badgeKey = $it[4] ?? null;
+                                    ?>
+                                        <a href="<?= BASE_URL . $it[0] ?>" class="nav-link <?= $isItemActive ? 'active' : '' ?>">
+                                            <i class="fa-solid <?= $it[1] ?>"></i><span><?= htmlspecialchars($it[2]) ?></span><?= $badgeKey ? renderNavBadge($sidebarCounts, $badgeKey) : '' ?>
+                                        </a>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
                 <?php endif; ?>
             </nav>
+            <script>
+            (function(){
+                var storageKey = 'edusys_open_nav_group_<?= htmlspecialchars($role, ENT_QUOTES, 'UTF-8') ?>';
+                window._toggleNavGroup = function(btn) {
+                    var grp = btn.closest('.nav-group');
+                    if (!grp) return;
+                    var wasOpen = grp.classList.contains('open');
+                    // Accordion behavior: collapse other groups so one main menu stays expanded cleanly
+                    document.querySelectorAll('#sidebarNav .nav-group.open').forEach(function(other){
+                        if (other !== grp) {
+                            other.classList.remove('open');
+                            var ob = other.querySelector('.nav-group-toggle');
+                            if (ob) ob.setAttribute('aria-expanded', 'false');
+                        }
+                    });
+                    if (wasOpen) {
+                        grp.classList.remove('open');
+                        btn.setAttribute('aria-expanded', 'false');
+                        try { localStorage.removeItem(storageKey); } catch (e) {}
+                    } else {
+                        grp.classList.add('open');
+                        btn.setAttribute('aria-expanded', 'true');
+                        try { localStorage.setItem(storageKey, grp.getAttribute('data-nav-group') || ''); } catch (e) {}
+                    }
+                };
+                // Restore last opened group if no active item opened one automatically
+                document.addEventListener('DOMContentLoaded', function(){
+                    var activeGrp = document.querySelector('#sidebarNav .nav-group.has-active');
+                    if (!activeGrp) {
+                        try {
+                            var saved = localStorage.getItem(storageKey);
+                            if (saved) {
+                                var target = document.querySelector('#sidebarNav .nav-group[data-nav-group="' + saved + '"]');
+                                if (target) {
+                                    target.classList.add('open');
+                                    var tb = target.querySelector('.nav-group-toggle');
+                                    if (tb) tb.setAttribute('aria-expanded', 'true');
+                                }
+                            }
+                        } catch (e) {}
+                    }
+                });
+            })();
+            </script>
 
             <div class="sidebar-footer">
                 <a href="<?= BASE_URL ?>php/logout.php" class="nav-link logout-link"><i

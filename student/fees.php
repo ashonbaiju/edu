@@ -4,8 +4,8 @@ require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/fee_revenue_helper.php';
 requireRole('student');
 $uid     = $_SESSION['user_id'];
-$student = $conn->query("SELECT s.id FROM students s WHERE s.user_id=$uid")->fetch_assoc();
-$sid     = $student['id'];
+$student = $conn->query("SELECT s.id, s.roll_number, s.grade, u.name AS student_name, u.email AS student_email FROM students s JOIN users u ON s.user_id=u.id WHERE s.user_id=$uid LIMIT 1")->fetch_assoc();
+$sid     = (int)($student['id'] ?? 0);
 
 // Fee payment with automatic 70/30 teacher/admin share processing (handle before header output)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'pay') {
@@ -86,10 +86,12 @@ $total_pending = $conn->query("SELECT COALESCE(SUM(amount),0) as t FROM fees WHE
                         <?php endif; ?>
                     </td>
                     <td><span class="badge-pill <?= $sc ?>"><?= ucfirst($f['status']) ?></span></td>
-                    <td style="display:flex;gap:8px;">
+                    <td style="display:flex;gap:8px;flex-wrap:wrap;">
                         <button class="btn btn-outline btn-sm" onclick='showFeeDetails(<?= $f_json ?>)'><i class="fa-solid fa-circle-info"></i> Details</button>
                         <?php if ($f['status'] !== 'paid'): ?>
                         <button class="btn btn-primary btn-sm" onclick="openPayModal(<?= $f['id'] ?>, <?= $f['amount'] ?>)"><i class="fa-solid fa-credit-card"></i> Pay Now</button>
+                        <?php else: ?>
+                        <button class="btn btn-primary btn-sm" onclick='printFeeInvoice(<?= $f_json ?>)'><i class="fa-solid fa-file-invoice"></i> Invoice</button>
                         <?php endif; ?>
                     </td>
                 </tr>
@@ -140,10 +142,20 @@ $total_pending = $conn->query("SELECT COALESCE(SUM(amount),0) as t FROM fees WHE
     </div>
 </div>
 
+<?php
+require_once __DIR__ . '/../includes/fee_invoice_print.php';
+renderFeeInvoicePrinter([
+    'name'  => $student['student_name'] ?? ($_SESSION['name'] ?? 'Student'),
+    'roll'  => $student['roll_number'] ?? '-',
+    'grade' => $student['grade'] ?? '-',
+    'email' => $student['student_email'] ?? '-',
+]);
+?>
+
 <script>
 function openPayModal(id, amount) {
     document.getElementById('pay_fee_id').value = id;
-    document.getElementById('pay_amount_display').textContent = '₹' + parseFloat(amount).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    document.getElementById('pay_amount_display').textContent = fmtMoneyInr(amount);
     openModal('payModal');
 }
 
@@ -157,6 +169,7 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 
 function showFeeDetails(fee) {
+    window._currentFeeDetail = fee;
     const container = document.getElementById('fee-details-content');
     const statusClass = ['paid','unpaid','overdue','partial'].includes(fee.status) ? 'badge-'+(fee.status==='paid'?'success':(fee.status==='unpaid'?'warning':'danger')) : 'badge-info';
     
@@ -164,35 +177,35 @@ function showFeeDetails(fee) {
         <div style="display:flex;flex-direction:column;gap:15px;">
             <div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--shadow-dark);padding-bottom:10px;">
                 <span><strong>Description:</strong></span>
-                <span>${fee.description || 'Monthly Fee'}</span>
+                <span>${escInvHtml(fee.description || 'Monthly Fee')}</span>
             </div>
             <div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--shadow-dark);padding-bottom:10px;">
                 <span><strong>Status:</strong></span>
-                <span class="badge-pill ${statusClass}">${fee.status.toUpperCase()}</span>
+                <span class="badge-pill ${statusClass}">${escInvHtml((fee.status || '').toUpperCase())}</span>
             </div>
             <div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--shadow-dark);padding-bottom:10px;">
                 <span><strong>Amount:</strong></span>
-                <span style="color:var(--primary);font-weight:700;">₹${parseFloat(fee.amount).toLocaleString('en-IN')}</span>
+                <span style="color:var(--primary);font-weight:700;">${fmtMoneyInr(fee.amount)}</span>
             </div>
             <div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--shadow-dark);padding-bottom:10px;">
                 <span><strong>Due Date:</strong></span>
-                <span>${fee.due_date || 'N/A'}</span>
+                <span>${escInvHtml(fee.due_date || 'N/A')}</span>
             </div>
     `;
 
     if (fee.status === 'paid') {
         html += `
-            <div style="background:var(--background);padding:15px;border-radius:12px;margin-top:10px;">
+            <div style="background:var(--bg-secondary);padding:15px;border-radius:12px;margin-top:10px;border:1px solid var(--border-color);">
                 <p style="margin-bottom:8px;"><strong>Payment Info:</strong></p>
-                <p style="font-size:0.85rem;margin-bottom:4px;">Date: ${fee.paid_date}</p>
-                <p style="font-size:0.85rem;margin-bottom:4px;">Method: ${fee.payment_method}</p>
-                <p style="font-size:0.85rem;margin-bottom:4px;">TXN ID: <code style="color:var(--secondary);">${fee.transaction_id}</code></p>
+                <p style="font-size:0.85rem;margin-bottom:4px;">Date: ${escInvHtml(fee.paid_at || fee.paid_date || '-')}</p>
+                <p style="font-size:0.85rem;margin-bottom:4px;">Method: ${escInvHtml(fee.payment_method || 'Online')}</p>
+                <p style="font-size:0.85rem;margin-bottom:4px;">TXN ID: <code style="color:var(--secondary);">${escInvHtml(fee.transaction_id || '-')}</code></p>
             </div>
-            <button class="btn btn-outline" style="width:100%;margin-top:15px;" onclick="window.print()"><i class="fa-solid fa-download"></i> Download Receipt</button>
+            <button class="btn btn-primary" style="width:100%;margin-top:15px;" onclick="printFeeInvoice(window._currentFeeDetail)"><i class="fa-solid fa-file-invoice"></i> Download Invoice (1-Page Bill)</button>
         `;
     } else {
         html += `
-            <button class="btn btn-primary" style="width:100%;margin-top:15px;" onclick="closeModal('detailsModal'); openPayModal(${fee.id}, ${fee.amount});"><i class="fa-solid fa-credit-card"></i> Pay Now</button>
+            <button class="btn btn-primary" style="width:100%;margin-top:15px;" onclick="closeModal('detailsModal'); openPayModal(${parseInt(fee.id, 10)}, ${parseFloat(fee.amount) || 0});"><i class="fa-solid fa-credit-card"></i> Pay Now</button>
         `;
     }
 
