@@ -505,80 +505,233 @@
                 results.set(digits, { digits, verhoeffValid: verifyVerhoeff(digits) });
             }
         });
-        // Check spaced masked/partial too if not matched
         return Array.from(results.values());
     }
 
-    /**
-     * Structured KYC analyzer for Teacher Aadhaar / Certificate documents.
-     */
-    function analyzeKycDocument(scanRes, meta) {
-        meta = meta || {};
-        const text = String((scanRes && scanRes.text) || '');
-        const lower = text.toLowerCase();
-        const words = lower.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 2);
+    function maskAadhaarDisplay(digits) {
+        if (!digits || digits.length !== 12) return digits || '';
+        return digits.slice(0, 4) + ' ' + digits.slice(4, 8) + ' ' + digits.slice(8, 12);
+    }
 
-        // Name Match %
-        const expectedName = String(meta.expectedName || '').trim();
-        const nameTokens = expectedName.toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter((t) => t.length >= 2);
-        let matchedNameTokens = 0;
-        let nameSimAcc = 0;
+    /**
+     * Strict token matcher: ignores random short-word noise (< 0.78 similarity).
+     */
+    function scoreNameMatchStrict(expectedName, rawText) {
+        const nameTokens = String(expectedName || '').toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter((t) => t.length >= 2);
+        if (nameTokens.length === 0) return { pct: 0, matched: 0, total: 0 };
+
+        const words = String(rawText || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 2);
+        if (words.length === 0) return { pct: 0, matched: 0, total: nameTokens.length };
+
+        const bigrams = [];
+        for (let i = 0; i < words.length - 1; i++) {
+            bigrams.push(words[i] + words[i + 1]);
+        }
+        const corpus = words.concat(bigrams);
+
+        let matched = 0;
+        let simAcc = 0;
         nameTokens.forEach((nt) => {
             let bestSim = 0;
-            words.forEach((w) => {
+            corpus.forEach((w) => {
                 const s = levenshteinSimilarity(nt, w);
                 if (s > bestSim) bestSim = s;
             });
-            nameSimAcc += bestSim;
-            if (bestSim >= 0.72) matchedNameTokens++;
+            // Only credit real lexical matches; prevent unrelated words inflating score
+            if (bestSim >= 0.78) {
+                matched++;
+                simAcc += bestSim;
+            }
         });
-        const nameMatchPct = nameTokens.length > 0
-            ? Math.round((nameSimAcc / nameTokens.length) * 100)
-            : 0;
 
-        // Aadhaar validation & match
+        const pct = Math.round((simAcc / nameTokens.length) * 100);
+        return { pct, matched, total: nameTokens.length };
+    }
+
+    function detectAadhaarSignals(rawText, candidates) {
+        const lower = String(rawText || '').toLowerCase();
+        const markers = [
+            'government of india', 'govt of india', 'unique identification', 'uidai',
+            'aadhaar', 'aadhar', 'enrollment', 'year of birth', 'dob', 'date of birth',
+            'yob', 'male', 'female', 'transgender', 'vid', 'address', 's/o', 'd/o', 'w/o', 'c/o'
+        ];
+        const found = markers.filter((m) => lower.includes(m));
+        const hasMasked = /[x*]{4}[\s\-]?[x*]{4}[\s\-]?\d{4}/i.test(rawText || '');
+        const hasValidIdNum = candidates.length > 0 || hasMasked;
+        const wordCount = (String(rawText || '').trim().split(/\s+/).filter(Boolean)).length;
+        const valid = (found.length >= 2 && wordCount >= 5) || (hasValidIdNum && found.length >= 1) || candidates.some((c) => c.verhoeffValid);
+        return { valid, markers: found, hasMasked, wordCount };
+    }
+
+    function detectCertificateSignals(rawText, expectedQual) {
+        const lower = String(rawText || '').toLowerCase();
+        const markers = [
+            'university', 'college', 'institute', 'school', 'board', 'degree', 'certificate',
+            'diploma', 'marksheet', 'marks', 'grade', 'examination', 'exam', 'passed',
+            'certified', 'awarded', 'bachelor', 'master', 'b.ed', 'm.ed', 'b.sc', 'm.sc',
+            'b.tech', 'm.tech', 'b.a', 'm.a', 'ph.d', 'higher secondary', 'plus two',
+            'sslc', 'cbse', 'icse', 'roll', 'register', 'reg no', 'percentage', 'cgpa', 'gpa'
+        ];
+        const found = markers.filter((m) => lower.includes(m));
+        const wordCount = (String(rawText || '').trim().split(/\s+/).filter(Boolean)).length;
+        const qualMatch = scoreNameMatchStrict(expectedQual, rawText);
+        const valid = (found.length >= 2 && wordCount >= 8) || (found.length >= 1 && qualMatch.matched >= 1 && wordCount >= 6);
+        return { valid, markers: found, qualMatch, wordCount };
+    }
+
+    /**
+     * Strict per-document & combined KYC analyzer for Teacher Aadhaar + Certificate.
+     * Supports analyzeKycDocument({ aadharRes, certRes }, meta) or analyzeKycDocument(singleScanRes, meta).
+     */
+    function analyzeKycDocument(input, meta) {
+        meta = meta || {};
+        const hasSplit = input && (Object.prototype.hasOwnProperty.call(input, 'aadharRes') || Object.prototype.hasOwnProperty.call(input, 'certRes'));
+        const aadharRes = hasSplit ? input.aadharRes : input;
+        const certRes = hasSplit ? input.certRes : null;
+
+        const aadharText = String((aadharRes && aadharRes.text) || '');
+        const certText = String((certRes && certRes.text) || '');
+        const combinedText = (hasSplit ? [aadharText, certText].filter(Boolean).join('\n\n') : aadharText);
+
+        const expectedName = String(meta.expectedName || '').trim();
         const expectedAadhaarDigits = String(meta.expectedAadhaar || '').replace(/\D/g, '');
-        const candidates = extractAadhaarCandidates(text);
-        const exactAadhaarMatch = expectedAadhaarDigits.length === 12
-            ? candidates.some((c) => c.digits === expectedAadhaarDigits)
-            : false;
-        const anyValidAadhaar = candidates.find((c) => c.verhoeffValid) || candidates[0] || null;
-        const aadhaarFormValid = expectedAadhaarDigits.length === 12 && verifyVerhoeff(expectedAadhaarDigits);
-
-        // DOB & Gender extraction
-        const dobMatch = text.match(/(?:DOB|Date of Birth|Birth|YOB)[:\s\-]*([0-3]?\d[\/\-][01]?\d[\/\-](?:19|20)\d{2}|(?:19|20)\d{2})/i)
-            || text.match(/\b([0-3]?\d[\/\-][01]?\d[\/\-](?:19|20)\d{2})\b/);
-        const genderMatch = text.match(/\b(MALE|FEMALE|TRANSGENDER)\b/i);
-
-        // Qualification / Degree recognition
         const expectedQual = String(meta.expectedQualification || '').trim();
-        const qualTokens = expectedQual.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((t) => t.length >= 2);
-        let matchedQualCount = 0;
-        qualTokens.forEach((qt) => {
-            if (words.some((w) => levenshteinSimilarity(qt, w) >= 0.75)) matchedQualCount++;
-        });
-        const academicMarkers = ['university', 'college', 'institute', 'degree', 'certificate', 'bachelor', 'master', 'b.ed', 'm.ed', 'b.sc', 'm.sc', 'b.tech', 'm.tech', 'b.a', 'm.a', 'ph.d', 'diploma', 'examination', 'certified', 'board'];
-        const foundMarkers = academicMarkers.filter((mk) => lower.includes(mk));
+
+        const confList = [aadharRes, certRes].filter(Boolean).map((r) => Number(r.confidence || 0));
+        const clarList = [aadharRes, certRes].filter(Boolean).map((r) => (r.clarity && typeof r.clarity.score === 'number' ? r.clarity.score : 0));
+        const methodList = [aadharRes, certRes].filter(Boolean).map((r) => r.method).filter(Boolean);
+
+        const avgConfidence = confList.length ? Math.round(confList.reduce((a, b) => a + b, 0) / confList.length) : 0;
+        const avgClarityScore = clarList.length ? Math.round(clarList.reduce((a, b) => a + b, 0) / clarList.length) : 0;
+        const clarityLabel = avgClarityScore >= 78 ? 'Sharp' : (avgClarityScore >= 58 ? 'Good' : (avgClarityScore >= 40 ? 'Fair' : 'Blurry'));
+
+        const issues = [];
+        const aadhaarFormValid = expectedAadhaarDigits.length === 12 && verifyVerhoeff(expectedAadhaarDigits);
+        if (expectedAadhaarDigits.length > 0 && !aadhaarFormValid) {
+            issues.push('Entered Aadhaar number failed UIDAI Verhoeff checksum validation.');
+        }
+
+        // 1. Evaluate Aadhaar document specifically
+        let aadhaarCheck = {
+            provided: !!aadharRes,
+            doc_valid: false,
+            name_match_pct: 0,
+            number_matched: false,
+            masked_last4_matched: false,
+            conflicting_number: '',
+            verhoeff_valid: false,
+            detected: ''
+        };
+        const aCandidates = extractAadhaarCandidates(aadharText);
+        if (aadharRes) {
+            const aSig = detectAadhaarSignals(aadharText, aCandidates);
+            const aName = scoreNameMatchStrict(expectedName, aadharText);
+            const primaryCand = aCandidates.find((c) => c.digits === expectedAadhaarDigits) || aCandidates.find((c) => c.verhoeffValid) || aCandidates[0] || null;
+            const exactNumMatch = expectedAadhaarDigits.length === 12 && aCandidates.some((c) => c.digits === expectedAadhaarDigits);
+            const conflictingCand = expectedAadhaarDigits.length === 12
+                ? aCandidates.find((c) => c.digits !== expectedAadhaarDigits)
+                : null;
+            const last4 = expectedAadhaarDigits.slice(-4);
+            const maskedMatch = expectedAadhaarDigits.length === 12 && new RegExp('[x*]{4}[\\s\\-]?' + '[x*]{4}[\\s\\-]?' + last4 + '\\b', 'i').test(aadharText);
+
+            aadhaarCheck = {
+                provided: true,
+                doc_valid: aSig.valid,
+                name_match_pct: aName.pct,
+                number_matched: exactNumMatch,
+                masked_last4_matched: maskedMatch,
+                conflicting_number: conflictingCand ? maskAadhaarDisplay(conflictingCand.digits) : '',
+                verhoeff_valid: primaryCand ? primaryCand.verhoeffValid : false,
+                detected: primaryCand ? maskAadhaarDisplay(primaryCand.digits) : ''
+            };
+
+            if (!aSig.valid || aSig.wordCount < 5 || Number(aadharRes.confidence || 0) < 28) {
+                issues.push('Uploaded Aadhaar file does not look like a valid Aadhaar / Government ID document (unreadable or random image).');
+            }
+            if (expectedName && aName.pct < 60) {
+                issues.push(`Name on Aadhaar document (${aName.pct}%) does not match profile name "${expectedName}".`);
+            }
+            if (conflictingCand && !exactNumMatch) {
+                issues.push(`Aadhaar number mismatch: uploaded document shows ${maskAadhaarDisplay(conflictingCand.digits)} instead of your entered Aadhaar.`);
+            } else if (expectedAadhaarDigits.length === 12 && !exactNumMatch && !maskedMatch) {
+                issues.push('Entered 12-digit Aadhaar number could not be verified on the uploaded Aadhaar document.');
+            }
+        }
+
+        // 2. Evaluate Certificate document specifically (when uploaded separately)
+        let certCheck = {
+            provided: !!certRes,
+            doc_valid: false,
+            name_match_pct: 0,
+            qualification_match_pct: 0,
+            academic_markers: []
+        };
+        if (certRes) {
+            const cSig = detectCertificateSignals(certText, expectedQual);
+            const cName = scoreNameMatchStrict(expectedName, certText);
+            certCheck = {
+                provided: true,
+                doc_valid: cSig.valid,
+                name_match_pct: cName.pct,
+                qualification_match_pct: expectedQual ? cSig.qualMatch.pct : (cSig.markers.length > 0 ? 75 : 0),
+                academic_markers: cSig.markers.slice(0, 8)
+            };
+
+            if (!cSig.valid || cSig.wordCount < 6 || Number(certRes.confidence || 0) < 28) {
+                issues.push('Uploaded Certificate file does not appear to be an educational certificate or marksheet (random or unreadable image).');
+            }
+            if (expectedName && cName.pct < 60) {
+                issues.push(`Name on Certificate (${cName.pct}%) does not match profile name "${expectedName}".`);
+            }
+            if (expectedQual && cSig.qualMatch.pct < 45 && cSig.markers.length < 2) {
+                issues.push(`Certificate text does not confirm your entered qualification "${expectedQual}".`);
+            }
+        }
+
+        // Combined fallback metrics
+        const combinedName = scoreNameMatchStrict(expectedName, combinedText);
+        const combinedCertSig = detectCertificateSignals(certRes ? certText : combinedText, expectedQual);
+        const dobMatch = combinedText.match(/(?:DOB|Date of Birth|Birth|YOB)[:\s\-]*([0-3]?\d[\/\-][01]?\d[\/\-](?:19|20)\d{2}|(?:19|20)\d{2})/i)
+            || combinedText.match(/\b([0-3]?\d[\/\-][01]?\d[\/\-](?:19|20)\d{2})\b/);
+        const genderMatch = combinedText.match(/\b(MALE|FEMALE|TRANSGENDER)\b/i);
+
+        // Compute weighted / minimum Name Match across checked docs
+        const activeNamePcts = [];
+        if (aadharRes) activeNamePcts.push(aadhaarCheck.name_match_pct);
+        if (certRes) activeNamePcts.push(certCheck.name_match_pct);
+        const overallNamePct = activeNamePcts.length ? Math.min(...activeNamePcts) : combinedName.pct;
+
+        if (!hasSplit && expectedName && overallNamePct < 60) {
+            issues.push(`Profile name "${expectedName}" does not match uploaded document (${overallNamePct}%).`);
+        }
+
+        const passed = issues.length === 0 && (aadharRes || certRes ? true : false);
+        const verdict = passed ? 'verified_match' : 'mismatch_rejected';
 
         return {
             scanned_at: new Date().toISOString(),
-            method: (scanRes && scanRes.method) || 'Tesseract LSTM OCR',
-            confidence: (scanRes && scanRes.confidence) || 0,
-            clarity_score: (scanRes && scanRes.clarity && scanRes.clarity.score) || 0,
-            clarity_label: (scanRes && scanRes.clarity && scanRes.clarity.label) || 'Unknown',
-            name_match_pct: nameMatchPct,
-            matched_name_tokens: matchedNameTokens,
-            total_name_tokens: nameTokens.length,
-            aadhaar_detected: anyValidAadhaar ? anyValidAadhaar.digits.replace(/(\d{4})(\d{4})(\d{4})/, '$1 $2 $3') : '',
-            aadhaar_verhoeff_detected: anyValidAadhaar ? anyValidAadhaar.verhoeffValid : false,
+            method: methodList.join(' + ') || 'Tesseract LSTM OCR',
+            confidence: avgConfidence,
+            clarity_score: avgClarityScore,
+            clarity_label: clarityLabel,
+            name_match_pct: overallNamePct,
+            matched_name_tokens: combinedName.matched,
+            total_name_tokens: combinedName.total,
+            aadhaar_detected: aadhaarCheck.detected,
+            aadhaar_verhoeff_detected: aadhaarCheck.verhoeff_valid,
             aadhaar_input_valid: aadhaarFormValid,
-            aadhaar_exact_match: exactAadhaarMatch,
+            aadhaar_exact_match: aadhaarCheck.number_matched || aadhaarCheck.masked_last4_matched,
             dob_detected: dobMatch ? dobMatch[1] : '',
             gender_detected: genderMatch ? genderMatch[1].toUpperCase() : '',
-            qualification_match_pct: qualTokens.length > 0 ? Math.round((matchedQualCount / qualTokens.length) * 100) : (foundMarkers.length > 0 ? 75 : 0),
-            academic_markers: foundMarkers.slice(0, 8),
-            extracted_word_count: text ? text.split(/\s+/).length : 0,
-            extracted_text_preview: text.slice(0, 2500),
+            qualification_match_pct: certRes ? certCheck.qualification_match_pct : (expectedQual ? combinedCertSig.qualMatch.pct : (combinedCertSig.markers.length > 0 ? 75 : 0)),
+            academic_markers: (certRes ? certCheck.academic_markers : combinedCertSig.markers).slice(0, 8),
+            aadhaar_check: aadhaarCheck,
+            certificate_check: certCheck,
+            passed,
+            verification_verdict: verdict,
+            issues,
+            extracted_word_count: combinedText ? combinedText.split(/\s+/).filter(Boolean).length : 0,
+            extracted_text_preview: combinedText.slice(0, 2500),
         };
     }
 

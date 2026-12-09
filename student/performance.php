@@ -4,9 +4,10 @@ requireRole('student');
 $uid     = $_SESSION['user_id'];
 $student = $conn->query("SELECT s.*, u.name FROM students s JOIN users u ON s.user_id=u.id WHERE s.user_id=$uid")->fetch_assoc();
 $sid     = $student['id'];
+ensureExamSchema($conn);
 
 // Overall stats
-$results_query = $conn->query("SELECT r.marks_obtained, e.total_marks, e.exam_type, sub.name as subject_name, e.exam_date FROM results r JOIN exams e ON r.exam_id=e.id LEFT JOIN subjects sub ON e.subject_id=sub.id WHERE r.student_id=$sid ORDER BY e.exam_date ASC");
+$results_query = $conn->query("SELECT r.marks_obtained, COALESCE(NULLIF(ta.total_questions, 0), e.total_marks) as total_marks, e.exam_type, sub.name as subject_name, e.exam_date FROM results r JOIN exams e ON r.exam_id=e.id LEFT JOIN subjects sub ON e.subject_id=sub.id LEFT JOIN test_attempts ta ON ta.exam_id=e.id AND ta.student_id=r.student_id WHERE r.student_id=$sid AND COALESCE(r.is_published, 1) = 1 ORDER BY e.exam_date ASC");
 $all_results = [];
 if ($results_query) {
     while ($r = $results_query->fetch_assoc()) $all_results[] = $r;

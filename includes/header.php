@@ -237,14 +237,16 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                 _notifList.innerHTML = data.map(function(n){
                     var isMsg = (n.type === 'message') || (n.title && n.title.indexOf('New Message') === 0);
                     var isAssign = (n.type === 'assignment') || (n.title && n.title.indexOf('Assignment') !== -1);
+                    var isExam = (n.type === 'exam') || (n.title && (n.title.indexOf('New Exam') === 0 || n.title.indexOf('Exam Ready') === 0));
+                    var isResult = (n.type === 'result') || (n.title && n.title.indexOf('Result Published') === 0);
                     var isReq = (n.type === 'request') || (n.title && n.title.indexOf('Batch Join Request') !== -1);
                     var isPtm = (n.type === 'ptm') || (n.title && n.title.indexOf('PTM') !== -1);
                     var isPkg = (n.type === 'package') || (n.title && n.title.indexOf('Package') !== -1);
                     var isLiveClass = (n.type === 'live_class') || (n.title && n.title.indexOf('Live Class') !== -1);
                     var isFee = (n.type === 'fee') || (n.title && n.title.indexOf('Fee') !== -1);
                     var isSalary = (n.type === 'salary') || (n.title && n.title.indexOf('Salary') !== -1);
-                    var icon = isMsg ? 'fa-comment-dots' : (isAssign ? 'fa-pen-to-square' : (isReq ? 'fa-user-plus' : (isPtm ? 'fa-handshake' : (isPkg ? 'fa-box' : (isLiveClass ? 'fa-video' : (isFee ? 'fa-file-invoice-dollar' : (isSalary ? 'fa-wallet' : 'fa-bell')))))));
-                    var targetHref = isMsg ? (_notifBase + _userRole + '/messages.php') : (isAssign ? (_notifBase + _userRole + '/assignments.php') : (isReq && _userRole === 'teacher' ? (_notifBase + 'teacher/requests.php') : (isPtm ? (_notifBase + (_userRole === 'teacher' ? 'teacher/ptm.php' : 'parent/ptm.php')) : (isPkg ? (_notifBase + (_userRole === 'parent' ? 'parent/packages.php' : 'student/classes.php?tab=packages')) : (isLiveClass ? (_notifBase + (_userRole === 'parent' ? 'parent/live-classes.php' : 'student/live-class.php')) : (isFee && (_userRole === 'parent' || _userRole === 'student') ? (_notifBase + _userRole + '/fees.php') : (isSalary && _userRole === 'teacher' ? (_notifBase + 'teacher/earnings.php') : '')))))));
+                    var icon = isMsg ? 'fa-comment-dots' : (isAssign ? 'fa-pen-to-square' : (isExam ? 'fa-file-pen' : (isResult ? 'fa-trophy' : (isReq ? 'fa-user-plus' : (isPtm ? 'fa-handshake' : (isPkg ? 'fa-box' : (isLiveClass ? 'fa-video' : (isFee ? 'fa-file-invoice-dollar' : (isSalary ? 'fa-wallet' : 'fa-bell')))))))));
+                    var targetHref = isMsg ? (_notifBase + _userRole + '/messages.php') : (isAssign ? (_notifBase + _userRole + '/assignments.php') : (isExam ? (_notifBase + (_userRole === 'student' ? 'student/tests.php' : (_userRole === 'teacher' ? 'teacher/exams.php' : (_userRole === 'admin' ? 'admin/exams.php' : 'parent/results.php')))) : (isResult ? (_notifBase + (_userRole === 'student' ? 'student/results.php' : (_userRole === 'parent' ? 'parent/results.php' : (_userRole === 'teacher' ? 'teacher/exams.php?tab=results' : 'admin/exams.php?tab=results')))) : (isReq && _userRole === 'teacher' ? (_notifBase + 'teacher/requests.php') : (isPtm ? (_notifBase + (_userRole === 'teacher' ? 'teacher/ptm.php' : 'parent/ptm.php')) : (isPkg ? (_notifBase + (_userRole === 'parent' ? 'parent/packages.php' : 'student/classes.php?tab=packages')) : (isLiveClass ? (_notifBase + (_userRole === 'parent' ? 'parent/live-classes.php' : 'student/live-class.php')) : (isFee && (_userRole === 'parent' || _userRole === 'student') ? (_notifBase + _userRole + '/fees.php') : (isSalary && _userRole === 'teacher' ? (_notifBase + 'teacher/earnings.php') : '')))))))));
                     var nid = parseInt(n.id, 10) || 0;
                     var hrefJs = targetHref ? JSON.stringify(targetHref).replace(/"/g, '&quot;') : '\'\'';
                     return '<div class="notif-item'+(n.is_read==0?' unread':' is-read')+'" onclick="window._markNotifRead('+nid+', this, '+hrefJs+')"><div class="notif-icon"><i class="fa-solid '+icon+'"></i></div><div class="notif-text"><h5>'+escHtml(n.title)+'</h5><p>'+escHtml(n.message)+'</p></div></div>';
@@ -308,6 +310,7 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                             ['key' => 'admin_management', 'label' => 'Management', 'icon' => 'fa-briefcase', 'items' => [
                                 ['admin/students.php', 'fa-users', 'Students', ['students']],
                                 ['admin/teachers.php', 'fa-chalkboard-user', 'Teachers', ['teachers'], 'teachers'],
+                                ['admin/verify_teacher.php', 'fa-shield-halved', 'OCR Verification', ['verify_teacher']],
                                 ['admin/batches.php', 'fa-layer-group', 'Batches', ['batches']],
                                 ['admin/attendance.php', 'fa-calendar-check', 'Attendance', ['attendance']],
                                 ['admin/fees.php', 'fa-file-invoice-dollar', 'Fees', ['fees'], 'fees'],
@@ -339,9 +342,8 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                                 ['teacher/live-class.php', 'fa-video', 'Live Class', ['live-class'], 'live-class'],
                                 ['teacher/attendance.php', 'fa-calendar-check', 'Attendance', ['attendance']],
                                 ['teacher/assignments.php', 'fa-pen-to-square', 'Assignments', ['assignments', 'assignment-submissions']],
-                                ['teacher/exams.php', 'fa-file-alt', 'Exams', ['exams']],
+                                ['teacher/exams.php', 'fa-file-alt', 'Exams', ['exams', 'manage-questions', 'review-exam']],
                                 ['teacher/materials.php', 'fa-book-open', 'Materials', ['materials']],
-                                ['teacher/document-ocr.php', 'fa-microchip', 'Document OCR', ['document-ocr']],
                             ]],
                             ['key' => 'teacher_students', 'label' => 'Students', 'icon' => 'fa-user-graduate', 'items' => [
                                 ['teacher/students.php', 'fa-users', 'Students', ['students']],

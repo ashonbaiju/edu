@@ -27,7 +27,14 @@ if ($tid > 0) {
 ?>
 <div class="hero-strip">
     <div>
-        <h2>Welcome, <?= htmlspecialchars($teacher['name'] ?? $name) ?> 👋</h2>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <h2 style="margin:0;">Welcome, <?= htmlspecialchars($teacher['name'] ?? $name) ?> 👋</h2>
+            <?php $isTeacherVerified = (($teacher['verification_status'] ?? '') === 'verified'); ?>
+            <span class="badge-pill <?= $isTeacherVerified ? 'badge-success' : 'badge-danger' ?>">
+                <i class="fa-solid <?= $isTeacherVerified ? 'fa-circle-check' : 'fa-circle-xmark' ?>"></i>
+                <?= $isTeacherVerified ? 'Verified' : 'Not Verified' ?>
+            </span>
+        </div>
         <p>You have <?= $my_students ?> students across <?= $my_batches ?> active batches today.</p>
     </div>
     <div class="hero-strip-icon"><i class="fa-solid fa-chalkboard-user"></i></div>

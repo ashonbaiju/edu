@@ -7,16 +7,33 @@
 require_once __DIR__ . '/ai_engine.php';
 
 /**
- * Safely ensure teachers.ocr_analysis column exists.
+ * Safely ensure teachers.ocr_analysis and per-document verification status columns exist.
  */
 function ensureTeacherOcrColumn($conn) {
+    static $checked = false;
     if (!$conn || $conn->connect_error) {
         return false;
     }
+    if ($checked) {
+        return true;
+    }
+    $checked = true;
     try {
         $chk = $conn->query("SHOW COLUMNS FROM teachers LIKE 'ocr_analysis'");
         if ($chk && $chk->num_rows === 0) {
             $conn->query("ALTER TABLE teachers ADD COLUMN ocr_analysis LONGTEXT NULL");
+        }
+        $chkA = $conn->query("SHOW COLUMNS FROM teachers LIKE 'aadhar_status'");
+        if ($chkA && $chkA->num_rows === 0) {
+            $conn->query("ALTER TABLE teachers ADD COLUMN aadhar_status ENUM('pending','verified','rejected') NOT NULL DEFAULT 'pending'");
+            $conn->query("UPDATE teachers SET aadhar_status = 'verified' WHERE verification_status = 'verified'");
+            $conn->query("UPDATE teachers SET aadhar_status = 'rejected' WHERE verification_status = 'rejected'");
+        }
+        $chkC = $conn->query("SHOW COLUMNS FROM teachers LIKE 'certificate_status'");
+        if ($chkC && $chkC->num_rows === 0) {
+            $conn->query("ALTER TABLE teachers ADD COLUMN certificate_status ENUM('pending','verified','rejected') NOT NULL DEFAULT 'pending'");
+            $conn->query("UPDATE teachers SET certificate_status = 'verified' WHERE verification_status = 'verified'");
+            $conn->query("UPDATE teachers SET certificate_status = 'rejected' WHERE verification_status = 'rejected'");
         }
         return true;
     } catch (Throwable $e) {
@@ -33,6 +50,93 @@ function parseTeacherOcrAnalysis($rawJson) {
     }
     $decoded = json_decode($rawJson, true);
     return is_array($decoded) ? $decoded : null;
+}
+
+/**
+ * Validate 12-digit Indian Aadhaar using UIDAI Verhoeff checksum in PHP.
+ */
+function verifyAadhaarVerhoeffPhp($aadhaar) {
+    $digits = preg_replace('/\D/', '', (string)$aadhaar);
+    if (!preg_match('/^[2-9]\d{11}$/', $digits)) {
+        return false;
+    }
+    $d = [
+        [0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],
+        [5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]
+    ];
+    $p = [
+        [0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],
+        [9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]
+    ];
+    $c = 0;
+    $rev = strrev($digits);
+    for ($i = 0; $i < 12; $i++) {
+        $c = $d[$c][$p[$i % 8][(int)$rev[$i]]];
+    }
+    return $c === 0;
+}
+
+/**
+ * Server-side gate evaluating whether stored KYC verification report passes profile matching & validity.
+ */
+function evaluateKycVerificationGate(array $teacher, ?array $report): array {
+    $issues = [];
+    $aadhaarDigits = preg_replace('/\D/', '', (string)($teacher['aadhar_number'] ?? ''));
+
+    if (!verifyAadhaarVerhoeffPhp($aadhaarDigits)) {
+        $issues[] = 'Profile Aadhaar number is missing or fails 12-digit checksum validation.';
+    }
+    if (empty($teacher['aadhar_file']) || empty($teacher['certificate_file'])) {
+        $issues[] = 'Both Aadhaar card and Certificate documents must be uploaded.';
+    }
+    if (!$report) {
+        return [
+            'scanned' => false,
+            'passed'  => false,
+            'status'  => 'not_scanned',
+            'issues'  => array_merge($issues, ['Documents have not been scanned and matched yet.'])
+        ];
+    }
+
+    if (!empty($report['issues']) && is_array($report['issues'])) {
+        foreach ($report['issues'] as $iss) {
+            $s = trim((string)$iss);
+            if ($s !== '' && !in_array($s, $issues, true)) {
+                $issues[] = $s;
+            }
+        }
+    }
+
+    if ((int)($report['name_match_pct'] ?? 0) < 60) {
+        $msg = 'Uploaded document name does not sufficiently match the teacher profile name.';
+        if (!in_array($msg, $issues, true)) $issues[] = $msg;
+    }
+
+    $ac = $report['aadhaar_check'] ?? null;
+    if (is_array($ac) && !empty($ac['provided'])) {
+        if (empty($ac['doc_valid'])) {
+            $msg = 'Uploaded Aadhaar file did not pass government ID verification.';
+            if (!in_array($msg, $issues, true)) $issues[] = $msg;
+        }
+        if (!empty($ac['conflicting_number']) || (empty($ac['number_matched']) && empty($ac['masked_last4_matched']))) {
+            $msg = 'Aadhaar document number does not match the teacher Aadhaar number.';
+            if (!in_array($msg, $issues, true)) $issues[] = $msg;
+        }
+    }
+
+    $cc = $report['certificate_check'] ?? null;
+    if (is_array($cc) && !empty($cc['provided']) && empty($cc['doc_valid'])) {
+        $msg = 'Uploaded Certificate file did not pass academic document verification.';
+        if (!in_array($msg, $issues, true)) $issues[] = $msg;
+    }
+
+    $passed = empty($issues) && !empty($report['passed']);
+    return [
+        'scanned' => true,
+        'passed'  => $passed,
+        'status'  => $passed ? 'verified_match' : 'mismatch_rejected',
+        'issues'  => $issues,
+    ];
 }
 
 /**
