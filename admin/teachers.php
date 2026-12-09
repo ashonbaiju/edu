@@ -1,6 +1,8 @@
 <?php
 require_once '../includes/header.php';
+require_once '../includes/ocr_helper.php';
 requireRole('admin');
+ensureTeacherOcrColumn($conn);
 
 $msg = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -22,10 +24,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$teachers = $conn->query("SELECT t.id, t.user_id, u.name, u.email, u.avatar, u.status, t.qualification, t.specialization, t.phone, t.experience_years, t.salary, t.approval_status, t.verification_status, t.rating, t.joined_date FROM teachers t JOIN users u ON t.user_id=u.id ORDER BY t.id DESC");
+$teachers = $conn->query("SELECT t.id, t.user_id, u.name, u.email, u.avatar, u.status, t.qualification, t.specialization, t.phone, t.experience_years, t.salary, t.approval_status, t.verification_status, t.aadhar_number, t.aadhar_file, t.certificate_file, t.aadhar_status, t.certificate_status, t.rating, t.joined_date FROM teachers t JOIN users u ON t.user_id=u.id ORDER BY t.id DESC");
 ?>
 <div class="page-header">
-    <div><h1>Teacher Management</h1><p>Review and manage teacher profiles</p></div>
+    <div><h1>Teacher Management</h1><p>Review profiles and verify each teacher's documents separately</p></div>
 </div>
 <?= $msg ?>
 <div class="table-card">
@@ -37,22 +39,29 @@ $teachers = $conn->query("SELECT t.id, t.user_id, u.name, u.email, u.avatar, u.s
                 <?php if ($teachers->num_rows === 0): ?>
                 <tr><td colspan="7" style="text-align:center;padding:40px;color:var(--text-secondary);">No teachers registered yet.</td></tr>
                 <?php else: ?>
-                <?php while ($t = $teachers->fetch_assoc()): ?>
+                <?php while ($t = $teachers->fetch_assoc()):
+                    $isVerified = (($t['verification_status'] ?? '') === 'verified');
+                    $hasDocs = !empty($t['aadhar_file']) || !empty($t['certificate_file']);
+                    $subHint = $t['verification_status'] === 'submitted'
+                        ? 'Docs Submitted'
+                        : ($t['verification_status'] === 'rejected' ? 'Rejected' : ($hasDocs ? 'Docs Uploaded' : 'No Docs Uploaded'));
+                ?>
                 <tr>
                     <td><div style="display:flex;align-items:center;gap:10px;"><?= renderAvatar($t['avatar'] ?? '', $t['name'], 30, 'avatar-sm') ?><div><strong><?= htmlspecialchars($t['name']) ?></strong><br><small style="color:var(--text-secondary);"><?= htmlspecialchars($t['email']) ?></small></div></div></td>
                     <td><?= htmlspecialchars($t['specialization'] ?? '-') ?></td>
                     <td><?= $t['experience_years'] ?> yrs</td>
                     <td>₹<?= number_format($t['salary'], 0) ?></td>
                     <td>
-                        <?php if ($t['verification_status'] === 'submitted'): ?>
-                        <span class="badge-pill badge-warning">Review Pending</span>
-                        <?php elseif ($t['verification_status'] === 'verified'): ?>
-                        <span class="badge-pill badge-success">Verified</span>
+                        <?php if ($isVerified): ?>
+                            <span class="badge-pill badge-success"><i class="fa-solid fa-circle-check"></i> Verified</span>
                         <?php else: ?>
-                        <span class="badge-pill badge-danger"><?= ucfirst(str_replace('_', ' ', $t['verification_status'])) ?></span>
+                            <span class="badge-pill badge-danger"><i class="fa-solid fa-circle-xmark"></i> Not Verified</span>
+                            <div><small style="font-size:0.72rem;color:var(--text-secondary);"><?= htmlspecialchars($subHint) ?></small></div>
                         <?php endif; ?>
-                        <div style="margin-top:5px;">
-                            <a href="verify_teacher.php?id=<?= $t['id'] ?>" style="font-size:0.75rem; color:var(--primary); text-decoration:none;"><i class="fa-solid fa-eye"></i> View Docs</a>
+                        <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
+                            <a href="verify_teacher.php?id=<?= $t['id'] ?>" class="btn btn-outline btn-sm" style="padding:4px 10px;font-size:0.75rem;">
+                                <i class="fa-solid fa-magnifying-glass-chart"></i> <?= $isVerified ? 'Review / OCR' : 'OCR Verify' ?>
+                            </a>
                         </div>
                     </td>
                     <td>

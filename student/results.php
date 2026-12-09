@@ -4,31 +4,35 @@ requireRole('student');
 $sid_user = $_SESSION['user_id'];
 $student  = $conn->query("SELECT s.id FROM students s WHERE s.user_id=$sid_user")->fetch_assoc();
 $sid      = $student['id'];
+ensureExamSchema($conn);
 
 $subject_f = (int)($_GET['subject_id'] ?? 0);
 $where     = $subject_f ? "AND e.subject_id=$subject_f" : '';
 
 $results = $conn->query("
-    SELECT r.*, e.title as exam_title, e.total_marks, e.exam_type, e.exam_date,
-           sub.name as subject_name
+    SELECT r.*, e.title as exam_title,
+           COALESCE(NULLIF(ta.total_questions, 0), e.total_marks) as total_marks,
+           e.exam_type, e.exam_date, sub.name as subject_name
     FROM results r
     JOIN exams e ON r.exam_id = e.id
     LEFT JOIN subjects sub ON e.subject_id = sub.id
-    WHERE r.student_id = $sid $where
+    LEFT JOIN test_attempts ta ON ta.exam_id = e.id AND ta.student_id = r.student_id
+    WHERE r.student_id = $sid AND COALESCE(r.is_published, 1) = 1 $where
     ORDER BY r.created_at DESC
 ");
 
-$subjects = $conn->query("SELECT DISTINCT sub.id, sub.name FROM subjects sub JOIN exams e ON e.subject_id=sub.id JOIN results r ON r.exam_id=e.id WHERE r.student_id=$sid ORDER BY sub.name");
+$subjects = $conn->query("SELECT DISTINCT sub.id, sub.name FROM subjects sub JOIN exams e ON e.subject_id=sub.id JOIN results r ON r.exam_id=e.id WHERE r.student_id=$sid AND COALESCE(r.is_published, 1) = 1 ORDER BY sub.name");
 
 // Overall stats
 $stats_query = $conn->query("
     SELECT COUNT(*) as total_exams,
-           AVG(r.marks_obtained/NULLIF(e.total_marks,0)*100) as avg_pct,
-           MAX(r.marks_obtained/NULLIF(e.total_marks,0)*100) as best_pct,
-           MIN(r.marks_obtained/NULLIF(e.total_marks,0)*100) as worst_pct
+           AVG(r.marks_obtained/NULLIF(COALESCE(NULLIF(ta.total_questions, 0), e.total_marks),0)*100) as avg_pct,
+           MAX(r.marks_obtained/NULLIF(COALESCE(NULLIF(ta.total_questions, 0), e.total_marks),0)*100) as best_pct,
+           MIN(r.marks_obtained/NULLIF(COALESCE(NULLIF(ta.total_questions, 0), e.total_marks),0)*100) as worst_pct
     FROM results r
     JOIN exams e ON r.exam_id=e.id
-    WHERE r.student_id=$sid
+    LEFT JOIN test_attempts ta ON ta.exam_id=e.id AND ta.student_id=r.student_id
+    WHERE r.student_id=$sid AND COALESCE(r.is_published, 1) = 1
 ");
 $stats = $stats_query ? $stats_query->fetch_assoc() : [
     'total_exams' => 0,

@@ -2,10 +2,11 @@
 require_once '../includes/header.php';
 requireRole('admin');
 
+ensureExamSchema($conn);
 $tab = $_GET['tab'] ?? 'exams'; // exams | results
 
 $exams    = $conn->query("SELECT e.*, sub.name as subject_name, b.name as batch_name, u.name as created_by_name FROM exams e LEFT JOIN subjects sub ON e.subject_id=sub.id LEFT JOIN batches b ON e.batch_id=b.id LEFT JOIN users u ON e.created_by=u.id ORDER BY e.id DESC");
-$results  = $conn->query("SELECT r.*, u.name as student_name, s.roll_number, e.title as exam_title, e.total_marks FROM results r JOIN students s ON r.student_id=s.id JOIN users u ON s.user_id=u.id JOIN exams e ON r.exam_id=e.id ORDER BY r.id DESC LIMIT 100");
+$results  = $conn->query("SELECT r.*, u.name as student_name, s.roll_number, e.title as exam_title, COALESCE(NULLIF(ta.total_questions, 0), e.total_marks) as total_marks FROM results r JOIN students s ON r.student_id=s.id JOIN users u ON s.user_id=u.id JOIN exams e ON r.exam_id=e.id LEFT JOIN test_attempts ta ON ta.exam_id=e.id AND ta.student_id=r.student_id WHERE COALESCE(r.is_published, 1) = 1 ORDER BY r.id DESC LIMIT 100");
 ?>
 <div class="page-header">
     <div><h1>Exam & Results Overview</h1><p>View exams and student results created by teachers</p></div>
