@@ -7,7 +7,7 @@ $total_students = $conn->query("SELECT COUNT(*) as cnt FROM students")->fetch_as
 $total_teachers = $conn->query("SELECT COUNT(*) as cnt FROM teachers WHERE approval_status='approved'")->fetch_assoc()['cnt'];
 $total_batches = $conn->query("SELECT COUNT(*) as cnt FROM batches WHERE status='active'")->fetch_assoc()['cnt'];
 $pending_fees = $conn->query("SELECT COUNT(*) as cnt FROM fees WHERE status='unpaid' OR status='overdue'")->fetch_assoc()['cnt'];
-$pending_teachers = $conn->query("SELECT COUNT(*) as cnt FROM teachers WHERE approval_status='pending'")->fetch_assoc()['cnt'];
+$pending_teachers = $conn->query("SELECT COUNT(*) as cnt FROM teachers WHERE verification_status != 'verified' OR approval_status='pending'")->fetch_assoc()['cnt'];
 $open_complaints = $conn->query("SELECT COUNT(*) as cnt FROM complaints WHERE status='open'")->fetch_assoc()['cnt'];
 
 // Recent students

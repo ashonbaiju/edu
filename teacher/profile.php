@@ -30,9 +30,9 @@ require_once '../includes/header.php';
 require_once '../includes/ocr_helper.php';
 requireRole('teacher');
 ensureTeacherOcrColumn($conn);
-$uid     = $_SESSION['user_id'];
+$uid     = (int)$_SESSION['user_id'];
 $teacher = $conn->query("SELECT t.* FROM teachers t WHERE t.user_id=$uid")->fetch_assoc();
-$tid     = $teacher['id'];
+$tid     = (int)$teacher['id'];
 $msg     = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -46,13 +46,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $name  = trim($_POST['name']);
         $gender= $_POST['gender'];
 
-        // Handle avatar upload
         handleAvatarUpload($conn, $uid);
 
-        $conn->query("UPDATE users SET name='".mysqli_real_escape_string($conn,$name)."' WHERE id=$uid");
+        $uStmt = $conn->prepare("UPDATE users SET name=? WHERE id=?");
+        $uStmt->bind_param('si', $name, $uid);
+        $uStmt->execute();
+        $uStmt->close();
+
         $stmt = $conn->prepare("UPDATE teachers SET qualification=?, specialization=?, phone=?, address=?, gender=?, experience_years=? WHERE id=?");
         $stmt->bind_param('sssssii', $qual, $spec, $phone, $addr, $gender, $exp, $tid);
         $stmt->execute();
+        $stmt->close();
+
         $_SESSION['name'] = $name;
         $msg = '<div class="alert alert-success">Profile updated!</div>';
         $teacher = $conn->query("SELECT t.* FROM teachers t WHERE t.user_id=$uid")->fetch_assoc();
@@ -63,14 +68,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $aadharFile = $teacher['aadhar_file'] ?? '';
         $certFile   = $teacher['certificate_file'] ?? '';
-        $hasNewUpload = false;
+        $aadharUploaded = false;
+        $certUploaded   = false;
 
         if (isset($_FILES['aadhar_doc']) && $_FILES['aadhar_doc']['error'] === UPLOAD_ERR_OK) {
             $ext = strtolower(pathinfo($_FILES['aadhar_doc']['name'], PATHINFO_EXTENSION));
             if (in_array($ext, ['pdf', 'jpg', 'jpeg', 'png', 'webp'], true)) {
                 $aadharFile = 'aadhar_' . $uid . '_' . time() . '.' . $ext;
                 move_uploaded_file($_FILES['aadhar_doc']['tmp_name'], $uploadDir . $aadharFile);
-                $hasNewUpload = true;
+                $aadharUploaded = true;
             }
         }
         if (isset($_FILES['certificate_doc']) && $_FILES['certificate_doc']['error'] === UPLOAD_ERR_OK) {
@@ -78,10 +84,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (in_array($ext, ['pdf', 'jpg', 'jpeg', 'png', 'webp'], true)) {
                 $certFile = 'cert_' . $uid . '_' . time() . '.' . $ext;
                 move_uploaded_file($_FILES['certificate_doc']['tmp_name'], $uploadDir . $certFile);
-                $hasNewUpload = true;
+                $certUploaded = true;
             }
         }
 
+        $hasNewUpload = $aadharUploaded || $certUploaded;
         $ocrDecoded = parseTeacherOcrAnalysis((string)($_POST['ocr_analysis_json'] ?? ''));
 
         if ($hasNewUpload) {
@@ -101,11 +108,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($hasNewUpload && ($teacher['verification_status'] ?? '') !== 'verified') {
                 $newStatusSql = ", verification_status='submitted'";
             }
+            $newAadhaarStatus = $aadharUploaded ? 'pending' : ($teacher['aadhar_status'] ?? 'pending');
+            $newCertStatus    = $certUploaded ? 'pending' : ($teacher['certificate_status'] ?? 'pending');
 
             $sqlUpd = "UPDATE teachers SET
                 aadhar_number='$aadharNum',
                 aadhar_file='" . $conn->real_escape_string($aadharFile) . "',
                 certificate_file='" . $conn->real_escape_string($certFile) . "',
+                aadhar_status='" . $conn->real_escape_string($newAadhaarStatus) . "',
+                certificate_status='" . $conn->real_escape_string($newCertStatus) . "',
                 ocr_analysis=$ocrSql
                 $newStatusSql
                 WHERE id=$tid";
@@ -137,7 +148,12 @@ $verBadge = $verStatus === 'verified' ? 'badge-success' : ($verStatus === 'submi
                 <div>
                     <h3 style="margin:0 0 4px;"><?= htmlspecialchars($user['name']) ?></h3>
                     <p style="color:var(--text-secondary);font-size:0.85rem;margin:0;"><?= htmlspecialchars($user['email']) ?></p>
-                    <span class="badge-pill <?= $teacher['approval_status']==='approved'?'badge-success':'badge-warning' ?>" style="margin-top:8px;display:inline-block;"><?= ucfirst($teacher['approval_status']) ?></span>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                        <span class="badge-pill <?= $isVerified ? 'badge-success' : 'badge-danger' ?>">
+                            <i class="fa-solid <?= $isVerified ? 'fa-circle-check' : 'fa-circle-xmark' ?>"></i>
+                            <?= $isVerified ? 'Verified' : 'Not Verified' ?>
+                        </span>
+                    </div>
                 </div>
             </div>
 
@@ -204,88 +220,6 @@ $verBadge = $verStatus === 'verified' ? 'badge-success' : ($verStatus === 'submi
                         </small>
                     <?php endif; ?>
                 </div>
-            </div>
-
-            <!-- Live Document Verification Results Panel -->
-            <div id="profileOcrPanel" style="margin-top:16px;padding:16px;border-radius:12px;background:var(--bg-secondary);border:1px solid var(--border-color);">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
-                    <h4 style="margin:0;font-size:0.95rem;"><i class="fa-solid fa-shield-halved" style="color:var(--primary);"></i> Verification Report</h4>
-                    <div style="display:flex;gap:8px;align-items:center;">
-                        <label style="font-size:0.8rem;display:flex;align-items:center;gap:5px;cursor:pointer;">
-                            <input type="checkbox" id="profileOcrDeepMode"> Deep Scan
-                        </label>
-                        <span id="profileOcrBadge" class="badge <?= $savedOcr ? ($savedGate['passed'] ? 'badge-success' : 'badge-danger') : 'badge-info' ?>"><?= $savedOcr ? ($savedGate['passed'] ? 'Profile Matched' : 'Mismatch Detected') : 'Pending Check' ?></span>
-                    </div>
-                </div>
-
-                <div id="profileOcrProgressWrap" style="display:none;margin-bottom:12px;">
-                    <div style="display:flex;justify-content:space-between;font-size:0.8rem;color:var(--text-secondary);margin-bottom:4px;">
-                        <span id="profileOcrStatus">Verifying documents...</span>
-                        <span id="profileOcrPct">0%</span>
-                    </div>
-                    <div style="height:7px;background:var(--border-color);border-radius:99px;overflow:hidden;">
-                        <div id="profileOcrBar" style="height:100%;width:0%;background:var(--primary);transition:width .2s;"></div>
-                    </div>
-                </div>
-
-                <div id="profileOcrVerdictBanner" style="margin-bottom:10px;<?= $savedOcr ? '' : 'display:none;' ?>">
-                    <?php if ($savedOcr): ?>
-                        <?php if ($savedGate['passed']): ?>
-                            <div class="alert alert-success" style="margin:0;">
-                                <i class="fa-solid fa-circle-check"></i> Uploaded Aadhaar &amp; Certificate match your profile details.
-                            </div>
-                        <?php else: ?>
-                            <div class="alert alert-danger" style="margin:0;">
-                                <strong><i class="fa-solid fa-triangle-exclamation"></i> Document Mismatch:</strong>
-                                <ul style="margin:6px 0 0 18px;padding:0;font-size:0.84rem;">
-                                    <?php foreach ($savedGate['issues'] as $iss): ?>
-                                        <li><?= htmlspecialchars($iss) ?></li>
-                                    <?php endforeach; ?>
-                                </ul>
-                            </div>
-                        <?php endif; ?>
-                    <?php endif; ?>
-                </div>
-
-                <div id="profileOcrMetrics" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-bottom:10px;">
-                    <?php if ($savedOcr): ?>
-                        <div style="padding:10px;border-radius:8px;background:var(--surface);border:1px solid var(--border-color);">
-                            <div style="font-size:0.74rem;color:var(--text-secondary);">Profile Name Match</div>
-                            <div style="font-size:1.05rem;font-weight:700;color:var(--<?= ((int)($savedOcr['name_match_pct'] ?? 0) >= 60 ? 'success' : 'danger') ?>);"><?= (int)($savedOcr['name_match_pct'] ?? 0) ?>%</div>
-                        </div>
-                        <div style="padding:10px;border-radius:8px;background:var(--surface);border:1px solid var(--border-color);">
-                            <div style="font-size:0.74rem;color:var(--text-secondary);">Document Clarity</div>
-                            <div style="font-size:1.05rem;font-weight:700;"><?= htmlspecialchars($savedOcr['clarity_label'] ?? 'N/A') ?> (<?= (int)($savedOcr['clarity_score'] ?? 0) ?>%)</div>
-                        </div>
-                        <div style="padding:10px;border-radius:8px;background:var(--surface);border:1px solid var(--border-color);">
-                            <div style="font-size:0.74rem;color:var(--text-secondary);">Aadhaar Check</div>
-                            <div style="font-size:0.86rem;font-weight:700;margin-top:2px;color:var(--<?= !empty($savedOcr['aadhaar_exact_match']) ? 'success' : 'danger' ?>);">
-                                <?= !empty($savedOcr['aadhaar_exact_match']) ? 'Matched & Valid' : (!empty($savedOcr['aadhaar_detected']) ? ('Mismatch: ' . htmlspecialchars($savedOcr['aadhaar_detected'])) : 'Not Matched') ?>
-                            </div>
-                        </div>
-                        <div style="padding:10px;border-radius:8px;background:var(--surface);border:1px solid var(--border-color);">
-                            <div style="font-size:0.74rem;color:var(--text-secondary);">Qualification Match</div>
-                            <div style="font-size:1.05rem;font-weight:700;"><?= (int)($savedOcr['qualification_match_pct'] ?? 0) ?>%</div>
-                        </div>
-                    <?php else: ?>
-                        <div style="grid-column:1/-1;font-size:0.85rem;color:var(--text-secondary);">
-                            Click <strong>Verify Documents Now</strong> (or select new files above) to verify your Aadhaar and Certificate against your profile details.
-                        </div>
-                    <?php endif; ?>
-                </div>
-
-                <div id="profileOcrAiBox" style="<?= !empty($savedOcr['ai_summary']) ? '' : 'display:none;' ?>padding:10px 12px;border-radius:8px;background:var(--surface);border:1px solid var(--border-color);font-size:0.84rem;margin-bottom:10px;">
-                    <?php if (!empty($savedOcr['ai_summary'])): ?>
-                        <strong><i class="fa-solid fa-wand-magic-sparkles" style="color:var(--primary);"></i> Analysis Summary:</strong> <?= htmlspecialchars($savedOcr['ai_summary']) ?>
-                    <?php endif; ?>
-                </div>
-
-                <div id="profileOcrPreviewGrid" style="display:none;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:10px;"></div>
-
-                <details id="profileOcrTextDetails" <?= !empty($savedOcr['extracted_text_preview']) ? '' : 'style="display:none;"' ?>>
-                    <summary style="cursor:pointer;font-size:0.84rem;font-weight:600;color:var(--primary);">Inspect Extracted Text</summary>
-                    <pre id="profileOcrExtractedText" style="margin-top:8px;padding:12px;border-radius:8px;background:var(--surface);border:1px solid var(--border-color);white-space:pre-wrap;font-size:0.78rem;max-height:240px;overflow:auto;"><?= htmlspecialchars($savedOcr['extracted_text_preview'] ?? '') ?></pre>
-                </details>
             </div>
 
             <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">

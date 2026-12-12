@@ -9,6 +9,7 @@ if (!$teacher) {
     exit;
 }
 $tid = (int) $teacher['id'];
+ensureExamSchema($conn);
 $msg = '';
 $tab = $_GET['tab'] ?? 'exams';
 
@@ -25,16 +26,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pass     = (int)$_POST['pass_marks'];
         $type     = $_POST['exam_type'];
         $uid      = $_SESSION['user_id'];
-        $stmt = $conn->prepare("INSERT INTO exams (title,subject_id,batch_id,exam_date,total_marks,pass_marks,exam_type,created_by) VALUES (?,?,?,?,?,?,?,?)");
+        $stmt = $conn->prepare("INSERT INTO exams (title,subject_id,batch_id,exam_date,total_marks,pass_marks,exam_type,is_published,created_by) VALUES (?,?,?,?,?,?,?,0,?)");
         if ($stmt) {
             $stmt->bind_param('siisiisi', $title, $sub_id, $batch_id, $date, $total, $pass, $type, $uid);
             if ($stmt->execute()) {
-                $msg = '<div class="alert alert-success">Exam created!</div>';
+                $newExamId = (int)$conn->insert_id;
+                $stmt->close();
+                require_once __DIR__ . '/../includes/notification_helper.php';
+                $notified = notifyExamCreated($conn, $newExamId);
+                $msg = '<div class="alert alert-success">Exam created!' . ($notified > 0 ? ' Notified ' . $notified . ' enrolled student' . ($notified === 1 ? '' : 's') . '.' : '') . ' Add all questions and publish when ready.</div>';
             } else {
                 $msg = '<div class="alert alert-danger">Could not create exam: ' . htmlspecialchars($stmt->error) . '</div>';
+                $stmt->close();
             }
         } else {
             $msg = '<div class="alert alert-danger">Error: ' . $conn->error . '</div>';
+        }
+    } elseif ($action === 'publish_exam') {
+        $eid = (int)($_POST['exam_id'] ?? 0);
+        $own = $conn->query("SELECT e.id, e.is_published FROM exams e LEFT JOIN batches b ON e.batch_id=b.id WHERE e.id=$eid AND (b.teacher_id=$tid OR e.created_by={$_SESSION['user_id']}) LIMIT 1")->fetch_assoc();
+        if ($own) {
+            $qc = (int)($conn->query("SELECT COUNT(*) AS c FROM test_questions WHERE exam_id=$eid")->fetch_assoc()['c'] ?? 0);
+            if ($qc <= 0) {
+                $msg = '<div class="alert alert-warning">Add at least one question before publishing this exam.</div>';
+            } else {
+                $wasPub = ((int)($own['is_published'] ?? 0) === 1);
+                $conn->query("UPDATE exams SET is_published = 1 WHERE id = $eid");
+                $notified = !$wasPub ? notifyExamReady($conn, $eid) : 0;
+                $msg = '<div class="alert alert-success">Exam published and ready to attempt!' . ($notified > 0 ? ' Notified ' . $notified . ' enrolled student' . ($notified === 1 ? '' : 's') . '.' : '') . '</div>';
+            }
         }
     } elseif ($action === 'add_result') {
         $eid   = (int)$_POST['exam_id'];
@@ -42,25 +62,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $marks = floatval($_POST['marks_obtained']);
         // Auto-calculate grade
         $exam = $conn->query("SELECT total_marks FROM exams WHERE id=$eid")->fetch_assoc();
-        $pct  = $exam ? round(($marks/$exam['total_marks'])*100) : 0;
-        $grade = $pct >= 90 ? 'A+' : ($pct >= 80 ? 'A' : ($pct >= 70 ? 'B+' : ($pct >= 60 ? 'B' : ($pct >= 50 ? 'C' : ($pct >= 40 ? 'D' : 'F')))));
+        $denom = ($exam && $exam['total_marks'] > 0) ? (float)$exam['total_marks'] : 100.0;
+        $pct   = $denom > 0 ? round(($marks / $denom) * 100) : 0;
+        $grade = calculateExamGrade($pct);
         $check = $conn->query("SELECT id FROM results WHERE exam_id=$eid AND student_id=$sid");
         if ($check->num_rows > 0) {
-            $conn->query("UPDATE results SET marks_obtained=$marks, grade_letter='$grade' WHERE exam_id=$eid AND student_id=$sid");
+            $stmt = $conn->prepare("UPDATE results SET marks_obtained=?, grade_letter=?, is_published=1 WHERE exam_id=? AND student_id=?");
+            $stmt->bind_param('dsii', $marks, $grade, $eid, $sid);
+            $stmt->execute();
+            $stmt->close();
         } else {
-            $stmt = $conn->prepare("INSERT INTO results (student_id, exam_id, marks_obtained, grade_letter) VALUES (?,?,?,?)");
+            $stmt = $conn->prepare("INSERT INTO results (student_id, exam_id, marks_obtained, grade_letter, is_published) VALUES (?,?,?,?,1)");
             $stmt->bind_param('iids', $sid, $eid, $marks, $grade);
             $stmt->execute();
+            $stmt->close();
         }
-        $msg = '<div class="alert alert-success">Result saved! Grade: '.$grade.'</div>';
+        notifyExamResultPublished($conn, $eid, $sid, $marks, $denom, $grade);
+        $msg = '<div class="alert alert-success">Result saved &amp; published! Grade: '.$grade.'</div>';
         $tab = 'results';
     }
 }
 
 $my_batches = $conn->query("SELECT b.*, sub.name as subject_name FROM batches b LEFT JOIN subjects sub ON b.subject_id=sub.id WHERE b.teacher_id=$tid AND b.status='active'");
 $subjects   = $conn->query("SELECT * FROM subjects ORDER BY name");
-$my_exams   = $conn->query("SELECT e.*, sub.name as subject_name, b.name as batch_name FROM exams e LEFT JOIN subjects sub ON e.subject_id=sub.id LEFT JOIN batches b ON e.batch_id=b.id WHERE b.teacher_id=$tid OR e.created_by={$_SESSION['user_id']} ORDER BY e.id DESC");
-$my_results = $conn->query("SELECT r.*, u.name as student_name, s.roll_number, e.title as exam_title, e.total_marks FROM results r JOIN students s ON r.student_id=s.id JOIN users u ON s.user_id=u.id JOIN exams e ON r.exam_id=e.id WHERE e.created_by={$_SESSION['user_id']} ORDER BY r.id DESC LIMIT 100");
+$my_exams   = $conn->query("
+    SELECT e.*, sub.name as subject_name, b.name as batch_name,
+           (SELECT COUNT(*) FROM test_questions tq WHERE tq.exam_id=e.id) as q_count,
+           (SELECT COUNT(*) FROM test_questions tq WHERE tq.exam_id=e.id AND tq.type='text') as text_q_count,
+           (SELECT COUNT(*) FROM test_attempts ta WHERE ta.exam_id=e.id) as attempt_count,
+           (SELECT COUNT(*) FROM test_attempts ta WHERE ta.exam_id=e.id AND ta.is_evaluated=0) as pending_review_count
+    FROM exams e
+    LEFT JOIN subjects sub ON e.subject_id=sub.id
+    LEFT JOIN batches b ON e.batch_id=b.id
+    WHERE b.teacher_id=$tid OR e.created_by={$_SESSION['user_id']}
+    ORDER BY e.id DESC
+");
+$my_results = $conn->query("
+    SELECT r.*, u.name as student_name, s.roll_number, e.title as exam_title,
+           COALESCE(NULLIF(ta.total_questions, 0), e.total_marks) as total_marks
+    FROM results r
+    JOIN students s ON r.student_id=s.id
+    JOIN users u ON s.user_id=u.id
+    JOIN exams e ON r.exam_id=e.id
+    LEFT JOIN test_attempts ta ON ta.exam_id=e.id AND ta.student_id=r.student_id
+    WHERE e.created_by={$_SESSION['user_id']} AND COALESCE(r.is_published, 1) = 1
+    ORDER BY r.id DESC LIMIT 100
+");
 $exams_for_result = $conn->query("SELECT e.id, e.title, e.total_marks FROM exams e WHERE e.created_by={$_SESSION['user_id']} ORDER BY e.exam_date DESC");
 
 // Students in my batches
@@ -85,12 +132,18 @@ $my_students_q = $conn->query("SELECT DISTINCT s.id, u.name, s.roll_number FROM 
     <div class="table-header"><h3>My Exams (<?= $my_exams ? $my_exams->num_rows : 0 ?>)</h3></div>
     <div class="table-responsive">
         <table>
-            <thead><tr><th>Title</th><th>Subject</th><th>Batch</th><th>Date</th><th>Total</th><th>Type</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Title</th><th>Subject</th><th>Batch</th><th>Date</th><th>Total</th><th>Type</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>
                 <?php if (!$my_exams || $my_exams->num_rows === 0): ?>
-                <tr><td colspan="6" style="text-align:center;padding:30px;color:var(--text-secondary);">No exams yet.</td></tr>
+                <tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text-secondary);">No exams yet.</td></tr>
                 <?php else: ?>
-                <?php while ($e = $my_exams->fetch_assoc()): ?>
+                <?php while ($e = $my_exams->fetch_assoc()):
+                    $qc = (int)($e['q_count'] ?? 0);
+                    $textQc = (int)($e['text_q_count'] ?? 0);
+                    $attCnt = (int)($e['attempt_count'] ?? 0);
+                    $pendCnt = (int)($e['pending_review_count'] ?? 0);
+                    $isPub = ((int)($e['is_published'] ?? 0) === 1) && $qc > 0;
+                ?>
                 <tr>
                     <td><strong><?= htmlspecialchars($e['title']) ?></strong></td>
                     <td><?= htmlspecialchars($e['subject_name'] ?? '-') ?></td>
@@ -98,7 +151,31 @@ $my_students_q = $conn->query("SELECT DISTINCT s.id, u.name, s.roll_number FROM 
                     <td><?= $e['exam_date'] ? date('M d, Y', strtotime($e['exam_date'])) : '-' ?></td>
                     <td><?= $e['total_marks'] ?></td>
                     <td><span class="badge-pill badge-info"><?= str_replace('_',' ',ucfirst($e['exam_type'])) ?></span></td>
-                    <td><a href="manage-questions.php?exam_id=<?= $e['id'] ?>" class="btn btn-sm btn-outline"><i class="fa-solid fa-list-check"></i> Questions</a></td>
+                    <td>
+                        <?php if ($isPub): ?>
+                            <span class="badge-pill badge-success">Ready (<?= $qc ?> Qs)</span>
+                        <?php else: ?>
+                            <span class="badge-pill badge-warning">Draft (<?= $qc ?> Qs)</span>
+                        <?php endif; ?>
+                    </td>
+                    <td>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                            <a href="manage-questions.php?exam_id=<?= $e['id'] ?>" class="btn btn-sm btn-outline"><i class="fa-solid fa-list-check"></i> Questions</a>
+                            <?php if (!$isPub && $qc > 0): ?>
+                            <form method="POST" style="display:inline;" onsubmit="return confirm('Publish exam and notify enrolled students?');">
+                                <input type="hidden" name="action" value="publish_exam">
+                                <input type="hidden" name="exam_id" value="<?= $e['id'] ?>">
+                                <button type="submit" class="btn btn-sm btn-success" title="Publish & Notify Students"><i class="fa-solid fa-paper-plane"></i> Publish</button>
+                            </form>
+                            <?php endif; ?>
+                            <?php if ($textQc > 0): ?>
+                            <a href="review-exam.php?exam_id=<?= $e['id'] ?>" class="btn btn-sm <?= $pendCnt > 0 ? 'btn-primary' : 'btn-outline' ?>" title="Review Written Answers & Grade">
+                                <i class="fa-solid fa-spell-check"></i>
+                                <?= $pendCnt > 0 ? "Review ($pendCnt pending)" : "Review ($attCnt)" ?>
+                            </a>
+                            <?php endif; ?>
+                        </div>
+                    </td>
                 </tr>
                 <?php endwhile; ?>
                 <?php endif; ?>

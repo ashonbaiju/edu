@@ -3,22 +3,27 @@
 require_once '../includes/header.php';
 require_once '_parent_helper.php';
 
+ensureExamSchema($conn);
+
 $results = $conn->query("
-    SELECT r.*, e.title as exam_title, e.total_marks, e.pass_marks, e.exam_type,
-           sub.name as subject_name, e.exam_date
+    SELECT r.*, e.title as exam_title,
+           COALESCE(NULLIF(ta.total_questions, 0), e.total_marks) as total_marks,
+           e.pass_marks, e.exam_type, sub.name as subject_name, e.exam_date
     FROM results r
     JOIN exams e ON r.exam_id=e.id
     LEFT JOIN subjects sub ON e.subject_id=sub.id
-    WHERE r.student_id=$sid
+    LEFT JOIN test_attempts ta ON ta.exam_id=e.id AND ta.student_id=r.student_id
+    WHERE r.student_id=$sid AND COALESCE(r.is_published, 1) = 1
     ORDER BY e.exam_date DESC, r.created_at DESC
 ");
 
 // Subject-wise averages
 $subj_avg = $conn->query("
-    SELECT sub.name, AVG(r.marks_obtained/NULLIF(e.total_marks,0)*100) as avg_pct, COUNT(*) as cnt
+    SELECT sub.name, AVG(r.marks_obtained/NULLIF(COALESCE(NULLIF(ta.total_questions, 0), e.total_marks),0)*100) as avg_pct, COUNT(*) as cnt
     FROM results r JOIN exams e ON r.exam_id=e.id
     LEFT JOIN subjects sub ON e.subject_id=sub.id
-    WHERE r.student_id=$sid
+    LEFT JOIN test_attempts ta ON ta.exam_id=e.id AND ta.student_id=r.student_id
+    WHERE r.student_id=$sid AND COALESCE(r.is_published, 1) = 1
     GROUP BY sub.id
     ORDER BY avg_pct DESC
 ");

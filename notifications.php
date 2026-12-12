@@ -81,6 +81,8 @@ function getNotifTargetAndIcon(array $n, string $role): array
     $title = (string)($n['title'] ?? '');
     $isMsg       = ($t === 'message') || (strpos($title, 'New Message') === 0);
     $isAssign    = ($t === 'assignment') || (strpos($title, 'Assignment') !== false);
+    $isExam      = ($t === 'exam') || (strpos($title, 'New Exam') === 0) || (strpos($title, 'Exam Ready') === 0);
+    $isResult    = ($t === 'result') || (strpos($title, 'Result Published') === 0);
     $isReq       = ($t === 'request') || (strpos($title, 'Batch Join Request') !== false);
     $isPtm       = ($t === 'ptm') || (strpos($title, 'PTM') !== false);
     $isPkg       = ($t === 'package') || (strpos($title, 'Package') !== false);
@@ -88,12 +90,14 @@ function getNotifTargetAndIcon(array $n, string $role): array
     $isFee       = ($t === 'fee') || (strpos($title, 'Fee') !== false);
     $isSalary    = ($t === 'salary') || (strpos($title, 'Salary') !== false);
 
-    $icon = $isMsg ? 'fa-comment-dots' : ($isAssign ? 'fa-pen-to-square' : ($isReq ? 'fa-user-plus' : ($isPtm ? 'fa-handshake' : ($isPkg ? 'fa-box' : ($isLiveClass ? 'fa-video' : ($isFee ? 'fa-file-invoice-dollar' : ($isSalary ? 'fa-wallet' : 'fa-bell')))))));
-    $label = $isMsg ? 'Message' : ($isAssign ? 'Assignment' : ($isReq ? 'Request' : ($isPtm ? 'PTM' : ($isPkg ? 'Package' : ($isLiveClass ? 'Live Class' : ($isFee ? 'Fee' : ($isSalary ? 'Salary' : 'General')))))));
+    $icon = $isMsg ? 'fa-comment-dots' : ($isAssign ? 'fa-pen-to-square' : ($isExam ? 'fa-file-pen' : ($isResult ? 'fa-trophy' : ($isReq ? 'fa-user-plus' : ($isPtm ? 'fa-handshake' : ($isPkg ? 'fa-box' : ($isLiveClass ? 'fa-video' : ($isFee ? 'fa-file-invoice-dollar' : ($isSalary ? 'fa-wallet' : 'fa-bell')))))))));
+    $label = $isMsg ? 'Message' : ($isAssign ? 'Assignment' : ($isExam ? 'Exam' : ($isResult ? 'Result' : ($isReq ? 'Request' : ($isPtm ? 'PTM' : ($isPkg ? 'Package' : ($isLiveClass ? 'Live Class' : ($isFee ? 'Fee' : ($isSalary ? 'Salary' : 'General')))))))));
 
     $href = '';
     if ($isMsg) $href = BASE_URL . $role . '/messages.php';
     elseif ($isAssign) $href = BASE_URL . $role . '/assignments.php';
+    elseif ($isExam) $href = BASE_URL . ($role === 'student' ? 'student/tests.php' : ($role === 'teacher' ? 'teacher/exams.php' : ($role === 'admin' ? 'admin/exams.php' : 'parent/results.php')));
+    elseif ($isResult) $href = BASE_URL . ($role === 'student' ? 'student/results.php' : ($role === 'parent' ? 'parent/results.php' : ($role === 'teacher' ? 'teacher/exams.php?tab=results' : 'admin/exams.php?tab=results')));
     elseif ($isReq && $role === 'teacher') $href = BASE_URL . 'teacher/requests.php';
     elseif ($isPtm) $href = BASE_URL . ($role === 'teacher' ? 'teacher/ptm.php' : 'parent/ptm.php');
     elseif ($isPkg) $href = BASE_URL . ($role === 'parent' ? 'parent/packages.php' : 'student/classes.php?tab=packages');
@@ -166,7 +170,7 @@ if (($_GET['msg'] ?? '') === 'marked_all') {
             <select name="type" class="form-control">
                 <option value="all">All Categories</option>
                 <?php
-                $types = ['fee' => 'Fees', 'message' => 'Messages', 'live_class' => 'Live Classes', 'assignment' => 'Assignments', 'ptm' => 'PTM', 'salary' => 'Salary', 'package' => 'Packages', 'request' => 'Requests'];
+                $types = ['fee' => 'Fees', 'message' => 'Messages', 'live_class' => 'Live Classes', 'assignment' => 'Assignments', 'exam' => 'Exams', 'result' => 'Results', 'ptm' => 'PTM', 'salary' => 'Salary', 'package' => 'Packages', 'request' => 'Requests'];
                 foreach ($types as $tv => $tl):
                 ?>
                 <option value="<?= $tv ?>" <?= $typeFilter === $tv ? 'selected' : '' ?>><?= $tl ?></option>

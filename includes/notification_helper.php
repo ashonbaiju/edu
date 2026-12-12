@@ -120,6 +120,257 @@ function notifyAssignmentCreated(mysqli $conn, int $batchId, string $title, ?str
 }
 
 /**
+ * Ensure exam, question, attempt evaluation, and result publication columns exist (idempotent per request).
+ */
+function ensureExamSchema(mysqli $conn): void {
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+
+    $tqCol = $conn->query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'test_questions' AND COLUMN_NAME = 'type'");
+    if ($tqCol && $tqCol->num_rows === 0) {
+        $conn->query("ALTER TABLE test_questions ADD COLUMN type ENUM('mcq','text') NOT NULL DEFAULT 'mcq' AFTER exam_id");
+    }
+
+    $exCol = $conn->query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'exams' AND COLUMN_NAME = 'is_published'");
+    if ($exCol && $exCol->num_rows === 0) {
+        if ($conn->query("ALTER TABLE exams ADD COLUMN is_published TINYINT(1) NOT NULL DEFAULT 0 AFTER exam_type")) {
+            // Preserve attemptability for pre-existing exams that already had questions
+            $conn->query("UPDATE exams e SET e.is_published = 1 WHERE EXISTS (SELECT 1 FROM test_questions tq WHERE tq.exam_id = e.id)");
+        }
+    }
+
+    $resCol = $conn->query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'results' AND COLUMN_NAME = 'is_published'");
+    if ($resCol && $resCol->num_rows === 0) {
+        $conn->query("ALTER TABLE results ADD COLUMN is_published TINYINT(1) NOT NULL DEFAULT 1 AFTER remarks");
+    }
+
+    $taCol = $conn->query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'test_attempts' AND COLUMN_NAME = 'is_evaluated'");
+    if ($taCol && $taCol->num_rows === 0) {
+        $conn->query("ALTER TABLE test_attempts ADD COLUMN is_evaluated TINYINT(1) NOT NULL DEFAULT 0 AFTER total_questions, ADD COLUMN question_marks TEXT DEFAULT NULL AFTER is_evaluated, ADD COLUMN teacher_remarks TEXT DEFAULT NULL AFTER question_marks, ADD COLUMN evaluated_at DATETIME DEFAULT NULL AFTER teacher_remarks");
+        // MCQ-only attempts are already auto-evaluated
+        $conn->query("UPDATE test_attempts ta SET ta.is_evaluated = 1 WHERE NOT EXISTS (SELECT 1 FROM test_questions tq WHERE tq.exam_id = ta.exam_id AND tq.type = 'text')");
+        // Hide premature 0-mark unreviewed results for text-question attempts until teacher evaluates & publishes
+        $conn->query("
+            UPDATE results r
+            JOIN test_attempts ta ON ta.exam_id = r.exam_id AND ta.student_id = r.student_id
+            SET r.is_published = 0
+            WHERE ta.is_evaluated = 0 AND r.marks_obtained = 0 AND r.remarks IS NULL
+              AND EXISTS (SELECT 1 FROM test_questions tq WHERE tq.exam_id = r.exam_id AND tq.type = 'text')
+        ");
+    }
+}
+
+/**
+ * Shared grade letter calculation from percentage (0-100).
+ */
+function calculateExamGrade(float $pct): string {
+    if ($pct >= 90) return 'A+';
+    if ($pct >= 80) return 'A';
+    if ($pct >= 70) return 'B+';
+    if ($pct >= 60) return 'B';
+    if ($pct >= 50) return 'C';
+    if ($pct >= 40) return 'D';
+    return 'F';
+}
+
+/**
+ * Resolve exam metadata and all target student user IDs enrolled in the exam's subject/batch.
+ */
+function getExamNotificationContext(mysqli $conn, int $examId): ?array {
+    if ($examId <= 0) return null;
+
+    $examRes = $conn->query("
+        SELECT e.id, e.title, e.subject_id, e.batch_id, e.exam_date, e.exam_type, e.created_by,
+               sub.name AS subject_name,
+               b.name AS batch_name, b.subject_id AS batch_subject_id,
+               bsub.name AS batch_subject_name
+        FROM exams e
+        LEFT JOIN subjects sub ON e.subject_id = sub.id
+        LEFT JOIN batches b ON e.batch_id = b.id
+        LEFT JOIN subjects bsub ON b.subject_id = bsub.id
+        WHERE e.id = $examId
+        LIMIT 1
+    ");
+    $exam = $examRes ? $examRes->fetch_assoc() : null;
+    if (!$exam) return null;
+
+    $subId     = (int)($exam['subject_id'] ?? 0);
+    $batchId   = (int)($exam['batch_id'] ?? 0);
+    $createdBy = (int)($exam['created_by'] ?? 0);
+    $uids      = [];
+
+    // 1. All students enrolled in the exam's subject (active batches + approved offline batches)
+    if ($subId > 0) {
+        $sRes = $conn->query("
+            SELECT DISTINCT s.user_id
+            FROM batch_students bs
+            JOIN batches b ON bs.batch_id = b.id
+            JOIN students s ON bs.student_id = s.id
+            WHERE b.subject_id = $subId AND (b.status IS NULL OR b.status = 'active')
+        ");
+        if ($sRes) {
+            while ($r = $sRes->fetch_assoc()) {
+                $uids[] = (int)$r['user_id'];
+            }
+        }
+
+        $obCheck  = $conn->query("SHOW TABLES LIKE 'offline_batches'");
+        $obrCheck = $conn->query("SHOW TABLES LIKE 'offline_batch_requests'");
+        if ($obCheck && $obCheck->num_rows > 0 && $obrCheck && $obrCheck->num_rows > 0) {
+            $oRes = $conn->query("
+                SELECT DISTINCT s.user_id
+                FROM offline_batch_requests obr
+                JOIN offline_batches ob ON obr.batch_id = ob.id
+                JOIN students s ON obr.student_id = s.id
+                WHERE ob.subject_id = $subId AND obr.status = 'approved' AND (ob.status IS NULL OR ob.status = 'active')
+            ");
+            if ($oRes) {
+                while ($r = $oRes->fetch_assoc()) {
+                    $uids[] = (int)$r['user_id'];
+                }
+            }
+        }
+    }
+
+    // 2. Also include students enrolled in the specific batch if selected
+    if ($batchId > 0) {
+        $bRes = $conn->query("
+            SELECT DISTINCT s.user_id
+            FROM batch_students bs
+            JOIN students s ON bs.student_id = s.id
+            WHERE bs.batch_id = $batchId
+        ");
+        if ($bRes) {
+            while ($r = $bRes->fetch_assoc()) {
+                $uids[] = (int)$r['user_id'];
+            }
+        }
+    }
+
+    // 3. Fallback when neither subject nor batch was chosen: notify students in this teacher's active batches
+    if ($subId <= 0 && $batchId <= 0 && $createdBy > 0) {
+        $tRes = $conn->query("
+            SELECT DISTINCT s.user_id
+            FROM batch_students bs
+            JOIN batches b ON bs.batch_id = b.id
+            JOIN teachers t ON b.teacher_id = t.id
+            JOIN students s ON bs.student_id = s.id
+            WHERE t.user_id = $createdBy AND (b.status IS NULL OR b.status = 'active')
+        ");
+        if ($tRes) {
+            while ($r = $tRes->fetch_assoc()) {
+                $uids[] = (int)$r['user_id'];
+            }
+        }
+    }
+
+    $uids = array_values(array_unique(array_filter($uids, fn($id) => $id > 0 && $id !== $createdBy)));
+
+    $subjectLabel = $exam['subject_name'] ?: ($exam['batch_subject_name'] ?: '');
+    $typeLabel    = ucwords(str_replace('_', ' ', (string)($exam['exam_type'] ?? 'unit_test')));
+    $dateLabel    = !empty($exam['exam_date']) && $exam['exam_date'] !== '0000-00-00'
+        ? date('M d, Y', strtotime($exam['exam_date']))
+        : 'TBD';
+
+    return [
+        'exam'          => $exam,
+        'uids'          => $uids,
+        'subject_label' => $subjectLabel,
+        'type_label'    => $typeLabel,
+        'date_label'    => $dateLabel,
+    ];
+}
+
+/**
+ * Insert a notification for each user ID in the list and return count sent.
+ */
+function dispatchNotificationToUsers(mysqli $conn, array $userIds, string $title, string $message, string $type): int {
+    if (empty($userIds)) return 0;
+    ensureNotificationsTable($conn);
+
+    $stmt = $conn->prepare("INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, ?)");
+    if (!$stmt) return 0;
+
+    $sent = 0;
+    foreach ($userIds as $uid) {
+        $uid = (int)$uid;
+        if ($uid <= 0) continue;
+        $stmt->bind_param('isss', $uid, $title, $message, $type);
+        if ($stmt->execute()) {
+            $sent++;
+        }
+    }
+    $stmt->close();
+    return $sent;
+}
+
+/**
+ * Notify all students enrolled in the subject (and/or batch) when a teacher creates a new exam.
+ */
+function notifyExamCreated(mysqli $conn, int $examId): int {
+    $ctx = getExamNotificationContext($conn, $examId);
+    if (!$ctx || empty($ctx['uids'])) return 0;
+
+    $parts = [];
+    if ($ctx['subject_label'] !== '') {
+        $parts[] = 'Subject: ' . $ctx['subject_label'];
+    }
+    $parts[] = $ctx['type_label'];
+    $parts[] = 'Date: ' . $ctx['date_label'];
+
+    $nTitle = 'New Exam: ' . $ctx['exam']['title'];
+    $nMsg   = implode(' · ', $parts);
+
+    return dispatchNotificationToUsers($conn, $ctx['uids'], $nTitle, $nMsg, 'exam');
+}
+
+/**
+ * Notify all enrolled students when all questions are uploaded and the exam is ready to attempt.
+ */
+function notifyExamReady(mysqli $conn, int $examId): int {
+    $ctx = getExamNotificationContext($conn, $examId);
+    if (!$ctx || empty($ctx['uids'])) return 0;
+
+    $nTitle = 'Exam Ready: ' . $ctx['exam']['title'];
+    $msg = 'All questions have been uploaded'
+        . ($ctx['subject_label'] !== '' ? ' for ' . $ctx['subject_label'] : '')
+        . ' (' . $ctx['type_label'] . '). Ready to attempt now!';
+    if ($ctx['date_label'] !== 'TBD') {
+        $msg .= ' · Date: ' . $ctx['date_label'];
+    }
+
+    return dispatchNotificationToUsers($conn, $ctx['uids'], $nTitle, $msg, 'exam');
+}
+
+/**
+ * Notify a student when their reviewed exam result is published by the teacher.
+ */
+function notifyExamResultPublished(mysqli $conn, int $examId, int $studentId, float $marksObtained, float $totalMarks, string $gradeLetter): bool {
+    if ($examId <= 0 || $studentId <= 0) return false;
+
+    $rowRes = $conn->query("
+        SELECT s.user_id AS student_uid, e.title AS exam_title, sub.name AS subject_name
+        FROM students s
+        JOIN exams e ON e.id = $examId
+        LEFT JOIN subjects sub ON e.subject_id = sub.id
+        WHERE s.id = $studentId
+        LIMIT 1
+    ");
+    $row = $rowRes ? $rowRes->fetch_assoc() : null;
+    if (!$row || empty($row['student_uid'])) return false;
+
+    $marksFmt = rtrim(rtrim(number_format($marksObtained, 2, '.', ''), '0'), '.');
+    $totalFmt = rtrim(rtrim(number_format($totalMarks, 2, '.', ''), '0'), '.');
+    $subPart  = !empty($row['subject_name']) ? ' (' . $row['subject_name'] . ')' : '';
+
+    $title = 'Result Published: ' . $row['exam_title'];
+    $msg   = 'Your answers for ' . $row['exam_title'] . $subPart . ' have been evaluated. Score: ' . $marksFmt . '/' . $totalFmt . ' · Grade: ' . $gradeLetter;
+
+    return dispatchNotificationToUsers($conn, [(int)$row['student_uid']], $title, $msg, 'result') > 0;
+}
+
+/**
  * Notify the teacher when a student submits an assignment.
  */
 function notifyAssignmentSubmitted(mysqli $conn, int $assignmentId, string $studentName): void {
@@ -520,7 +771,7 @@ function getSidebarMenuCounts(mysqli $conn, string $role, int $uid, int $activeS
                               + safeCountQuery($conn, "SELECT COUNT(*) FROM payout_requests WHERE status = 'pending'");
         $counts['complaints'] = safeCountQuery($conn, "SELECT COUNT(*) FROM complaints WHERE status IN ('open','pending','in_progress')");
         $counts['requests']   = safeCountQuery($conn, "SELECT COUNT(*) FROM admission_requests WHERE status = 'pending'");
-        $counts['teachers']   = safeCountQuery($conn, "SELECT COUNT(*) FROM teachers WHERE verification_status = 'pending'");
+        $counts['teachers']   = safeCountQuery($conn, "SELECT COUNT(*) FROM teachers WHERE verification_status = 'submitted' OR approval_status = 'pending'");
         $counts['helpdesk']   = safeCountQuery($conn, "SELECT COUNT(*) FROM helpdesk_tickets WHERE status = 'open'");
     } elseif ($role === 'teacher') {
         $tid = safeCountQuery($conn, "SELECT id FROM teachers WHERE user_id = $uid LIMIT 1");
