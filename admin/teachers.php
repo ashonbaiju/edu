@@ -1,6 +1,8 @@
 <?php
 require_once '../includes/header.php';
+require_once '../includes/ocr_helper.php';
 requireRole('admin');
+ensureTeacherOcrColumn($conn);
 
 $msg = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -22,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$teachers = $conn->query("SELECT t.id, t.user_id, u.name, u.email, u.avatar, u.status, t.qualification, t.specialization, t.phone, t.experience_years, t.salary, t.approval_status, t.verification_status, t.rating, t.joined_date FROM teachers t JOIN users u ON t.user_id=u.id ORDER BY t.id DESC");
+$teachers = $conn->query("SELECT t.id, t.user_id, u.name, u.email, u.avatar, u.status, t.qualification, t.specialization, t.phone, t.experience_years, t.salary, t.approval_status, t.verification_status, t.aadhar_number, t.aadhar_file, t.certificate_file, t.ocr_analysis, t.rating, t.joined_date FROM teachers t JOIN users u ON t.user_id=u.id ORDER BY t.id DESC");
 ?>
 <div class="page-header">
     <div><h1>Teacher Management</h1><p>Review and manage teacher profiles</p></div>
@@ -51,8 +53,16 @@ $teachers = $conn->query("SELECT t.id, t.user_id, u.name, u.email, u.avatar, u.s
                         <?php else: ?>
                         <span class="badge-pill badge-danger"><?= ucfirst(str_replace('_', ' ', $t['verification_status'])) ?></span>
                         <?php endif; ?>
-                        <div style="margin-top:5px;">
+                        <div style="margin-top:5px;display:flex;flex-direction:column;gap:3px;">
                             <a href="verify_teacher.php?id=<?= $t['id'] ?>" style="font-size:0.75rem; color:var(--primary); text-decoration:none;"><i class="fa-solid fa-eye"></i> View Docs</a>
+                            <?php if ($t['verification_status'] !== 'pending_submission'):
+                                $tOcr = parseTeacherOcrAnalysis($t['ocr_analysis'] ?? '');
+                                $tGate = evaluateKycVerificationGate($t, $tOcr);
+                            ?>
+                            <small style="font-size:0.7rem;color:var(--<?= $tGate['passed'] ? 'success' : ($tGate['scanned'] ? 'danger' : 'warning') ?>);font-weight:600;">
+                                <?= $tGate['passed'] ? 'Docs Matched' : ($tGate['scanned'] ? 'Mismatch Flagged' : 'Check Pending') ?>
+                            </small>
+                            <?php endif; ?>
                         </div>
                     </td>
                     <td>

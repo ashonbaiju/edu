@@ -341,7 +341,6 @@ if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logo
                                 ['teacher/assignments.php', 'fa-pen-to-square', 'Assignments', ['assignments', 'assignment-submissions']],
                                 ['teacher/exams.php', 'fa-file-alt', 'Exams', ['exams']],
                                 ['teacher/materials.php', 'fa-book-open', 'Materials', ['materials']],
-                                ['teacher/document-ocr.php', 'fa-microchip', 'Document OCR', ['document-ocr']],
                             ]],
                             ['key' => 'teacher_students', 'label' => 'Students', 'icon' => 'fa-user-graduate', 'items' => [
                                 ['teacher/students.php', 'fa-users', 'Students', ['students']],

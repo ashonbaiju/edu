@@ -47,35 +47,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     
     if (!empty($aadhar_number) && !empty($address) && $aadhar_file && $certificate_file) {
-        // Submit for verification
-        $status = 'submitted';
-        $sql = "UPDATE teachers SET 
-            aadhar_number='$aadhar_number', 
-            address='$address', 
-            specialization='$specialization',
-            qualification='$qualification',
-            experience_years=$experience_years,
-            phone='$phone',
-            aadhar_file='$aadhar_file', 
-            certificate_file='$certificate_file', 
-            ocr_analysis=$ocrJsonSql,
-            verification_status='$status' 
-            WHERE user_id=$user_id";
-            
-        if ($conn->query($sql)) {
-            $msg = '<div class="alert alert-success">Documents submitted successfully with automated OCR verification report! Please wait for admin approval.</div>';
-            $teacher['verification_status'] = 'submitted';
-            $teacher['aadhar_number'] = $aadhar_number;
-            $teacher['address'] = $address;
-            $teacher['specialization'] = $specialization;
-            $teacher['qualification'] = $qualification;
-            $teacher['experience_years'] = $experience_years;
-            $teacher['phone'] = $phone;
-            if ($ocrDecoded) {
-                $teacher['ocr_analysis'] = json_encode($ocrDecoded, JSON_UNESCAPED_UNICODE);
-            }
+        if (!verifyAadhaarVerhoeffPhp($aadhar_number)) {
+            $msg = '<div class="alert alert-danger">Invalid Aadhaar number: 12-digit checksum verification failed. Please enter your genuine Aadhaar number.</div>';
+        } elseif (!$ocrDecoded || empty($ocrDecoded['passed'])) {
+            $issuesTxt = !empty($ocrDecoded['issues']) && is_array($ocrDecoded['issues'])
+                ? implode(' ', array_map('htmlspecialchars', $ocrDecoded['issues']))
+                : 'Uploaded documents did not match your profile Name and Aadhaar number.';
+            $msg = '<div class="alert alert-danger"><strong>Submission Blocked:</strong> ' . $issuesTxt . '</div>';
         } else {
-            $msg = '<div class="alert alert-danger">Error saving data.</div>';
+            // Submit for verification
+            $status = 'submitted';
+            $sql = "UPDATE teachers SET 
+                aadhar_number='$aadhar_number', 
+                address='$address', 
+                specialization='$specialization',
+                qualification='$qualification',
+                experience_years=$experience_years,
+                phone='$phone',
+                aadhar_file='$aadhar_file', 
+                certificate_file='$certificate_file', 
+                ocr_analysis=$ocrJsonSql,
+                verification_status='$status' 
+                WHERE user_id=$user_id";
+                
+            if ($conn->query($sql)) {
+                $msg = '<div class="alert alert-success">Documents submitted successfully and matched with your profile! Please wait for admin approval.</div>';
+                $teacher['verification_status'] = 'submitted';
+                $teacher['aadhar_number'] = $aadhar_number;
+                $teacher['address'] = $address;
+                $teacher['specialization'] = $specialization;
+                $teacher['qualification'] = $qualification;
+                $teacher['experience_years'] = $experience_years;
+                $teacher['phone'] = $phone;
+                if ($ocrDecoded) {
+                    $teacher['ocr_analysis'] = json_encode($ocrDecoded, JSON_UNESCAPED_UNICODE);
+                }
+            } else {
+                $msg = '<div class="alert alert-danger">Error saving data.</div>';
+            }
         }
     } else {
         $msg = '<div class="alert alert-warning">Please fill all fields and upload documents.</div>';
@@ -145,11 +154,11 @@ require_once '../includes/header.php';
             <div class="form-group" style="grid-column: 1 / -1; padding-top:15px; border-top: 1px solid var(--border-color);">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                     <div>
-                        <h3 style="margin:0;">Document Upload & In-Website OCR Verification</h3>
-                        <p style="font-size: 0.85rem; color: var(--text-secondary); margin: 4px 0 0;">Uploaded documents are scanned & analyzed locally in your browser using multi-pass OCR before submission.</p>
+                        <h3 style="margin:0;">Verification Documents</h3>
+                        <p style="font-size: 0.85rem; color: var(--text-secondary); margin: 4px 0 0;">Uploaded documents are verified against your Profile Name &amp; Aadhaar before submission.</p>
                     </div>
                     <button type="button" id="runKycOcrBtn" class="btn btn-outline btn-sm" onclick="scanVerificationDocuments()">
-                        <i class="fa-solid fa-magnifying-glass-chart"></i> Scan & Analyze Documents Now
+                        <i class="fa-solid fa-magnifying-glass-chart"></i> Verify Documents Now
                     </button>
                 </div>
             </div>
@@ -165,42 +174,43 @@ require_once '../includes/header.php';
 
             <input type="hidden" name="ocr_analysis_json" id="ocr_analysis_json" value="">
 
-            <!-- Live In-Page OCR Analysis Panel -->
+            <!-- Live Document Verification Analysis Panel -->
             <div id="kycOcrPanel" style="grid-column: 1 / -1; display:none; padding:16px; border-radius:12px; background:var(--bg-secondary); border:1px solid var(--border-color);">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:10px; flex-wrap:wrap;">
-                    <h4 style="margin:0; font-size:0.98rem;"><i class="fa-solid fa-microchip" style="color:var(--primary);"></i> Live OCR Document Analysis</h4>
+                    <h4 style="margin:0; font-size:0.98rem;"><i class="fa-solid fa-shield-halved" style="color:var(--primary);"></i> Verification Report</h4>
                     <span id="kycOcrBadge" class="badge badge-info" style="font-size:0.78rem;">Ready</span>
                 </div>
                 <div id="kycOcrProgressWrap" style="display:none; margin-bottom:12px;">
                     <div style="display:flex; justify-content:space-between; font-size:0.8rem; color:var(--text-secondary); margin-bottom:4px;">
-                        <span id="kycOcrStatus">Initializing OCR...</span>
+                        <span id="kycOcrStatus">Verifying documents...</span>
                         <span id="kycOcrPct">0%</span>
                     </div>
                     <div style="height:7px; background:var(--border-color); border-radius:99px; overflow:hidden;">
                         <div id="kycOcrBar" style="height:100%; width:0%; background:var(--primary); transition:width .2s;"></div>
                     </div>
                 </div>
+                <div id="kycOcrVerdict" style="margin-bottom:10px; display:none;"></div>
                 <div id="kycOcrMetrics" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:10px; margin-bottom:12px;"></div>
                 <div id="kycOcrAiBox" style="display:none; padding:12px; border-radius:10px; background:var(--surface); border:1px solid var(--border-color); margin-bottom:12px; font-size:0.85rem;"></div>
                 <details id="kycOcrTextDetails" style="display:none;">
-                    <summary style="cursor:pointer; font-size:0.84rem; font-weight:600; color:var(--primary);">Inspect Extracted OCR Text</summary>
+                    <summary style="cursor:pointer; font-size:0.84rem; font-weight:600; color:var(--primary);">Inspect Extracted Text</summary>
                     <pre id="kycOcrExtractedText" style="margin-top:8px; padding:12px; border-radius:8px; background:var(--surface); border:1px solid var(--border-color); white-space:pre-wrap; font-size:0.78rem; max-height:220px; overflow:auto;"></pre>
                 </details>
             </div>
             
             <div class="form-group" style="grid-column: 1 / -1; margin-top: 20px;">
-                <button type="submit" class="btn btn-primary btn-lg" style="width: 100%;"><i class="fa-solid fa-paper-plane"></i> Submit for Verification</button>
+                <button type="submit" id="kycSubmitBtn" class="btn btn-primary btn-lg" style="width: 100%;" onclick="return validateKycSubmitBeforeSend();"><i class="fa-solid fa-paper-plane"></i> Submit for Verification</button>
             </div>
             <?php else: ?>
             <?php $savedOcr = parseTeacherOcrAnalysis($teacher['ocr_analysis'] ?? ''); ?>
             <?php if ($savedOcr): ?>
             <div class="form-group" style="grid-column: 1 / -1; padding:16px; border-radius:12px; background:var(--bg-secondary); border:1px solid var(--border-color);">
-                <h4 style="margin:0 0 8px;"><i class="fa-solid fa-microchip" style="color:var(--primary);"></i> Submitted OCR Verification Summary</h4>
+                <h4 style="margin:0 0 8px;"><i class="fa-solid fa-shield-halved" style="color:var(--primary);"></i> Submitted Verification Summary</h4>
                 <div style="display:flex; flex-wrap:wrap; gap:12px; font-size:0.84rem;">
+                    <span><strong>Profile Match:</strong> <?= !empty($savedOcr['passed']) ? '<span style="color:var(--success)">Verified</span>' : '<span style="color:var(--danger)">Mismatch</span>' ?></span>
                     <span><strong>Name Match:</strong> <?= (int)($savedOcr['name_match_pct'] ?? 0) ?>%</span>
                     <span><strong>Clarity:</strong> <?= htmlspecialchars($savedOcr['clarity_label'] ?? 'N/A') ?> (<?= (int)($savedOcr['clarity_score'] ?? 0) ?>%)</span>
-                    <span><strong>OCR Confidence:</strong> <?= (int)($savedOcr['confidence'] ?? 0) ?>%</span>
-                    <span><strong>Aadhaar Checksum:</strong> <?= !empty($savedOcr['aadhaar_input_valid']) || !empty($savedOcr['aadhaar_verhoeff_detected']) ? '<span style="color:var(--success)">Valid</span>' : '<span style="color:var(--warning)">Needs Review</span>' ?></span>
+                    <span><strong>Aadhaar Match:</strong> <?= !empty($savedOcr['aadhaar_exact_match']) ? '<span style="color:var(--success)">Valid</span>' : '<span style="color:var(--danger)">Mismatch</span>' ?></span>
                 </div>
             </div>
             <?php endif; ?>
@@ -212,6 +222,24 @@ require_once '../includes/header.php';
 <script src="<?= BASE_URL ?>js/edusys_ocr.js"></script>
 <script>
 const KYC_EXPECTED_NAME = <?= json_encode($_SESSION['name'] ?? '') ?>;
+let _kycScanRunning = false;
+let _lastKycReport = null;
+
+function validateKycSubmitBeforeSend() {
+    if (_kycScanRunning) {
+        alert('Please wait for document verification to finish.');
+        return false;
+    }
+    if (!_lastKycReport) {
+        alert('Please select both documents and wait for verification to complete before submitting.');
+        return false;
+    }
+    if (!_lastKycReport.passed) {
+        alert('Submission blocked: uploaded documents do not match your profile details. Please upload valid documents matching your Name and Aadhaar number.');
+        return false;
+    }
+    return true;
+}
 
 function onKycDocSelected() {
     const a = document.getElementById('aadhar_doc_input')?.files?.[0];
@@ -222,8 +250,8 @@ function onKycDocSelected() {
 }
 
 async function scanVerificationDocuments() {
-    const aFile = document.getElementById('aadhar_doc_input')?.files?.[0];
-    const cFile = document.getElementById('certificate_doc_input')?.files?.[0];
+    const aFile = document.getElementById('aadhar_doc_input')?.files?.[0] || null;
+    const cFile = document.getElementById('certificate_doc_input')?.files?.[0] || null;
     if (!aFile && !cFile) {
         alert('Please select at least one document file first.');
         return;
@@ -235,26 +263,28 @@ async function scanVerificationDocuments() {
     const pctEl = document.getElementById('kycOcrPct');
     const barEl = document.getElementById('kycOcrBar');
     const badgeEl = document.getElementById('kycOcrBadge');
+    const verdictEl = document.getElementById('kycOcrVerdict');
     const metricsEl = document.getElementById('kycOcrMetrics');
     const aiBox = document.getElementById('kycOcrAiBox');
     const textDetails = document.getElementById('kycOcrTextDetails');
     const textPre = document.getElementById('kycOcrExtractedText');
     const btn = document.getElementById('runKycOcrBtn');
 
+    _kycScanRunning = true;
     panel.style.display = 'block';
     progWrap.style.display = 'block';
-    badgeEl.textContent = 'Scanning...';
+    badgeEl.textContent = 'Verifying...';
+    badgeEl.className = 'badge badge-info';
     if (btn) btn.disabled = true;
 
     try {
-        let combinedText = '';
-        let confidences = [];
-        let clarities = [];
-        let methods = [];
+        let aadharRes = null;
+        let certRes = null;
 
         if (aFile) {
-            const r1 = await EduSysOCR.scanDocument(aFile, {
+            aadharRes = await EduSysOCR.scanDocument(aFile, {
                 maxPages: 2,
+                deepScan: true,
                 onProgress: (p, m) => {
                     const scaled = cFile ? Math.round(p * 0.5) : p;
                     statusEl.textContent = 'Aadhaar: ' + m;
@@ -262,15 +292,12 @@ async function scanVerificationDocuments() {
                     barEl.style.width = scaled + '%';
                 }
             });
-            combinedText += '=== AADHAAR DOCUMENT ===\n' + r1.text + '\n\n';
-            confidences.push(r1.confidence);
-            clarities.push(r1.clarity);
-            methods.push(r1.method);
         }
 
         if (cFile) {
-            const r2 = await EduSysOCR.scanDocument(cFile, {
+            certRes = await EduSysOCR.scanDocument(cFile, {
                 maxPages: 3,
+                deepScan: true,
                 onProgress: (p, m) => {
                     const scaled = aFile ? 50 + Math.round(p * 0.5) : p;
                     statusEl.textContent = 'Certificate: ' + m;
@@ -278,45 +305,46 @@ async function scanVerificationDocuments() {
                     barEl.style.width = scaled + '%';
                 }
             });
-            combinedText += '=== CERTIFICATE DOCUMENT ===\n' + r2.text;
-            confidences.push(r2.confidence);
-            clarities.push(r2.clarity);
-            methods.push(r2.method);
         }
-
-        const avgConf = Math.round(confidences.reduce((s, v) => s + v, 0) / Math.max(1, confidences.length));
-        const avgClarityScore = Math.round(clarities.reduce((s, c) => s + (c ? c.score : 0), 0) / Math.max(1, clarities.length));
-        const clarityLabel = avgClarityScore >= 78 ? 'Sharp' : (avgClarityScore >= 58 ? 'Good' : (avgClarityScore >= 40 ? 'Fair' : 'Blurry'));
 
         const expectedAadhaar = document.querySelector('input[name="aadhar_number"]')?.value || '';
         const expectedQual = document.querySelector('input[name="qualification"]')?.value || '';
 
         const report = EduSysOCR.analyzeKycDocument(
-            { text: combinedText, confidence: avgConf, clarity: { score: avgClarityScore, label: clarityLabel }, method: methods.join(' + ') },
+            { aadharRes, certRes },
             { expectedName: KYC_EXPECTED_NAME, expectedAadhaar, expectedQualification: expectedQual }
         );
-
+        _lastKycReport = report;
         document.getElementById('ocr_analysis_json').value = JSON.stringify(report);
-        badgeEl.textContent = 'OCR Complete (' + avgConf + '% conf)';
-        badgeEl.className = avgConf >= 65 ? 'badge badge-success' : 'badge badge-warning';
+
+        badgeEl.textContent = report.passed ? 'Profile Matched (' + report.confidence + '%)' : 'Mismatch Detected';
+        badgeEl.className = report.passed ? 'badge badge-success' : 'badge badge-danger';
+
+        verdictEl.style.display = 'block';
+        if (report.passed) {
+            verdictEl.innerHTML = `<div class="alert alert-success" style="margin:0;"><i class="fa-solid fa-circle-check"></i> Uploaded Aadhaar &amp; Certificate verified against your profile Name &amp; Aadhaar number.</div>`;
+        } else {
+            verdictEl.innerHTML = `<div class="alert alert-danger" style="margin:0;"><strong><i class="fa-solid fa-triangle-exclamation"></i> Verification Failed:</strong><ul style="margin:6px 0 0 18px;padding:0;font-size:0.84rem;">`
+                + (report.issues || []).map(x => `<li>${EduSysOCR.escapeHtml(x)}</li>`).join('') + '</ul></div>';
+        }
 
         const aadhaarStatus = report.aadhaar_exact_match
-            ? '<span style="color:var(--success);font-weight:700;">Exact Match & Valid</span>'
-            : (report.aadhaar_verhoeff_detected
-                ? '<span style="color:var(--success);font-weight:700;">Valid (' + EduSysOCR.escapeHtml(report.aadhaar_detected) + ')</span>'
-                : (report.aadhaar_input_valid ? '<span style="color:var(--warning);font-weight:600;">Input Valid / Scan Unclear</span>' : '<span style="color:var(--danger);font-weight:600;">Verify Number</span>'));
+            ? '<span style="color:var(--success);font-weight:700;">Matched &amp; Valid</span>'
+            : (report.aadhaar_check && report.aadhaar_check.conflicting_number
+                ? '<span style="color:var(--danger);font-weight:700;">Conflict (' + EduSysOCR.escapeHtml(report.aadhaar_check.conflicting_number) + ')</span>'
+                : '<span style="color:var(--danger);font-weight:700;">Not Matched</span>');
 
         metricsEl.innerHTML = `
             <div style="padding:10px;border-radius:8px;background:var(--surface);border:1px solid var(--border-color);">
-                <div style="font-size:0.75rem;color:var(--text-secondary);">Name Match</div>
-                <div style="font-size:1.05rem;font-weight:700;color:${report.name_match_pct >= 70 ? 'var(--success)' : 'var(--warning)'};">${report.name_match_pct}%</div>
+                <div style="font-size:0.75rem;color:var(--text-secondary);">Profile Name Match</div>
+                <div style="font-size:1.05rem;font-weight:700;color:${report.name_match_pct >= 60 ? 'var(--success)' : 'var(--danger)'};">${report.name_match_pct}%</div>
             </div>
             <div style="padding:10px;border-radius:8px;background:var(--surface);border:1px solid var(--border-color);">
                 <div style="font-size:0.75rem;color:var(--text-secondary);">Document Clarity</div>
                 <div style="font-size:1.05rem;font-weight:700;">${EduSysOCR.escapeHtml(report.clarity_label)} (${report.clarity_score}%)</div>
             </div>
             <div style="padding:10px;border-radius:8px;background:var(--surface);border:1px solid var(--border-color);">
-                <div style="font-size:0.75rem;color:var(--text-secondary);">Aadhaar Validation</div>
+                <div style="font-size:0.75rem;color:var(--text-secondary);">Aadhaar Match</div>
                 <div style="font-size:0.86rem;margin-top:2px;">${aadhaarStatus}</div>
             </div>
             <div style="padding:10px;border-radius:8px;background:var(--surface);border:1px solid var(--border-color);">
@@ -325,13 +353,17 @@ async function scanVerificationDocuments() {
             </div>
         `;
 
-        textPre.textContent = combinedText.trim() || '(No readable text extracted — please upload a clearer, brighter photo or PDF)';
+        const combinedText = [
+            aadharRes ? ('=== AADHAAR ===\n' + (aadharRes.text || '')) : '',
+            certRes ? ('=== CERTIFICATE ===\n' + (certRes.text || '')) : ''
+        ].filter(Boolean).join('\n\n');
+
+        textPre.textContent = combinedText.trim() || '(No readable text detected — document rejected as unreadable/unrelated)';
         textDetails.style.display = 'block';
 
-        // Request server AI analysis on extracted OCR text inside the page
         if (combinedText.trim().length >= 15) {
             aiBox.style.display = 'block';
-            aiBox.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Running in-website AI verification analysis...';
+            aiBox.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Running document verification analysis...';
             try {
                 const aiRes = await EduSysOCR.requestAiAnalysis('verify.php', {
                     text: combinedText,
@@ -347,11 +379,12 @@ async function scanVerificationDocuments() {
                     report.ai_summary = aiRes.analysis.summary || '';
                     report.ai_key_points = aiRes.analysis.key_points || [];
                     report.ai_gaps = aiRes.analysis.gaps || [];
+                    _lastKycReport = report;
                     document.getElementById('ocr_analysis_json').value = JSON.stringify(report);
                     const gapsHtml = (aiRes.analysis.gaps || []).length
                         ? '<div style="margin-top:6px;color:var(--warning);"><strong>Review Notes:</strong> ' + aiRes.analysis.gaps.map(EduSysOCR.escapeHtml).join(' | ') + '</div>'
                         : '';
-                    aiBox.innerHTML = '<strong><i class="fa-solid fa-wand-magic-sparkles" style="color:var(--primary);"></i> AI Analysis (' + EduSysOCR.escapeHtml(aiRes.analysis.model || 'local') + '):</strong> '
+                    aiBox.innerHTML = '<strong><i class="fa-solid fa-wand-magic-sparkles" style="color:var(--primary);"></i> Verification Analysis:</strong> '
                         + EduSysOCR.escapeHtml(aiRes.analysis.summary) + gapsHtml;
                 } else {
                     aiBox.style.display = 'none';
@@ -361,10 +394,11 @@ async function scanVerificationDocuments() {
             }
         }
     } catch (err) {
-        badgeEl.textContent = 'Scan Error';
+        badgeEl.textContent = 'Check Error';
         badgeEl.className = 'badge badge-danger';
-        statusEl.textContent = err.message || 'OCR failed';
+        statusEl.textContent = err.message || 'Verification failed';
     } finally {
+        _kycScanRunning = false;
         progWrap.style.display = 'none';
         if (btn) btn.disabled = false;
     }
