@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -23,7 +24,11 @@
             --badge-ext: #f3e8ff;
             --badge-ext-text: #7e22ce;
         }
-        * { box-sizing: border-box; }
+
+        * {
+            box-sizing: border-box;
+        }
+
         body {
             margin: 0;
             font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
@@ -31,6 +36,7 @@
             color: var(--text);
             line-height: 1.5;
         }
+
         .topbar {
             position: sticky;
             top: 0;
@@ -45,23 +51,28 @@
             gap: 12px;
             box-shadow: 0 2px 10px rgba(15, 23, 42, 0.15);
         }
+
         .topbar h1 {
             margin: 0;
             font-size: 1.15rem;
             font-weight: 700;
         }
+
         .topbar p {
             margin: 2px 0 0;
             font-size: 0.82rem;
             color: #94a3b8;
         }
+
         .nav-links {
             display: flex;
             flex-wrap: wrap;
             gap: 8px;
             align-items: center;
         }
-        .nav-links a, .btn {
+
+        .nav-links a,
+        .btn {
             display: inline-flex;
             align-items: center;
             gap: 6px;
@@ -74,36 +85,52 @@
             border: 1px solid transparent;
             transition: all 0.15s ease;
         }
+
         .nav-links a {
             color: #e2e8f0;
-            background: rgba(255,255,255,0.08);
+            background: rgba(255, 255, 255, 0.08);
         }
+
         .nav-links a:hover {
-            background: rgba(255,255,255,0.18);
+            background: rgba(255, 255, 255, 0.18);
             color: #fff;
         }
+
         .btn-primary {
             background: var(--accent);
             color: #fff;
         }
-        .btn-primary:hover { background: var(--accent-hover); }
+
+        .btn-primary:hover {
+            background: var(--accent-hover);
+        }
+
         .btn-outline {
             background: var(--surface);
             color: var(--text);
             border-color: var(--border);
         }
-        .btn-outline:hover { background: var(--surface-alt); }
-        .btn-sm { padding: 5px 10px; font-size: 0.78rem; }
+
+        .btn-outline:hover {
+            background: var(--surface-alt);
+        }
+
+        .btn-sm {
+            padding: 5px 10px;
+            font-size: 0.78rem;
+        }
 
         .container {
             max-width: 1480px;
             margin: 0 auto;
             padding: 24px;
         }
+
         .section {
             margin-bottom: 40px;
             scroll-margin-top: 84px;
         }
+
         .section-header {
             display: flex;
             flex-wrap: wrap;
@@ -114,38 +141,45 @@
             padding-bottom: 10px;
             border-bottom: 2px solid var(--border);
         }
+
         .section-header h2 {
             margin: 0;
             font-size: 1.4rem;
             color: var(--text);
         }
+
         .section-header p {
             margin: 4px 0 0;
             color: var(--muted);
             font-size: 0.92rem;
         }
+
         .summary-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
             gap: 14px;
             margin-bottom: 20px;
         }
+
         .stat-card {
             background: var(--surface);
             border: 1px solid var(--border);
             border-radius: 12px;
             padding: 16px;
         }
+
         .stat-card .num {
             font-size: 1.75rem;
             font-weight: 800;
             color: var(--accent);
         }
+
         .stat-card .lbl {
             font-size: 0.85rem;
             color: var(--muted);
             font-weight: 600;
         }
+
         .legend {
             display: flex;
             flex-wrap: wrap;
@@ -156,6 +190,7 @@
             padding: 12px 16px;
             margin-bottom: 24px;
         }
+
         .legend-item {
             display: inline-flex;
             align-items: center;
@@ -165,10 +200,26 @@
             padding: 4px 10px;
             border-radius: 999px;
         }
-        .l-entity { background: var(--badge-entity); color: var(--badge-entity-text); }
-        .l-process { background: var(--badge-process); color: var(--badge-process-text); }
-        .l-store { background: var(--badge-store); color: var(--badge-store-text); }
-        .l-ext { background: var(--badge-ext); color: var(--badge-ext-text); }
+
+        .l-entity {
+            background: var(--badge-entity);
+            color: var(--badge-entity-text);
+        }
+
+        .l-process {
+            background: var(--badge-process);
+            color: var(--badge-process-text);
+        }
+
+        .l-store {
+            background: var(--badge-store);
+            color: var(--badge-store-text);
+        }
+
+        .l-ext {
+            background: var(--badge-ext);
+            color: var(--badge-ext-text);
+        }
 
         .diagram-card {
             background: var(--surface);
@@ -178,6 +229,7 @@
             margin-bottom: 24px;
             box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
         }
+
         .diagram-toolbar {
             background: var(--surface-alt);
             border-bottom: 1px solid var(--border);
@@ -188,48 +240,57 @@
             justify-content: space-between;
             gap: 10px;
         }
+
         .diagram-title {
             font-weight: 700;
             font-size: 1rem;
         }
+
         .diagram-subtitle {
             font-size: 0.8rem;
             color: var(--muted);
         }
+
         .diagram-actions {
             display: flex;
             flex-wrap: wrap;
             gap: 6px;
         }
+
         .diagram-viewport {
             padding: 20px;
             overflow: auto;
             background: #ffffff;
             min-height: 220px;
         }
+
         .diagram-viewport svg {
             max-width: none !important;
             height: auto;
             transform-origin: top left;
             transition: transform 0.15s ease;
         }
+
         .diagram-viewport svg .edgeLabel rect.background {
             fill: #ffffff !important;
             opacity: 1 !important;
             stroke: #cbd5e1 !important;
             stroke-width: 1px !important;
         }
+
         .diagram-viewport svg .edgeLabel text,
         .diagram-viewport svg .edgeLabel tspan {
             fill: #0f172a !important;
             font-weight: 600 !important;
         }
+
         .l2-toc {
             display: flex;
             flex-wrap: wrap;
             gap: 8px;
             margin-bottom: 18px;
         }
+
         .l2-toc a {
             text-decoration: none;
             background: var(--surface);
@@ -240,10 +301,12 @@
             font-size: 0.83rem;
             font-weight: 600;
         }
+
         .l2-toc a:hover {
             border-color: var(--accent);
             color: var(--accent);
         }
+
         table.ref-table {
             width: 100%;
             border-collapse: collapse;
@@ -253,16 +316,20 @@
             overflow: hidden;
             font-size: 0.86rem;
         }
-        table.ref-table th, table.ref-table td {
+
+        table.ref-table th,
+        table.ref-table td {
             border-bottom: 1px solid var(--border);
             padding: 9px 12px;
             text-align: left;
             vertical-align: top;
         }
+
         table.ref-table th {
             background: var(--surface-alt);
             font-weight: 700;
         }
+
         .toast {
             position: fixed;
             bottom: 20px;
@@ -278,21 +345,30 @@
             transition: opacity 0.2s ease;
             z-index: 200;
         }
-        .toast.show { opacity: 1; }
+
+        .toast.show {
+            opacity: 1;
+        }
+
         @page {
             size: A4 portrait;
             margin: 0mm;
         }
+
         @page portraitPage {
             size: A4 portrait;
             margin: 0mm;
         }
+
         @page landscapePage {
             size: A4 landscape;
             margin: 0mm;
         }
+
         @media print {
-            html, body {
+
+            html,
+            body {
                 background: #ffffff !important;
                 color: #000000 !important;
                 margin: 0 !important;
@@ -300,9 +376,29 @@
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
             }
-            .topbar, .diagram-actions, .l2-toc, .diagram-subtitle, .section-header .btn { display: none !important; }
-            .container { max-width: 100% !important; padding: 12mm 14mm !important; margin: 0 !important; background: #ffffff !important; }
-            .section-header { border: none !important; background: transparent !important; padding: 0 0 6px !important; margin: 0 0 8px !important; }
+
+            .topbar,
+            .diagram-actions,
+            .l2-toc,
+            .diagram-subtitle,
+            .section-header .btn {
+                display: none !important;
+            }
+
+            .container {
+                max-width: 100% !important;
+                padding: 12mm 14mm !important;
+                margin: 0 !important;
+                background: #ffffff !important;
+            }
+
+            .section-header {
+                border: none !important;
+                background: transparent !important;
+                padding: 0 0 6px !important;
+                margin: 0 0 8px !important;
+            }
+
             .diagram-card {
                 break-inside: avoid;
                 page-break-inside: avoid;
@@ -317,6 +413,7 @@
                 box-sizing: border-box !important;
                 overflow: visible !important;
             }
+
             .diagram-toolbar {
                 background: transparent !important;
                 border: none !important;
@@ -324,18 +421,22 @@
                 margin: 0 !important;
                 display: block !important;
             }
+
             .diagram-title {
                 font-size: 15pt !important;
                 font-weight: 700 !important;
                 color: #000000 !important;
                 text-align: center !important;
             }
+
             .diagram-card.pdf-portrait {
                 page: portraitPage;
             }
+
             .diagram-card.pdf-landscape {
                 page: landscapePage;
             }
+
             .diagram-viewport {
                 overflow: visible !important;
                 background: #ffffff !important;
@@ -344,6 +445,7 @@
                 margin: 0 !important;
                 min-height: 0 !important;
             }
+
             .diagram-viewport svg {
                 display: block !important;
                 margin: 0 auto !important;
@@ -353,12 +455,14 @@
                 max-height: 254mm !important;
                 height: auto !important;
             }
+
             .diagram-card.pdf-landscape .diagram-viewport svg {
                 max-height: 168mm !important;
             }
         }
     </style>
 </head>
+
 <body>
     <header class="topbar">
         <div>
@@ -378,20 +482,40 @@
     <main class="container">
         <section id="overview" class="section">
             <div class="summary-grid">
-                <div class="stat-card"><div class="num">10</div><div class="lbl">External Entities &amp; APIs</div></div>
-                <div class="stat-card"><div class="num">9</div><div class="lbl">Level 1 Processes (1.0–9.0)</div></div>
-                <div class="stat-card"><div class="num">36</div><div class="lbl">Level 2 Subprocesses (1.1–9.4)</div></div>
-                <div class="stat-card"><div class="num">58</div><div class="lbl">Normalized MySQL Tables (D1–D58)</div></div>
+                <div class="stat-card">
+                    <div class="num">10</div>
+                    <div class="lbl">External Entities &amp; APIs</div>
+                </div>
+                <div class="stat-card">
+                    <div class="num">9</div>
+                    <div class="lbl">Level 1 Processes (1.0–9.0)</div>
+                </div>
+                <div class="stat-card">
+                    <div class="num">36</div>
+                    <div class="lbl">Level 2 Subprocesses (1.1–9.4)</div>
+                </div>
+                <div class="stat-card">
+                    <div class="num">58</div>
+                    <div class="lbl">Normalized MySQL Tables (D1–D58)</div>
+                </div>
             </div>
             <div class="legend">
-                <span class="legend-item" style="background:#e0e7ff;color:#3730a3;border:1px solid #4f46e5;">Guest / Visitor (Indigo Flow)</span>
-                <span class="legend-item" style="background:#dbeafe;color:#075985;border:1px solid #0284c7;">Student (Blue Flow)</span>
-                <span class="legend-item" style="background:#dcfce7;color:#065f46;border:1px solid #059669;">Teacher (Green Flow)</span>
-                <span class="legend-item" style="background:#ede9fe;color:#5b21b6;border:1px solid #7c3aed;">Parent (Purple Flow)</span>
-                <span class="legend-item" style="background:#fee2e2;color:#991b1b;border:1px solid #dc2626;">Administrator (Red Flow)</span>
-                <span class="legend-item" style="background:#ccfbf1;color:#134e4a;border:1px solid #0f766e;">Process ↔ Store (Teal Flow)</span>
-                <span class="legend-item" style="background:#fef3c7;color:#78350f;border:1px solid #b45309;">MySQL Data Store (D1–D58)</span>
-                <span class="legend-item" style="background:#ffedd5;color:#9a3412;border:1px solid #d97706;">External AI / OCR / WebRTC / Maps / Print (Orange Flow)</span>
+                <span class="legend-item" style="background:#ffffff;color:#3730a3;border:2px solid #4f46e5;">Guest /
+                    Visitor (Indigo Flow)</span>
+                <span class="legend-item" style="background:#ffffff;color:#075985;border:2px solid #0284c7;">Student
+                    (Blue Flow)</span>
+                <span class="legend-item" style="background:#ffffff;color:#065f46;border:2px solid #059669;">Teacher
+                    (Green Flow)</span>
+                <span class="legend-item" style="background:#ffffff;color:#5b21b6;border:2px solid #7c3aed;">Parent
+                    (Purple Flow)</span>
+                <span class="legend-item"
+                    style="background:#ffffff;color:#991b1b;border:2px solid #dc2626;">Administrator (Red Flow)</span>
+                <span class="legend-item" style="background:#ffffff;color:#134e4a;border:2px solid #0f766e;">Process ↔
+                    Store (Teal Flow)</span>
+                <span class="legend-item" style="background:#ffffff;color:#78350f;border:2px solid #b45309;">MySQL Data
+                    Store (D1–D58)</span>
+                <span class="legend-item" style="background:#ffffff;color:#9a3412;border:2px solid #d97706;">External AI
+                    / OCR / WebRTC / Maps / Print (Orange Flow)</span>
             </div>
         </section>
 
@@ -400,24 +524,30 @@
             <div class="section-header">
                 <div>
                     <h2>1. DFD Level 0 – Context Diagram (Process 0.0)</h2>
-                    <p>Top-level boundary between EduSys and all 5 human roles plus 5 external APIs and client-side AI/OCR/WebRTC engines.</p>
+                    <p>Top-level boundary between EduSys and all 5 human roles plus 4 external AI/OCR/WebRTC/ML engines.
+                    </p>
                 </div>
-                <button class="btn btn-primary" onclick="exportPDF('level-0', 'EduSys_DFD_Level_0_Only')"><i style="font-style:normal;">&#128196;</i> Download Level 0 PDF</button>
+                <button class="btn btn-primary" onclick="exportPDF('level-0', 'EduSys_DFD_Level_0_Only')"><i
+                        style="font-style:normal;">&#128196;</i> Download Level 0 PDF</button>
             </div>
             <div class="diagram-card" data-diagram-id="dfd-level-0" data-filename="EduSys_DFD_Level_0_Context">
                 <div class="diagram-toolbar">
                     <div>
                         <div class="diagram-title">0.0 EduSys Tuition, Live Learning &amp; AI Management System</div>
-                        <div class="diagram-subtitle">Context Diagram · All External Entities, APIs &amp; Bidirectional Data Flows</div>
+                        <div class="diagram-subtitle">Context Diagram · All External Entities, APIs &amp; Bidirectional
+                            Data Flows</div>
                     </div>
                     <div class="diagram-actions">
-                        <button class="btn btn-outline btn-sm" onclick="zoomDiagram('dfd-level-0', -0.15)">Zoom -</button>
-                        <button class="btn btn-outline btn-sm" onclick="zoomDiagram('dfd-level-0', 0.15)">Zoom +</button>
+                        <button class="btn btn-outline btn-sm" onclick="zoomDiagram('dfd-level-0', -0.15)">Zoom
+                            -</button>
+                        <button class="btn btn-outline btn-sm" onclick="zoomDiagram('dfd-level-0', 0.15)">Zoom
+                            +</button>
                         <button class="btn btn-outline btn-sm" onclick="resetZoom('dfd-level-0')">Reset</button>
                         <button class="btn btn-outline btn-sm" onclick="copyMermaid('dfd-level-0')">Copy Source</button>
                         <button class="btn btn-outline btn-sm" onclick="exportSVG('dfd-level-0')">Download SVG</button>
                         <button class="btn btn-outline btn-sm" onclick="exportPNG('dfd-level-0')">Download PNG</button>
-                        <button class="btn btn-primary btn-sm" onclick="exportPDF('level-0', 'EduSys_DFD_Level_0_Only')">Download PDF</button>
+                        <button class="btn btn-primary btn-sm"
+                            onclick="exportPDF('level-0', 'EduSys_DFD_Level_0_Only')">Download PDF</button>
                     </div>
                 </div>
                 <div class="diagram-viewport" id="vp-dfd-level-0">
@@ -431,11 +561,16 @@
             <div class="section-header">
                 <div>
                     <h2>2. DFD Level 1 – System Overview &amp; Role-Based Splits</h2>
-                    <p>Full unified Level 1 system diagram (Processes 1.0–9.0 across all 58 tables) plus 5 readable role-based Level 1 views (1A–1E).</p>
+                    <p>Full unified Level 1 system diagram (Processes 1.0–9.0 across all 58 tables) plus 5 readable
+                        role-based Level 1 views (1A–1E).</p>
                 </div>
                 <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                    <button class="btn btn-outline" onclick="exportPDF('card-dfd-level-1', 'EduSys_DFD_Level_1_Full')"><i style="font-style:normal;">&#128196;</i> Download Full Level 1 PDF</button>
-                    <button class="btn btn-primary" onclick="exportPDF('level-1-splits', 'EduSys_DFD_Level_1_All_5_Roles')"><i style="font-style:normal;">&#128196;</i> Download All 5 Role Splits PDF</button>
+                    <button class="btn btn-outline"
+                        onclick="exportPDF('card-dfd-level-1', 'EduSys_DFD_Level_1_Full')"><i
+                            style="font-style:normal;">&#128196;</i> Download Full Level 1 PDF</button>
+                    <button class="btn btn-primary"
+                        onclick="exportPDF('level-1-splits', 'EduSys_DFD_Level_1_All_5_Roles')"><i
+                            style="font-style:normal;">&#128196;</i> Download All 5 Role Splits PDF</button>
                 </div>
             </div>
 
@@ -448,20 +583,26 @@
                 <a href="#l1-admin">1E: Administrator</a>
             </div>
 
-            <div class="diagram-card" id="card-dfd-level-1" data-diagram-id="dfd-level-1" data-filename="EduSys_DFD_Level_1_System">
+            <div class="diagram-card" id="card-dfd-level-1" data-diagram-id="dfd-level-1"
+                data-filename="EduSys_DFD_Level_1_System">
                 <div class="diagram-toolbar">
                     <div>
-                        <div class="diagram-title">Level 1 Full System Architecture – All 9 Processes &amp; 58 Data Stores</div>
-                        <div class="diagram-subtitle">Complete unified DFD Level 1 · Use Zoom +/- or Download PDF/SVG</div>
+                        <div class="diagram-title">Level 1 Full System Architecture – All 9 Processes &amp; 58 Data
+                            Stores</div>
+                        <div class="diagram-subtitle">Complete unified DFD Level 1 · Use Zoom +/- or Download PDF/SVG
+                        </div>
                     </div>
                     <div class="diagram-actions">
-                        <button class="btn btn-outline btn-sm" onclick="zoomDiagram('dfd-level-1', -0.15)">Zoom -</button>
-                        <button class="btn btn-outline btn-sm" onclick="zoomDiagram('dfd-level-1', 0.15)">Zoom +</button>
+                        <button class="btn btn-outline btn-sm" onclick="zoomDiagram('dfd-level-1', -0.15)">Zoom
+                            -</button>
+                        <button class="btn btn-outline btn-sm" onclick="zoomDiagram('dfd-level-1', 0.15)">Zoom
+                            +</button>
                         <button class="btn btn-outline btn-sm" onclick="resetZoom('dfd-level-1')">Reset</button>
                         <button class="btn btn-outline btn-sm" onclick="copyMermaid('dfd-level-1')">Copy Source</button>
                         <button class="btn btn-outline btn-sm" onclick="exportSVG('dfd-level-1')">Download SVG</button>
                         <button class="btn btn-outline btn-sm" onclick="exportPNG('dfd-level-1')">Download PNG</button>
-                        <button class="btn btn-primary btn-sm" onclick="exportPDF('card-dfd-level-1', 'EduSys_DFD_Level_1_Full')">Download PDF</button>
+                        <button class="btn btn-primary btn-sm"
+                            onclick="exportPDF('card-dfd-level-1', 'EduSys_DFD_Level_1_Full')">Download PDF</button>
                     </div>
                 </div>
                 <div class="diagram-viewport" id="vp-dfd-level-1">
@@ -477,9 +618,11 @@
             <div class="section-header">
                 <div>
                     <h2>3. DFD Level 2 – Detailed Subprocess Diagrams (1.0 through 9.0)</h2>
-                    <p>Each Level 1 process expanded into its atomic PHP/JS/ML subprocesses and exact MySQL table interactions.</p>
+                    <p>Each Level 1 process expanded into its atomic PHP/JS/ML subprocesses and exact MySQL table
+                        interactions.</p>
                 </div>
-                <button class="btn btn-primary" onclick="exportPDF('level-2', 'EduSys_DFD_Level_2_Only')"><i style="font-style:normal;">&#128196;</i> Download Level 2 PDF</button>
+                <button class="btn btn-primary" onclick="exportPDF('level-2', 'EduSys_DFD_Level_2_Only')"><i
+                        style="font-style:normal;">&#128196;</i> Download Level 2 PDF</button>
             </div>
 
             <div class="l2-toc">
@@ -488,7 +631,7 @@
                 <a href="#l2-p3">3.0 Live Class &amp; WebRTC</a>
                 <a href="#l2-p4">4.0 Attendance &amp; Assignment OCR</a>
                 <a href="#l2-p5">5.0 Exams, Quizzes &amp; Aptitude</a>
-                <a href="#l2-p6">6.0 Fees, 70/30 Split &amp; Salary</a>
+                <a href="#l2-p6">6.0 Fees, Earnings &amp; Salary</a>
                 <a href="#l2-p7">7.0 Chat, Notices &amp; PTM</a>
                 <a href="#l2-p8">8.0 AI Chatbot &amp; XGBoost ML</a>
                 <a href="#l2-p9">9.0 Admin Control &amp; Search</a>
@@ -502,7 +645,8 @@
             <div class="section-header">
                 <div>
                     <h2>4. Complete 58-Table Data Store Consistency Mapping (D1–D58)</h2>
-                    <p>Exact mapping from live EduSys MySQL schema &amp; runtime tables to DFD Level 1 and Level 2 processes.</p>
+                    <p>Exact mapping from live EduSys MySQL schema &amp; runtime tables to DFD Level 1 and Level 2
+                        processes.</p>
                 </div>
             </div>
             <table class="ref-table">
@@ -515,64 +659,354 @@
                     </tr>
                 </thead>
                 <tbody>
-                    <tr><td>D1</td><td><code>admission_requests</code></td><td>Student online batch join requests &amp; approval status</td><td>2.2</td></tr>
-                    <tr><td>D2</td><td><code>ai_chat_logs</code></td><td>Chatbot &amp; OCR/AI prompt telemetry, provider, tokens &amp; latency</td><td>4.4, 8.1, 8.2</td></tr>
-                    <tr><td>D3</td><td><code>ai_predictions</code></td><td>Stored XGBoost student performance score, grade &amp; risk level</td><td>8.4</td></tr>
-                    <tr><td>D4</td><td><code>ai_settings</code></td><td>Active LLM provider keys (Groq/Gemini/DeepSeek/OpenAI) &amp; prompts</td><td>8.1, 8.2</td></tr>
-                    <tr><td>D5</td><td><code>aptitude_answers</code></td><td>Student item-level responses to aptitude test questions</td><td>5.4</td></tr>
-                    <tr><td>D6</td><td><code>aptitude_questions</code></td><td>Aptitude &amp; reasoning test bank</td><td>5.4</td></tr>
-                    <tr><td>D7</td><td><code>aptitude_results</code></td><td>Computed aptitude scores &amp; proficiency breakdown</td><td>5.4</td></tr>
-                    <tr><td>D8</td><td><code>assignments</code></td><td>Teacher homework prompts, batch links &amp; due dates</td><td>4.3, 4.4</td></tr>
-                    <tr><td>D9</td><td><code>attendance</code></td><td>Daily per-batch student attendance status (Present/Absent/Late)</td><td>4.1, 8.3</td></tr>
-                    <tr><td>D10</td><td><code>batch_students</code></td><td>Many-to-many student-batch enrollment mappings</td><td>2.1, 2.2, 4.1</td></tr>
-                    <tr><td>D11</td><td><code>batches</code></td><td>Class batches linked to subjects, teachers &amp; fee rules</td><td>2.1, 3.1, 5.1, 9.1, 9.3</td></tr>
-                    <tr><td>D12</td><td><code>bookmarks</code></td><td>Student saved study material bookmarks</td><td>4.2</td></tr>
-                    <tr><td>D13</td><td><code>complaints</code></td><td>Student, parent &amp; teacher raised complaints &amp; resolution status</td><td>7.4, 9.4</td></tr>
-                    <tr><td>D14</td><td><code>doubts</code></td><td>Asynchronous academic doubts &amp; teacher replies</td><td>7.3</td></tr>
-                    <tr><td>D15</td><td><code>exam_attendance</code></td><td>Attendance status recorded per scheduled exam</td><td>5.1</td></tr>
-                    <tr><td>D16</td><td><code>exams</code></td><td>Exam/quiz definitions, total marks, dates &amp; batch scope</td><td>5.1, 5.2, 5.3</td></tr>
-                    <tr><td>D17</td><td><code>fee_collections</code></td><td>Bulk/batch monthly fee billing campaigns &amp; progress targets</td><td>6.1</td></tr>
-                    <tr><td>D18</td><td><code>fee_settings</code></td><td>Auto-monthly billing flag, default fee amount &amp; due day</td><td>6.1, 9.4</td></tr>
-                    <tr><td>D19</td><td><code>feedback</code></td><td>Platform &amp; course ratings/comments from users</td><td>7.4, 9.4</td></tr>
-                    <tr><td>D20</td><td><code>fees</code></td><td>Student fee invoices, payment methods, TXN IDs &amp; 70/30 splits</td><td>6.1, 6.2, 6.3, 9.1</td></tr>
-                    <tr><td>D21</td><td><code>forum_posts</code></td><td>Student discussion forum topics</td><td>7.3</td></tr>
-                    <tr><td>D22</td><td><code>forum_replies</code></td><td>Threaded replies on discussion forum posts</td><td>7.3</td></tr>
-                    <tr><td>D23</td><td><code>helpdesk_tickets</code></td><td>Support tickets &amp; admin support responses</td><td>7.4, 9.4</td></tr>
-                    <tr><td>D24</td><td><code>live_attendance</code></td><td>Live join/leave timestamps &amp; MediaPipe attention telemetry</td><td>3.2, 3.4, 8.3, 9.1</td></tr>
-                    <tr><td>D25</td><td><code>live_classes</code></td><td>Scheduled &amp; active WebRTC live classroom sessions</td><td>3.1, 3.2, 9.1, 9.3</td></tr>
-                    <tr><td>D26</td><td><code>live_doubt_replies</code></td><td>Replies posted during live sessions on student doubts</td><td>3.3</td></tr>
-                    <tr><td>D27</td><td><code>live_doubts</code></td><td>Real-time questions raised inside active live classes</td><td>3.3</td></tr>
-                    <tr><td>D28</td><td><code>live_messages</code></td><td>In-room live chat messages during live sessions</td><td>3.3</td></tr>
-                    <tr><td>D29</td><td><code>messages</code></td><td>1-to-1 cross-role direct messages &amp; read receipts</td><td>7.1</td></tr>
-                    <tr><td>D30</td><td><code>notices</code></td><td>Admin &amp; teacher announcements targeted by role/batch</td><td>7.2</td></tr>
-                    <tr><td>D31</td><td><code>notifications</code></td><td>Real-time badge &amp; alert center entries with read tracking</td><td>1.4, 2.2, 2.3, 2.4, 3.1, 4.3, 6.1, 6.2, 6.4, 7.1, 7.2, 7.4, 8.4, 9.2</td></tr>
-                    <tr><td>D32</td><td><code>offline_batch_requests</code></td><td>Student join requests for nearby offline tuition batches</td><td>2.3</td></tr>
-                    <tr><td>D33</td><td><code>offline_batches</code></td><td>Local physical tuition seat capacity, timings &amp; fees</td><td>2.3</td></tr>
-                    <tr><td>D34</td><td><code>packages</code></td><td>Teacher 1-to-1 / course subscription packages</td><td>2.4</td></tr>
-                    <tr><td>D35</td><td><code>parent_students</code></td><td>Verified parent-to-child linkage &amp; relationship mapping</td><td>1.1, 1.4</td></tr>
-                    <tr><td>D36</td><td><code>payout_requests</code></td><td>Teacher payout requests &amp; settlement metadata</td><td>6.4</td></tr>
-                    <tr><td>D37</td><td><code>ptm_requests</code></td><td>Parent-Teacher Meeting schedules, room links &amp; approvals</td><td>7.4</td></tr>
-                    <tr><td>D38</td><td><code>recordings</code></td><td>Chunked &amp; full recorded WebM/MP4 live session videos</td><td>3.3</td></tr>
-                    <tr><td>D39</td><td><code>results</code></td><td>Graded exam scores, percentages &amp; remarks per student</td><td>5.3, 8.3, 9.1</td></tr>
-                    <tr><td>D40</td><td><code>salary</code></td><td>Teacher earnings (base + 70% fee share credits) &amp; payment state</td><td>6.3, 6.4, 9.1</td></tr>
-                    <tr><td>D41</td><td><code>salary_requests</code></td><td>Teacher salary advance/disbursement requests</td><td>6.4</td></tr>
-                    <tr><td>D42</td><td><code>schedules</code></td><td>Weekly batch timetable slots, rooms &amp; timings</td><td>2.1</td></tr>
-                    <tr><td>D43</td><td><code>session_bookings</code></td><td>1-to-1 private tuition bookings &amp; session room status</td><td>2.4, 3.4</td></tr>
-                    <tr><td>D44</td><td><code>session_peers</code></td><td>Active peers in 1-to-1 private WebRTC room</td><td>3.4</td></tr>
-                    <tr><td>D45</td><td><code>session_signals</code></td><td>SDP offers/answers &amp; ICE candidates for 1-to-1 sessions</td><td>3.4</td></tr>
-                    <tr><td>D46</td><td><code>students</code></td><td>Student roll numbers, grade, parent links &amp; academic profile</td><td>1.1, 1.4, 4.1, 5.3, 8.3, 9.1, 9.3, 9.4</td></tr>
-                    <tr><td>D47</td><td><code>study_materials</code></td><td>Uploaded PDFs, slides, videos &amp; external resource links</td><td>4.2, 9.3</td></tr>
-                    <tr><td>D48</td><td><code>subjects</code></td><td>Academic subject catalog &amp; codes</td><td>2.1, 4.2, 5.1, 9.3</td></tr>
-                    <tr><td>D49</td><td><code>submissions</code></td><td>Student uploaded assignment files, text, OCR review &amp; marks</td><td>4.3, 4.4, 8.3</td></tr>
-                    <tr><td>D50</td><td><code>teacher_attendance</code></td><td>Daily teacher attendance records managed by Admin</td><td>4.1</td></tr>
-                    <tr><td>D51</td><td><code>teacher_locations</code></td><td>Teacher geolocation lat/lng &amp; offline teaching availability</td><td>2.3</td></tr>
-                    <tr><td>D52</td><td><code>teachers</code></td><td>Teacher qualification, Aadhaar, docs, OCR report &amp; KYC status</td><td>1.1, 1.3, 6.3, 9.1, 9.2, 9.3</td></tr>
-                    <tr><td>D53</td><td><code>test_attempts</code></td><td>Student online quiz scores, submitted answers &amp; timestamps</td><td>5.2, 8.3</td></tr>
-                    <tr><td>D54</td><td><code>test_questions</code></td><td>MCQ questions, options &amp; correct keys for online exams</td><td>5.2</td></tr>
-                    <tr><td>D55</td><td><code>transactions</code></td><td>Immutable payment &amp; payout audit log with UTR/TXN IDs</td><td>6.2, 6.4</td></tr>
-                    <tr><td>D56</td><td><code>users</code></td><td>Core auth credentials, role, avatar, name &amp; active status</td><td>1.1, 1.2, 1.3, 1.4, 7.1, 8.1, 9.1, 9.2, 9.3</td></tr>
-                    <tr><td>D57</td><td><code>webrtc_peers</code></td><td>Active teacher/student peer IDs inside live batch classrooms</td><td>3.2</td></tr>
-                    <tr><td>D58</td><td><code>webrtc_signals</code></td><td>SDP offers/answers &amp; ICE signaling queue for live classes</td><td>3.2</td></tr>
+                    <tr>
+                        <td>D1</td>
+                        <td><code>admission_requests</code></td>
+                        <td>Student online batch join requests &amp; approval status</td>
+                        <td>2.2</td>
+                    </tr>
+                    <tr>
+                        <td>D2</td>
+                        <td><code>ai_chat_logs</code></td>
+                        <td>Chatbot &amp; OCR/AI prompt telemetry, provider, tokens &amp; latency</td>
+                        <td>4.4, 8.1, 8.2</td>
+                    </tr>
+                    <tr>
+                        <td>D3</td>
+                        <td><code>ai_predictions</code></td>
+                        <td>Stored XGBoost student performance score, grade &amp; risk level</td>
+                        <td>8.4</td>
+                    </tr>
+                    <tr>
+                        <td>D4</td>
+                        <td><code>ai_settings</code></td>
+                        <td>Active LLM provider keys &amp; system prompts</td>
+                        <td>8.1, 8.2</td>
+                    </tr>
+                    <tr>
+                        <td>D5</td>
+                        <td><code>aptitude_answers</code></td>
+                        <td>Student item-level responses to aptitude test questions</td>
+                        <td>5.4</td>
+                    </tr>
+                    <tr>
+                        <td>D6</td>
+                        <td><code>aptitude_questions</code></td>
+                        <td>Aptitude &amp; reasoning test bank</td>
+                        <td>5.4</td>
+                    </tr>
+                    <tr>
+                        <td>D7</td>
+                        <td><code>aptitude_results</code></td>
+                        <td>Computed aptitude scores &amp; proficiency breakdown</td>
+                        <td>5.4</td>
+                    </tr>
+                    <tr>
+                        <td>D8</td>
+                        <td><code>assignments</code></td>
+                        <td>Teacher homework prompts, batch links &amp; due dates</td>
+                        <td>4.3, 4.4</td>
+                    </tr>
+                    <tr>
+                        <td>D9</td>
+                        <td><code>attendance</code></td>
+                        <td>Daily per-batch student attendance status (Present/Absent/Late)</td>
+                        <td>4.1, 8.3</td>
+                    </tr>
+                    <tr>
+                        <td>D10</td>
+                        <td><code>batch_students</code></td>
+                        <td>Many-to-many student-batch enrollment mappings</td>
+                        <td>2.1, 2.2, 4.1</td>
+                    </tr>
+                    <tr>
+                        <td>D11</td>
+                        <td><code>batches</code></td>
+                        <td>Class batches linked to subjects, teachers &amp; fee rules</td>
+                        <td>2.1, 3.1, 5.1, 9.1, 9.3</td>
+                    </tr>
+                    <tr>
+                        <td>D12</td>
+                        <td><code>bookmarks</code></td>
+                        <td>Student saved study material bookmarks</td>
+                        <td>4.2</td>
+                    </tr>
+                    <tr>
+                        <td>D13</td>
+                        <td><code>complaints</code></td>
+                        <td>Student, parent &amp; teacher raised complaints &amp; resolution status</td>
+                        <td>7.4, 9.4</td>
+                    </tr>
+                    <tr>
+                        <td>D14</td>
+                        <td><code>doubts</code></td>
+                        <td>Asynchronous academic doubts &amp; teacher replies</td>
+                        <td>7.3</td>
+                    </tr>
+                    <tr>
+                        <td>D15</td>
+                        <td><code>exam_attendance</code></td>
+                        <td>Attendance status recorded per scheduled exam</td>
+                        <td>5.1</td>
+                    </tr>
+                    <tr>
+                        <td>D16</td>
+                        <td><code>exams</code></td>
+                        <td>Exam/quiz definitions, total marks, dates &amp; batch scope</td>
+                        <td>5.1, 5.2, 5.3</td>
+                    </tr>
+                    <tr>
+                        <td>D17</td>
+                        <td><code>fee_collections</code></td>
+                        <td>Bulk/batch monthly fee billing campaigns &amp; progress targets</td>
+                        <td>6.1</td>
+                    </tr>
+                    <tr>
+                        <td>D18</td>
+                        <td><code>fee_settings</code></td>
+                        <td>Auto-monthly billing flag, default fee amount &amp; due day</td>
+                        <td>6.1, 9.4</td>
+                    </tr>
+                    <tr>
+                        <td>D19</td>
+                        <td><code>feedback</code></td>
+                        <td>Platform &amp; course ratings/comments from users</td>
+                        <td>7.4, 9.4</td>
+                    </tr>
+                    <tr>
+                        <td>D20</td>
+                        <td><code>fees</code></td>
+                        <td>Student fee invoices, payment methods, TXN IDs &amp; revenue splits</td>
+                        <td>6.1, 6.2, 6.3, 9.1</td>
+                    </tr>
+                    <tr>
+                        <td>D21</td>
+                        <td><code>forum_posts</code></td>
+                        <td>Student discussion forum topics</td>
+                        <td>7.3</td>
+                    </tr>
+                    <tr>
+                        <td>D22</td>
+                        <td><code>forum_replies</code></td>
+                        <td>Threaded replies on discussion forum posts</td>
+                        <td>7.3</td>
+                    </tr>
+                    <tr>
+                        <td>D23</td>
+                        <td><code>helpdesk_tickets</code></td>
+                        <td>Support tickets &amp; admin support responses</td>
+                        <td>7.4, 9.4</td>
+                    </tr>
+                    <tr>
+                        <td>D24</td>
+                        <td><code>live_attendance</code></td>
+                        <td>Live join/leave timestamps &amp; MediaPipe attention telemetry</td>
+                        <td>3.2, 3.4, 8.3, 9.1</td>
+                    </tr>
+                    <tr>
+                        <td>D25</td>
+                        <td><code>live_classes</code></td>
+                        <td>Scheduled &amp; active WebRTC live classroom sessions</td>
+                        <td>3.1, 3.2, 9.1, 9.3</td>
+                    </tr>
+                    <tr>
+                        <td>D26</td>
+                        <td><code>live_doubt_replies</code></td>
+                        <td>Replies posted during live sessions on student doubts</td>
+                        <td>3.3</td>
+                    </tr>
+                    <tr>
+                        <td>D27</td>
+                        <td><code>live_doubts</code></td>
+                        <td>Real-time questions raised inside active live classes</td>
+                        <td>3.3</td>
+                    </tr>
+                    <tr>
+                        <td>D28</td>
+                        <td><code>live_messages</code></td>
+                        <td>In-room live chat messages during live sessions</td>
+                        <td>3.3</td>
+                    </tr>
+                    <tr>
+                        <td>D29</td>
+                        <td><code>messages</code></td>
+                        <td>1-to-1 cross-role direct messages &amp; read receipts</td>
+                        <td>7.1</td>
+                    </tr>
+                    <tr>
+                        <td>D30</td>
+                        <td><code>notices</code></td>
+                        <td>Admin &amp; teacher announcements targeted by role/batch</td>
+                        <td>7.2</td>
+                    </tr>
+                    <tr>
+                        <td>D31</td>
+                        <td><code>notifications</code></td>
+                        <td>Real-time badge &amp; alert center entries with read tracking</td>
+                        <td>1.4, 2.2, 2.3, 2.4, 3.1, 4.3, 6.1, 6.2, 6.4, 7.1, 7.2, 7.4, 8.4, 9.2</td>
+                    </tr>
+                    <tr>
+                        <td>D32</td>
+                        <td><code>offline_batch_requests</code></td>
+                        <td>Student join requests for nearby offline tuition batches</td>
+                        <td>2.3</td>
+                    </tr>
+                    <tr>
+                        <td>D33</td>
+                        <td><code>offline_batches</code></td>
+                        <td>Local physical tuition seat capacity, timings &amp; fees</td>
+                        <td>2.3</td>
+                    </tr>
+                    <tr>
+                        <td>D34</td>
+                        <td><code>packages</code></td>
+                        <td>Teacher 1-to-1 / course subscription packages</td>
+                        <td>2.4</td>
+                    </tr>
+                    <tr>
+                        <td>D35</td>
+                        <td><code>parent_students</code></td>
+                        <td>Verified parent-to-child linkage &amp; relationship mapping</td>
+                        <td>1.1, 1.4</td>
+                    </tr>
+                    <tr>
+                        <td>D36</td>
+                        <td><code>payout_requests</code></td>
+                        <td>Teacher payout requests &amp; settlement metadata</td>
+                        <td>6.4</td>
+                    </tr>
+                    <tr>
+                        <td>D37</td>
+                        <td><code>ptm_requests</code></td>
+                        <td>Parent-Teacher Meeting schedules, room links &amp; approvals</td>
+                        <td>7.4</td>
+                    </tr>
+                    <tr>
+                        <td>D38</td>
+                        <td><code>recordings</code></td>
+                        <td>Chunked &amp; full recorded WebM/MP4 live session videos</td>
+                        <td>3.3</td>
+                    </tr>
+                    <tr>
+                        <td>D39</td>
+                        <td><code>results</code></td>
+                        <td>Graded exam scores, percentages &amp; remarks per student</td>
+                        <td>5.3, 8.3, 9.1</td>
+                    </tr>
+                    <tr>
+                        <td>D40</td>
+                        <td><code>salary</code></td>
+                        <td>Teacher earnings (base + fee earnings credits) &amp; payment state</td>
+                        <td>6.3, 6.4, 9.1</td>
+                    </tr>
+                    <tr>
+                        <td>D41</td>
+                        <td><code>salary_requests</code></td>
+                        <td>Teacher salary advance/disbursement requests</td>
+                        <td>6.4</td>
+                    </tr>
+                    <tr>
+                        <td>D42</td>
+                        <td><code>schedules</code></td>
+                        <td>Weekly batch timetable slots, rooms &amp; timings</td>
+                        <td>2.1</td>
+                    </tr>
+                    <tr>
+                        <td>D43</td>
+                        <td><code>session_bookings</code></td>
+                        <td>1-to-1 private tuition bookings &amp; session room status</td>
+                        <td>2.4, 3.4</td>
+                    </tr>
+                    <tr>
+                        <td>D44</td>
+                        <td><code>session_peers</code></td>
+                        <td>Active peers in 1-to-1 private WebRTC room</td>
+                        <td>3.4</td>
+                    </tr>
+                    <tr>
+                        <td>D45</td>
+                        <td><code>session_signals</code></td>
+                        <td>SDP offers/answers &amp; ICE candidates for 1-to-1 sessions</td>
+                        <td>3.4</td>
+                    </tr>
+                    <tr>
+                        <td>D46</td>
+                        <td><code>students</code></td>
+                        <td>Student roll numbers, grade, parent links &amp; academic profile</td>
+                        <td>1.1, 1.4, 4.1, 5.3, 8.3, 9.1, 9.3, 9.4</td>
+                    </tr>
+                    <tr>
+                        <td>D47</td>
+                        <td><code>study_materials</code></td>
+                        <td>Uploaded PDFs, slides, videos &amp; external resource links</td>
+                        <td>4.2, 9.3</td>
+                    </tr>
+                    <tr>
+                        <td>D48</td>
+                        <td><code>subjects</code></td>
+                        <td>Academic subject catalog &amp; codes</td>
+                        <td>2.1, 4.2, 5.1, 9.3</td>
+                    </tr>
+                    <tr>
+                        <td>D49</td>
+                        <td><code>submissions</code></td>
+                        <td>Student uploaded assignment files, text, OCR review &amp; marks</td>
+                        <td>4.3, 4.4, 8.3</td>
+                    </tr>
+                    <tr>
+                        <td>D50</td>
+                        <td><code>teacher_attendance</code></td>
+                        <td>Daily teacher attendance records managed by Admin</td>
+                        <td>4.1</td>
+                    </tr>
+                    <tr>
+                        <td>D51</td>
+                        <td><code>teacher_locations</code></td>
+                        <td>Teacher geolocation lat/lng &amp; offline teaching availability</td>
+                        <td>2.3</td>
+                    </tr>
+                    <tr>
+                        <td>D52</td>
+                        <td><code>teachers</code></td>
+                        <td>Teacher qualification, Aadhaar, docs, OCR report &amp; KYC status</td>
+                        <td>1.1, 1.3, 6.3, 9.1, 9.2, 9.3</td>
+                    </tr>
+                    <tr>
+                        <td>D53</td>
+                        <td><code>test_attempts</code></td>
+                        <td>Student online quiz scores, submitted answers &amp; timestamps</td>
+                        <td>5.2, 8.3</td>
+                    </tr>
+                    <tr>
+                        <td>D54</td>
+                        <td><code>test_questions</code></td>
+                        <td>MCQ questions, options &amp; correct keys for online exams</td>
+                        <td>5.2</td>
+                    </tr>
+                    <tr>
+                        <td>D55</td>
+                        <td><code>transactions</code></td>
+                        <td>Immutable payment &amp; payout audit log with UTR/TXN IDs</td>
+                        <td>6.2, 6.4</td>
+                    </tr>
+                    <tr>
+                        <td>D56</td>
+                        <td><code>users</code></td>
+                        <td>Core auth credentials, role, avatar, name &amp; active status</td>
+                        <td>1.1, 1.2, 1.3, 1.4, 7.1, 8.1, 9.1, 9.2, 9.3</td>
+                    </tr>
+                    <tr>
+                        <td>D57</td>
+                        <td><code>webrtc_peers</code></td>
+                        <td>Active teacher/student peer IDs inside live batch classrooms</td>
+                        <td>3.2</td>
+                    </tr>
+                    <tr>
+                        <td>D58</td>
+                        <td><code>webrtc_signals</code></td>
+                        <td>SDP offers/answers &amp; ICE signaling queue for live classes</td>
+                        <td>3.2</td>
+                    </tr>
                 </tbody>
             </table>
         </section>
@@ -596,25 +1030,23 @@
     E_PARENT["Parent"]:::entity
     E_ADMIN["Administrator"]:::entity
 
-    E_LLM["LLM Cloud APIs\\n(Groq / Gemini / DeepSeek / OpenAI)"]:::ext
+    E_LLM["LLM Cloud APIs"]:::ext
     E_OCR["Tesseract.js + PDF.js\\nIn-Browser OCR Engine"]:::ext
     E_RTC["WebRTC Mesh & MediaPipe\\nFaceLandmarker Attention"]:::ext
     E_ML["XGBoost Tree JSON &\\nLeaflet / Haversine Maps"]:::ext
-    E_PRINT["Browser A4 Print /\\nPDF Invoice Generator"]:::ext
 
     SYS(("0.0\\nEduSys Tuition,\\nLive Learning &\\nAI Management\\nSystem")):::process
 
     E_GUEST <-->|"In: Signup, login, password reset\\nOut: Role redirect & status"| SYS
     E_STUDENT <-->|"In: Batches, quizzes, aptitude, fees, chat\\nOut: Live room, ML risk, results, A4 bill"| SYS
-    E_TEACHER <-->|"In: KYC docs, classes, grading, exams\\nOut: OCR insights, 70% share, payout alerts"| SYS
+    E_TEACHER <-->|"In: KYC docs, classes, grading, exams\\nOut: OCR insights, earnings, reports"| SYS
     E_PARENT <-->|"In: Child fee pay, PTM req, complaints\\nOut: Attendance, marks, ML risk, A4 bill"| SYS
     E_ADMIN <-->|"In: KYC approve, fee campaigns, payouts, config\\nOut: KPI charts, doc match verdicts, alerts"| SYS
 
     SYS <-->|"Prompts & OCR eval / AI JSON replies"| E_LLM
     SYS <-->|"Docs & PDFs / Extracted text & Verhoeff"| E_OCR
     SYS <-->|"SDP/ICE & webcam / Focus scores"| E_RTC
-    SYS <-->|"4 features & GPS / ML risk & map tutors"| E_ML
-    SYS -->|"Monochrome 1-page A4 invoice / PDF"| E_PRINT`,
+    SYS <-->|"4 features & GPS / ML risk & map tutors"| E_ML`,
 
             'dfd-level-1': `flowchart LR
     classDef entity fill:#e0f2fe,stroke:#0369a1,stroke-width:2px,color:#0c4a6e,font-weight:bold
@@ -628,15 +1060,15 @@
     E_PARENT["Parent"]:::entity
     E_ADMIN["Administrator"]:::entity
 
-    P1(("1.0 Auth, Profiles\\n& KYC OCR")):::process
-    P2(("2.0 Batches, Offline\\n& Packages")):::process
-    P3(("3.0 Live Classes,\\nWebRTC & Video")):::process
-    P4(("4.0 Attendance, Docs\\n& Assign OCR")):::process
-    P5(("5.0 Exams, Quizzes\\n& Aptitude")):::process
-    P6(("6.0 Fees, 70/30 Split\\n& Invoices")):::process
-    P7(("7.0 Chat, Notices,\\nForum & PTM")):::process
-    P8(("8.0 AI Chatbot &\\nXGBoost ML")):::process
-    P9(("9.0 Admin Control,\\nKYC Gate & Search")):::process
+    P1(("1.0\\nAuth, Profiles\\n& KYC OCR")):::process
+    P2(("2.0\\nBatches, Offline\\n& Packages")):::process
+    P3(("3.0\\nLive Classes,\\nWebRTC & Video")):::process
+    P4(("4.0\\nAttendance, Docs\\n& Assign OCR")):::process
+    P5(("5.0\\nExams, Quizzes\\n& Aptitude")):::process
+    P6(("6.0\\nFees, Earnings\\n& Invoices")):::process
+    P7(("7.0\\nChat, Notices,\\nForum & PTM")):::process
+    P8(("8.0\\nAI Chatbot &\\nXGBoost ML")):::process
+    P9(("9.0\\nAdmin Control,\\nKYC Gate &\\nSearch")):::process
 
     DS1[("DS1: Auth & Profiles (D35,D46,D52,D56)")]:::store
     DS2[("DS2: Batches & Bookings (D1,D10-11,D32-34,D42-43,D48,D51)")]:::store
@@ -683,9 +1115,9 @@
 
     E_STUDENT <-->|"Pay & Bill"| P6
     E_PARENT <-->|"Child Fee"| P6
-    E_TEACHER <-->|"70% Pay & Req"| P6
+    E_TEACHER <-->|"Earnings & Req"| P6
     E_ADMIN <-->|"Fees & Payout"| P6
-    P6 <-->|"Fees & 70/30"| DS5
+    P6 <-->|"Fees & Earnings"| DS5
     P6 -->|"1-Page Bill"| E_PRINT
 
     E_STUDENT <-->|"Chat & Forum"| P7
@@ -809,7 +1241,7 @@
             {
                 id: 'l1-teacher',
                 title: 'Level 1C – Teacher Role View',
-                subtitle: 'Profile KYC document verification, batches & offline GPS, live rooms & recordings, assignment OCR grading, exams & 70% earnings',
+                subtitle: 'Profile KYC document verification, batches & offline GPS, live rooms & recordings, assignment OCR grading, exams & teacher earnings',
                 filename: 'EduSys_DFD_Level_1C_Teacher',
                 code: `flowchart LR
     classDef entity fill:#e0f2fe,stroke:#0369a1,stroke-width:2px,color:#0c4a6e,font-weight:bold
@@ -828,7 +1260,7 @@
     T_P3(("3.0\\nHost Live Class\\n& Recordings")):::process
     T_P4(("4.0\\nAttendance, Docs\\n& Assign OCR")):::process
     T_P5(("5.0\\nExams, MCQs &\\nAptitude Insights")):::process
-    T_P6(("6.0\\n70% Fee Share &\\nPayout Requests")):::process
+    T_P6(("6.0\\nTeacher Earnings &\\nPayout Requests")):::process
     T_P7(("7.0\\nPTM, Doubts,\\nChat & EduBot")):::process
 
     T_D52[("D52/D56: Teacher & Profile")]:::store
@@ -860,7 +1292,7 @@
     T_USR <-->|"Publish exams, MCQs, marks & view aptitude"| T_P5
     T_P5 <-->|"Exams, questions & results"| T_D16
 
-    T_USR <-->|"Track 70% fee credits, request salary/payout"| T_P6
+    T_USR <-->|"Track earnings, request salary/payout"| T_P6
     T_P6 <-->|"Salary ledger & payout requests"| T_D40
 
     T_USR <-->|"Reply doubts/chat, manage PTM, ask EduBot"| T_P7
@@ -883,10 +1315,10 @@
     P_LLM["LLM APIs (EduBot)"]:::ext
 
     P_P1(("1.0\\nChild Link &\\nAccount Settings")):::process
-    P_P2(("2.0\\nAttendance, Results,\\nAptitude & ML Report")):::process
-    P_P3(("3.0\\nSchedule, Materials,\\nLive Classes & Packages")):::process
+    P_P2(("2.0\\nAttendance,\\nResults, Aptitude\\n& ML Report")):::process
+    P_P3(("3.0\\nSchedule,\\nMaterials, Live\\nClasses & Packages")):::process
     P_P4(("4.0\\nChild Fee Payment\\n& 1-Page Bill")):::process
-    P_P5(("5.0\\nMessages, PTM\\nRequests & Complaints")):::process
+    P_P5(("5.0\\nMessages, PTM\\nRequests &\\nComplaints")):::process
     P_P6(("6.0\\nParent EduBot\\nAssistant")):::process
 
     P_D35[("D35/D46/D56: Child Profile")]:::store
@@ -919,7 +1351,7 @@
             {
                 id: 'l1-admin',
                 title: 'Level 1E – Administrator Role View',
-                subtitle: 'Institution KPIs, Teacher KYC gate moderation, student/batch CRUD, fee campaigns & 70/30 payouts, AI config & ML risk oversight',
+                subtitle: 'Institution KPIs, Teacher KYC gate moderation, student/batch CRUD, fee campaigns & salary payouts, AI config & ML risk oversight',
                 filename: 'EduSys_DFD_Level_1E_Admin',
                 code: `flowchart LR
     classDef entity fill:#e0f2fe,stroke:#0369a1,stroke-width:2px,color:#0c4a6e,font-weight:bold
@@ -934,10 +1366,10 @@
 
     A_P1(("1.0\\nKPI Analytics &\\nLive/Exam Reports")):::process
     A_P2(("2.0\\nTeacher KYC Gate\\n& Doc Verification")):::process
-    A_P3(("3.0\\nUsers, Batches,\\nAttendance & Search")):::process
-    A_P4(("4.0\\nFee Campaigns &\\n70/30 Salary Payouts")):::process
-    A_P5(("5.0\\nNotices, Complaints,\\nHelpdesk & Feedback")):::process
-    A_P6(("6.0\\nAI Provider Config &\\nBatch ML Risk")):::process
+    A_P3(("3.0\\nUsers, Batches,\\nAttendance &\\nSearch")):::process
+    A_P4(("4.0\\nFee Campaigns &\\nSalary Payouts")):::process
+    A_P5(("5.0\\nNotices,\\nComplaints,\\nHelpdesk & Feedback")):::process
+    A_P6(("6.0\\nAI Provider\\nConfig & Batch\\nML Risk")):::process
 
     A_D52[("D52/D56/D31: Teachers & KYC")]:::store
     A_D11[("D1/D9-11/D42/D46/D48/D50: Org")]:::store
@@ -991,7 +1423,7 @@
 
     P1_2(("1.2\\nSession Login &\\nPassword Reset")):::process
     P1_1(("1.1\\nMulti-Role Signup\\n& Parent Linking")):::process
-    P1_3(("1.3\\nTeacher Aadhaar/Cert\\nOCR & Gate Match")):::process
+    P1_3(("1.3\\nTeacher Aadhaar\\n/ Cert OCR &\\nGate Match")):::process
     P1_4(("1.4\\nProfile, Avatar &\\nChild Prefs")):::process
 
     P1_D56[("D56: users")]:::store
@@ -1099,8 +1531,8 @@
 
     P3_1(("3.1\\nLive Class Schedule\\n& Room Control")):::process
     P3_2(("3.2\\nWebRTC Signaling\\n& Live Attendance")):::process
-    P3_3(("3.3\\nLive Chat, Doubts\\n& Chunked Recordings")):::process
-    P3_4(("3.4\\n1-to-1 Session Room\\n& Attention Score")):::process
+    P3_3(("3.3\\nLive Chat,\\nDoubts & Chunked\\nRecordings")):::process
+    P3_4(("3.4\\n1-to-1 Session\\nRoom & Attention\\nScore")):::process
 
     P3_D25[("D25: live_classes")]:::store
     P3_D11[("D11: batches")]:::store
@@ -1220,7 +1652,7 @@
 
     P5_1(("5.1\\nExam Schedule &\\nExam Attendance")):::process
     P5_3(("5.3\\nResult Entry &\\nPerformance Cards")):::process
-    P5_2(("5.2\\nQuestion Bank &\\nOnline Quiz Attempt")):::process
+    P5_2(("5.2\\nQuestion Bank\\n& Online Quiz\\nAttempt")):::process
     P5_4(("5.4\\nAptitude Test &\\nSkill Analytics")):::process
 
     P5_D11[("D11: batches")]:::store
@@ -1263,7 +1695,7 @@
             },
             {
                 id: 'l2-p6',
-                title: 'Level 2 – Process 6.0: Fees, Campaigns, 70/30 Revenue Split & Invoices',
+                title: 'Level 2 – Process 6.0: Fees, Campaigns, Teacher Earnings & Invoices',
                 subtitle: 'Subprocesses 6.1–6.4 (admin/fees.php, student/fees.php, parent/fees.php, includes/fee_revenue_helper.php, includes/fee_invoice_print.php, admin/salary.php)',
                 filename: 'EduSys_DFD_Level_2_P6_Fees_Salary',
                 code: `flowchart LR
@@ -1277,7 +1709,7 @@
     P6_ES["Student / Parent"]:::entity
 
     P6_1(("6.1\\nMonthly Auto-Fee\\n& Bulk Campaigns")):::process
-    P6_3(("6.3\\nAutomated 70/30\\nRevenue Split")):::process
+    P6_3(("6.3\\nTeacher Earnings &\\nRevenue Calc")):::process
     P6_2(("6.2\\nFee Payment, TXN\\n& 1-Page Invoice")):::process
     P6_4(("6.4\\nSalary & Payout\\nDisbursement")):::process
 
@@ -1299,9 +1731,9 @@
     P6_1 -->|"Due alert"| P6_D31
 
     P6_ET -->|"Earnings CSV"| P6_3
-    P6_3 <-->|"30/70 split"| P6_D20
+    P6_3 <-->|"Revenue split"| P6_D20
     P6_3 -->|"Find teacher"| P6_D52
-    P6_3 <-->|"Credit 70% share"| P6_D40
+    P6_3 <-->|"Credit earnings"| P6_D40
 
     P6_ES <-->|"Pay & print bill"| P6_2
     P6_2 -->|"1-Page B&W bill"| P6_PRINT
@@ -1312,7 +1744,7 @@
     P6_ET <-->|"Request payout"| P6_4
     P6_EA <-->|"Approve payout"| P6_4
     P6_4 <-->|"Mark salary paid"| P6_D40
-    P6_4 -->|"Payout alert"| P6_D31
+    P6_4 -->|"Salary alert"| P6_D31
     P6_4 -->|"Payout TXN"| P6_D55
     P6_4 <-->|"Advance reqs"| P6_D41
     P6_4 <-->|"Payout queue"| P6_D36`
@@ -1380,10 +1812,10 @@
 
     P8_EU["Student / Parent / Teacher"]:::entity
     P8_EA["Administrator"]:::entity
-    P8_LLM["LLM Providers (Groq / Gemini / DeepSeek / OpenAI)"]:::ext
+    P8_LLM["LLM Cloud APIs"]:::ext
     P8_ML["XGBoost Tree JSON (ml/student_performance_model.json)"]:::ext
 
-    P8_1(("8.1\\nRole-Aware Floating\\nEduBot Assistant")):::process
+    P8_1(("8.1\\nRole-Aware\\nFloating EduBot\\nAssistant")):::process
     P8_2(("8.2\\nAdmin AI Provider\\nConfig & Logs")):::process
     P8_3(("8.3\\nStudent Feature\\nExtraction Pipeline")):::process
     P8_4(("8.4\\nPure-PHP XGBoost\\nRisk Inference")):::process
@@ -1437,9 +1869,9 @@
     P9_EA["Administrator"]:::entity
     P9_EU["All Authenticated Users"]:::entity
 
-    P9_1(("9.1\\nAdmin KPI, Revenue\\n& Live Reports")):::process
+    P9_1(("9.1\\nAdmin KPI,\\nRevenue & Live\\nReports")):::process
     P9_2(("9.2\\nTeacher KYC Gate\\n& Approval Review")):::process
-    P9_3(("9.3\\nUniversal Role-Scoped\\nGlobal Search")):::process
+    P9_3(("9.3\\nUniversal\\nRole-Scoped\\nGlobal Search")):::process
     P9_4(("9.4\\nUsers, Complaints,\\nHelpdesk & Config")):::process
 
     P9_D20[("D20: fees")]:::store
@@ -1531,11 +1963,11 @@
             const svg = container ? container.querySelector('svg') : null;
             if (svg) svg.style.transform = `scale(${zoomState[id] || 1})`;
         }
-        window.zoomDiagram = function(id, delta) {
+        window.zoomDiagram = function (id, delta) {
             zoomState[id] = Math.min(2.5, Math.max(0.35, (zoomState[id] || 1) + delta));
             applyZoom(id);
         };
-        window.resetZoom = function(id) {
+        window.resetZoom = function (id) {
             zoomState[id] = 1;
             applyZoom(id);
         };
@@ -1545,7 +1977,7 @@
             t.classList.add('show');
             setTimeout(() => t.classList.remove('show'), 2200);
         }
-        window.copyMermaid = async function(id) {
+        window.copyMermaid = async function (id) {
             await navigator.clipboard.writeText(DIAGRAM_SOURCES[id]);
             showToast('Mermaid source copied to clipboard');
         };
@@ -1567,7 +1999,7 @@
             clone.setAttribute('height', h);
             return { svgText: '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(clone), w, h };
         }
-        window.exportSVG = function(id) {
+        window.exportSVG = function (id) {
             const svgEl = getSVGElement(id);
             if (!svgEl) return;
             const card = document.querySelector(`[data-diagram-id="${id}"]`);
@@ -1582,7 +2014,7 @@
             URL.revokeObjectURL(url);
             showToast('Downloaded ' + filename);
         };
-        window.exportPNG = function(id) {
+        window.exportPNG = function (id) {
             const svgEl = getSVGElement(id);
             if (!svgEl) return;
             const card = document.querySelector(`[data-diagram-id="${id}"]`);
@@ -1594,7 +2026,7 @@
             canvas.height = Math.min(h * scale, 12000);
             const ctx = canvas.getContext('2d');
             const img = new Image();
-            img.onload = function() {
+            img.onload = function () {
                 ctx.fillStyle = '#ffffff';
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
                 ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -1611,7 +2043,7 @@
             img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText);
         };
 
-        window.exportPDF = function(targetId, pdfTitle) {
+        window.exportPDF = function (targetId, pdfTitle) {
             const oldScope = document.getElementById('dfd-print-scope-style');
             if (oldScope) oldScope.remove();
 
@@ -1763,15 +2195,15 @@
         function colorizeMermaidDiagram(rawCode) {
             const nodeKinds = {};
             const extraDefs = [
-                '    classDef roleGuest fill:#e0e7ff,stroke:#4f46e5,stroke-width:2.2px,color:#3730a3,font-weight:bold',
-                '    classDef roleStudent fill:#dbeafe,stroke:#0284c7,stroke-width:2.2px,color:#075985,font-weight:bold',
-                '    classDef roleTeacher fill:#dcfce7,stroke:#059669,stroke-width:2.2px,color:#065f46,font-weight:bold',
-                '    classDef roleParent fill:#ede9fe,stroke:#7c3aed,stroke-width:2.2px,color:#5b21b6,font-weight:bold',
-                '    classDef roleAdmin fill:#fee2e2,stroke:#dc2626,stroke-width:2.2px,color:#991b1b,font-weight:bold',
-                '    classDef roleShared fill:#cffafe,stroke:#0891b2,stroke-width:2.2px,color:#155e75,font-weight:bold',
-                '    classDef procStyled fill:#ccfbf1,stroke:#0f766e,stroke-width:2px,color:#134e4a,font-weight:bold',
-                '    classDef storeStyled fill:#fef3c7,stroke:#b45309,stroke-width:1.8px,color:#78350f',
-                '    classDef extStyled fill:#ffedd5,stroke:#d97706,stroke-width:2px,color:#9a3412,font-weight:bold'
+                '    classDef roleGuest fill:#ffffff,stroke:#4f46e5,stroke-width:2.2px,color:#3730a3,font-weight:bold',
+                '    classDef roleStudent fill:#ffffff,stroke:#0284c7,stroke-width:2.2px,color:#075985,font-weight:bold',
+                '    classDef roleTeacher fill:#ffffff,stroke:#059669,stroke-width:2.2px,color:#065f46,font-weight:bold',
+                '    classDef roleParent fill:#ffffff,stroke:#7c3aed,stroke-width:2.2px,color:#5b21b6,font-weight:bold',
+                '    classDef roleAdmin fill:#ffffff,stroke:#dc2626,stroke-width:2.2px,color:#991b1b,font-weight:bold',
+                '    classDef roleShared fill:#ffffff,stroke:#0891b2,stroke-width:2.2px,color:#155e75,font-weight:bold',
+                '    classDef procStyled fill:#ffffff,stroke:#0f766e,stroke-width:2.2px,color:#134e4a,font-weight:bold',
+                '    classDef storeStyled fill:#ffffff,stroke:#b45309,stroke-width:2px,color:#78350f',
+                '    classDef extStyled fill:#ffffff,stroke:#d97706,stroke-width:2.2px,color:#9a3412,font-weight:bold'
             ].join('\n');
 
             const classifyNode = (id, label, oldCls) => {
@@ -1873,6 +2305,122 @@
             }
         });
 
+        function applyClassicDfdShapes(svgEl) {
+            if (!svgEl) return;
+            const svgNS = 'http://www.w3.org/2000/svg';
+
+            // 1. Classic Yourdon/DeMarco Process Circle: horizontal divider bar under Process ID (0.0, 1.0, 1.1...)
+            svgEl.querySelectorAll('g.node.procStyled').forEach(nodeG => {
+                const circle = nodeG.querySelector('circle.label-container');
+                const labelG = nodeG.querySelector('g.label');
+                if (!circle || !labelG) return;
+
+                const r = parseFloat(circle.getAttribute('r') || '0');
+                if (!r) return;
+
+                const fo = labelG.querySelector('foreignObject');
+                const foW = fo ? parseFloat(fo.getAttribute('width') || '0') : 0;
+                const foH = fo ? parseFloat(fo.getAttribute('height') || '0') : 0;
+                const p = labelG.querySelector('p');
+
+                if (p && !p.dataset.dfdSplit) {
+                    p.dataset.dfdSplit = '1';
+                    const parts = p.innerHTML.split(/<br\s*\/?>/i);
+                    if (parts.length > 1) {
+                        const procNumHtml = parts[0].trim();
+                        const restHtml = parts.slice(1).join('<br>');
+                        p.innerHTML = `<span style="display:block;font-size:0.88em;line-height:1.25;padding-bottom:6px;margin-bottom:4px;">${procNumHtml}</span>${restHtml}`;
+                    }
+                }
+
+                // Position divider in upper cap (~25% from circle top, matching 0.0) and place label block starting cleanly from the top
+                const headerOffset = 23;
+                const totalFoH = foH + 4;
+                const bodyH = Math.max(20, totalFoH - headerOffset);
+
+                let newR = Math.max(r, (totalFoH / 2) + 14);
+                for (let pass = 0; pass < 2; pass++) {
+                    const yL = -newR * 0.49;
+                    const needBot = yL + bodyH + 10;
+                    const needChord = Math.hypot((foW / 2) + 3, Math.max(0, -(yL + 3)));
+                    newR = Math.max(newR, needBot, needChord);
+                }
+                if (newR > r) circle.setAttribute('r', newR.toFixed(2));
+
+                const yLine = -newR * 0.49;
+                const yTop = Math.max(-newR + 8, yLine - headerOffset);
+
+                if (foW > 0 && foH > 0) {
+                    labelG.setAttribute('transform', `translate(${(-foW / 2).toFixed(2)}, ${yTop.toFixed(2)})`);
+                }
+
+                const dx = Math.sqrt(Math.max(0, newR * newR - yLine * yLine));
+                if (dx > 5 && !nodeG.querySelector('.dfd-proc-divider')) {
+                    const line = document.createElementNS(svgNS, 'line');
+                    line.setAttribute('class', 'dfd-proc-divider');
+                    line.setAttribute('x1', (-dx).toFixed(2));
+                    line.setAttribute('y1', yLine.toFixed(2));
+                    line.setAttribute('x2', dx.toFixed(2));
+                    line.setAttribute('y2', yLine.toFixed(2));
+                    line.setAttribute('style', 'stroke:#0f766e !important;stroke-width:2px !important;');
+                    nodeG.insertBefore(line, labelG);
+                }
+            });
+
+            // 2. Classic Open-Ended Parallel Horizontal Lines Data Store (keeps amber/gold color scheme)
+            svgEl.querySelectorAll('g.node.storeStyled').forEach(nodeG => {
+                const cylPath = nodeG.querySelector('path.label-container');
+                const labelG = nodeG.querySelector('g.label');
+                if (!cylPath || !labelG) return;
+
+                let w = 200, h = 64;
+                try {
+                    const b = cylPath.getBBox();
+                    if (b && b.width > 0) w = b.width;
+                    if (b && b.height > 0) h = b.height;
+                } catch (e) { }
+
+                const fo = labelG.querySelector('foreignObject');
+                const foW = fo ? parseFloat(fo.getAttribute('width') || '0') : 160;
+                const foH = fo ? parseFloat(fo.getAttribute('height') || '0') : 24;
+
+                const boxW = Math.max(w, foW + 24);
+                const boxH = Math.max(Math.min(h * 0.78, 86), foH + 22, 48);
+                const hw = boxW / 2;
+                const hh = boxH / 2;
+
+                const bgRect = document.createElementNS(svgNS, 'rect');
+                bgRect.setAttribute('class', 'basic label-container');
+                bgRect.setAttribute('x', (-hw).toFixed(2));
+                bgRect.setAttribute('y', (-hh).toFixed(2));
+                bgRect.setAttribute('width', boxW.toFixed(2));
+                bgRect.setAttribute('height', boxH.toFixed(2));
+                bgRect.setAttribute('style', 'fill:#ffffff !important;stroke:none !important;');
+
+                const topLine = document.createElementNS(svgNS, 'line');
+                topLine.setAttribute('x1', (-hw).toFixed(2));
+                topLine.setAttribute('y1', (-hh).toFixed(2));
+                topLine.setAttribute('x2', hw.toFixed(2));
+                topLine.setAttribute('y2', (-hh).toFixed(2));
+                topLine.setAttribute('style', 'stroke:#b45309 !important;stroke-width:2.2px !important;');
+
+                const botLine = document.createElementNS(svgNS, 'line');
+                botLine.setAttribute('x1', (-hw).toFixed(2));
+                botLine.setAttribute('y1', hh.toFixed(2));
+                botLine.setAttribute('x2', hw.toFixed(2));
+                botLine.setAttribute('y2', hh.toFixed(2));
+                botLine.setAttribute('style', 'stroke:#b45309 !important;stroke-width:2.2px !important;');
+
+                cylPath.replaceWith(bgRect);
+                nodeG.insertBefore(topLine, labelG);
+                nodeG.insertBefore(botLine, labelG);
+
+                if (foW > 0 && foH > 0) {
+                    labelG.setAttribute('transform', `translate(${(-foW / 2).toFixed(2)}, ${(-foH / 2).toFixed(2)})`);
+                }
+            });
+        }
+
         async function renderAll() {
             const entries = [
                 { id: 'dfd-level-0', el: document.getElementById('dfd-level-0') },
@@ -1887,6 +2435,7 @@
                     item.el.innerHTML = svg;
                     const card = item.el.closest('.diagram-card');
                     const svgEl = item.el.querySelector('svg');
+                    applyClassicDfdShapes(svgEl);
                     if (card && svgEl) {
                         const vb = svgEl.viewBox && svgEl.viewBox.baseVal;
                         const w = vb && vb.width ? vb.width : svgEl.getBoundingClientRect().width;
@@ -1904,4 +2453,5 @@
         renderAll();
     </script>
 </body>
+
 </html>
