@@ -1,22 +1,21 @@
 <?php
 require_once __DIR__ . '/../includes/header.php';
 requireRole('student');
-$uid     = $_SESSION['user_id'];
-$student = $conn->query("SELECT s.id FROM students s WHERE s.user_id=$uid")->fetch_assoc();
-$sid     = $student['id'] ?? 0;
+$uid     = (int)$_SESSION['user_id'];
+$sid     = $uid;
 $msg     = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'request_enrollment') {
     $bid = (int)$_POST['batch_id'];
-    // Check not already enrolled
-    $enrolled = $conn->query("SELECT id FROM batch_students WHERE batch_id=$bid AND student_id=$sid")->num_rows;
-    $requested = $conn->query("SELECT id FROM admission_requests WHERE batch_id=$bid AND student_id=$sid AND status='pending'")->num_rows;
+    // Check not already enrolled or pending
+    $enrolled = $conn->query("SELECT id FROM batch_enrollments WHERE batch_id=$bid AND student_id=$sid AND status='approved'")->num_rows;
+    $requested = $conn->query("SELECT id FROM batch_enrollments WHERE batch_id=$bid AND student_id=$sid AND status='pending'")->num_rows;
     if ($enrolled) {
         $msg = '<div class="alert alert-warning">You are already enrolled in this batch.</div>';
     } elseif ($requested) {
         $msg = '<div class="alert alert-warning">Enrollment request already pending for this batch.</div>';
     } else {
-        $stmt = $conn->prepare("INSERT INTO admission_requests (student_id, batch_id) VALUES (?,?)");
+        $stmt = $conn->prepare("INSERT INTO batch_enrollments (student_id, batch_id, status) VALUES (?,?,'pending')");
         $stmt->bind_param('ii', $sid, $bid);
         if ($stmt->execute()) {
             require_once __DIR__ . '/../includes/notification_helper.php';
@@ -34,48 +33,46 @@ $search  = trim($_GET['q'] ?? '');
 $grade_f = $_GET['grade'] ?? '';
 $sub_f   = (int)($_GET['subject_id'] ?? 0);
 $tch_f   = (int)($_GET['teacher_id'] ?? 0);
-$where   = "WHERE b.status='active'";
-if ($search) { $se = $conn->real_escape_string($search); $where .= " AND (b.name LIKE '%$se%' OR sub.name LIKE '%$se%' OR u.name LIKE '%$se%')"; }
+$where   = "WHERE b.batch_type='online_batch' AND b.status='active'";
+if ($search) { $se = $conn->real_escape_string($search); $where .= " AND (b.name LIKE '%$se%' OR sub.setting_value LIKE '%$se%' OR u.name LIKE '%$se%')"; }
 if ($grade_f) $where .= " AND b.grade='".$conn->real_escape_string($grade_f)."'";
 if ($sub_f)   $where .= " AND b.subject_id=$sub_f";
 if ($tch_f)   $where .= " AND b.teacher_id=$tch_f";
 
 $all_batches = $conn->query("
-    SELECT b.*, sub.name as subject_name, u.name as teacher_name,
-           (SELECT COUNT(*) FROM batch_students bs WHERE bs.batch_id=b.id) as enrolled,
-           (SELECT id FROM batch_students WHERE batch_id=b.id AND student_id=$sid) as is_enrolled,
-           (SELECT id FROM admission_requests WHERE batch_id=b.id AND student_id=$sid AND status='pending') as has_request
+    SELECT b.*, sub.setting_value as subject_name, u.name as teacher_name,
+           (SELECT COUNT(*) FROM batch_enrollments bs WHERE bs.batch_id=b.id AND bs.status='approved') as enrolled,
+           (SELECT id FROM batch_enrollments WHERE batch_id=b.id AND student_id=$sid AND status='approved' LIMIT 1) as is_enrolled,
+           (SELECT id FROM batch_enrollments WHERE batch_id=b.id AND student_id=$sid AND status='pending' LIMIT 1) as has_request
     FROM batches b
-    LEFT JOIN subjects sub ON b.subject_id=sub.id
-    LEFT JOIN teachers t ON b.teacher_id=t.id
-    LEFT JOIN users u ON t.user_id=u.id
+    LEFT JOIN app_settings sub ON b.subject_id=sub.id AND sub.setting_group='subject'
+    LEFT JOIN users u ON b.teacher_id=u.id
     $where
     ORDER BY b.id DESC
 ");
 
 // My enrolled batches
 $my_batches = $conn->query("
-    SELECT b.*, sub.name as subject_name, u.name as teacher_name
-    FROM batch_students bs
+    SELECT b.*, sub.setting_value as subject_name, u.name as teacher_name
+    FROM batch_enrollments bs
     JOIN batches b ON bs.batch_id=b.id
-    LEFT JOIN subjects sub ON b.subject_id=sub.id
-    LEFT JOIN teachers t ON b.teacher_id=t.id
-    LEFT JOIN users u ON t.user_id=u.id
-    WHERE bs.student_id=$sid AND b.status='active'
+    LEFT JOIN app_settings sub ON b.subject_id=sub.id AND sub.setting_group='subject'
+    LEFT JOIN users u ON b.teacher_id=u.id
+    WHERE bs.student_id=$sid AND bs.status='approved' AND b.batch_type='online_batch' AND b.status='active'
 ");
 
 // Fetch Packages
 $all_packages = $conn->query("
-    SELECT p.*, u.name as teacher_name 
-    FROM packages p 
-    LEFT JOIN teachers t ON p.teacher_id=t.id 
-    LEFT JOIN users u ON t.user_id=u.id 
+    SELECT p.*, p.package_type AS type, u.name as teacher_name 
+    FROM batches p 
+    LEFT JOIN users u ON p.teacher_id=u.id 
+    WHERE p.batch_type='package'
     ORDER BY p.price DESC
 ");
 
-$grades   = $conn->query("SELECT DISTINCT grade FROM batches WHERE grade IS NOT NULL ORDER BY grade");
-$subjects = $conn->query("SELECT * FROM subjects ORDER BY name");
-$all_teachers = $conn->query("SELECT t.id, u.name FROM teachers t JOIN users u ON t.user_id=u.id WHERE t.approval_status='approved' ORDER BY u.name");
+$grades   = $conn->query("SELECT DISTINCT grade FROM batches WHERE batch_type='online_batch' AND grade IS NOT NULL ORDER BY grade");
+$subjects = $conn->query("SELECT id, setting_key AS code, setting_value AS name FROM app_settings WHERE setting_group='subject' ORDER BY setting_value");
+$all_teachers = $conn->query("SELECT id, name FROM users WHERE role='teacher' AND approval_status='approved' ORDER BY name");
 ?>
 <div class="page-header">
     <div><h1>Classes & Enrollment</h1><p>Browse and join available batches & packages</p></div>

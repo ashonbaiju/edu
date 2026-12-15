@@ -9,59 +9,49 @@ require_once __DIR__ . '/../includes/fee_revenue_helper.php';
 requireRole('teacher');
 ensureFeeBillingSchema($conn);
 
-$teacher = $conn->query("SELECT t.* FROM teachers t WHERE t.user_id=" . (int)$_SESSION['user_id'] . " LIMIT 1")->fetch_assoc();
-$tid     = (int)($teacher['id'] ?? 0);
+$tid     = (int)($_SESSION['user_id'] ?? 0);
 
 $search      = trim((string)($_GET['q'] ?? ''));
 $batchFilter = (int)($_GET['batch_id'] ?? 0);
 
-$hasSalaryFeeId = false;
-$sfChk = $conn->query("SHOW COLUMNS FROM `salary` LIKE 'fee_id'");
-if ($sfChk && $sfChk->num_rows > 0) $hasSalaryFeeId = true;
-
 $rows = [];
 if ($tid > 0) {
-    if ($hasSalaryFeeId) {
-        $sql = "
-            SELECT s.*,
-                   f.student_id, f.batch_id AS fee_batch_id, f.description AS fee_desc,
-                   f.payment_method, f.transaction_id, f.paid_date AS fee_paid_date,
-                   st.roll_number, st.grade, st.phone AS student_phone,
-                   su.name AS student_name, su.email AS student_email,
-                   COALESCE(
-                       b.name,
-                       (SELECT GROUP_CONCAT(b2.name SEPARATOR ', ')
-                        FROM batch_students bs2
-                        JOIN batches b2 ON bs2.batch_id = b2.id
-                        WHERE bs2.student_id = f.student_id AND b2.teacher_id = $tid)
-                   ) AS batch_name,
-                   COALESCE(
-                       sub.name,
-                       (SELECT GROUP_CONCAT(DISTINCT sub2.name SEPARATOR ', ')
-                        FROM batch_students bs2
-                        JOIN batches b2 ON bs2.batch_id = b2.id
-                        LEFT JOIN subjects sub2 ON b2.subject_id = sub2.id
-                        WHERE bs2.student_id = f.student_id AND b2.teacher_id = $tid)
-                   ) AS subject_name,
-                   (SELECT COUNT(*)
-                    FROM batch_students bs3
-                    JOIN batches b3 ON bs3.batch_id = b3.id
-                    WHERE bs3.student_id = f.student_id AND b3.teacher_id = $tid) AS is_my_student
-            FROM salary s
-            LEFT JOIN fees f ON s.fee_id = f.id
-            LEFT JOIN students st ON f.student_id = st.id
-            LEFT JOIN users su ON st.user_id = su.id
-            LEFT JOIN batches b ON f.batch_id = b.id
-            LEFT JOIN subjects sub ON b.subject_id = sub.id
-            WHERE s.teacher_id = $tid
-        ";
-        if ($batchFilter > 0) {
-            $sql .= " AND (f.batch_id = $batchFilter OR EXISTS (SELECT 1 FROM batch_students bs4 WHERE bs4.student_id = f.student_id AND bs4.batch_id = $batchFilter)) ";
-        }
-        $sql .= " ORDER BY COALESCE(s.paid_date, DATE(s.created_at)) DESC, s.id DESC ";
-    } else {
-        $sql = "SELECT s.*, NULL AS student_id, NULL AS fee_batch_id, NULL AS fee_desc, NULL AS payment_method, NULL AS transaction_id, NULL AS roll_number, NULL AS grade, NULL AS student_phone, NULL AS student_name, NULL AS student_email, NULL AS batch_name, NULL AS subject_name, 0 AS is_my_student FROM salary s WHERE s.teacher_id = $tid ORDER BY s.year DESC, s.id DESC";
+    $sql = "
+        SELECT s.*, s.period_month AS month, s.period_year AS year, s.details_text AS remarks,
+               f.user_id AS student_id, f.batch_id AS fee_batch_id, f.title_desc AS fee_desc,
+               f.payment_method, f.transaction_id, f.paid_date AS fee_paid_date,
+               su.roll_number, su.grade, su.phone AS student_phone,
+               su.name AS student_name, su.email AS student_email,
+               COALESCE(
+                   b.name,
+                   (SELECT GROUP_CONCAT(b2.name SEPARATOR ', ')
+                    FROM batch_enrollments bs2
+                    JOIN batches b2 ON bs2.batch_id = b2.id
+                    WHERE bs2.student_id = f.user_id AND b2.teacher_id = $tid AND bs2.status = 'approved')
+               ) AS batch_name,
+               COALESCE(
+                   sub.setting_value,
+                   (SELECT GROUP_CONCAT(DISTINCT sub2.setting_value SEPARATOR ', ')
+                    FROM batch_enrollments bs2
+                    JOIN batches b2 ON bs2.batch_id = b2.id
+                    LEFT JOIN app_settings sub2 ON b2.subject_id = sub2.id AND sub2.setting_group = 'subject'
+                    WHERE bs2.student_id = f.user_id AND b2.teacher_id = $tid AND bs2.status = 'approved')
+               ) AS subject_name,
+               (SELECT COUNT(*)
+                FROM batch_enrollments bs3
+                JOIN batches b3 ON bs3.batch_id = b3.id
+                WHERE bs3.student_id = f.user_id AND b3.teacher_id = $tid AND bs3.status = 'approved') AS is_my_student
+        FROM finance_ledger s
+        LEFT JOIN finance_ledger f ON s.parent_id = f.id AND f.entry_type = 'fee'
+        LEFT JOIN users su ON f.user_id = su.id
+        LEFT JOIN batches b ON f.batch_id = b.id
+        LEFT JOIN app_settings sub ON b.subject_id = sub.id AND sub.setting_group = 'subject'
+        WHERE s.entry_type = 'salary' AND s.user_id = $tid
+    ";
+    if ($batchFilter > 0) {
+        $sql .= " AND (f.batch_id = $batchFilter OR EXISTS (SELECT 1 FROM batch_enrollments bs4 WHERE bs4.student_id = f.user_id AND bs4.batch_id = $batchFilter AND bs4.status = 'approved')) ";
     }
+    $sql .= " ORDER BY COALESCE(s.paid_date, DATE(s.created_at)) DESC, s.id DESC ";
 
     $res = $conn->query($sql);
     if ($res) {
@@ -138,7 +128,7 @@ if (($_GET['download'] ?? '') === 'csv') {
 
 require_once __DIR__ . '/../includes/header.php';
 
-$myBatches = $conn->query("SELECT id, name FROM batches WHERE teacher_id = $tid ORDER BY name ASC");
+$myBatches = $conn->query("SELECT id, name FROM batches WHERE teacher_id = $tid AND batch_type = 'online_batch' ORDER BY name ASC");
 $totalCredited = 0.0;
 $thisMonthCredited = 0.0;
 $curMonthName = date('F');

@@ -19,17 +19,24 @@ $errors = [];
 // Helper: run all SQL files from a directory
 function runSQLDir($dir) {
     global $conn, $errors;
+    if (!is_dir($dir)) return;
     $files = glob($dir . '/*.sql');
+    if (!$files) return;
     sort($files);
     foreach ($files as $file) {
         $content = file_get_contents($file);
         $content = preg_replace('/^\s*USE\s+.*?;/im', '', $content);
         $content = preg_replace('/^\s*CREATE DATABASE\s+.*?;/im', '', $content);
-        $queries = array_filter(array_map('trim', explode(';', $content)));
-        foreach ($queries as $q) {
-            if ($q && !$conn->query($q)) {
-                $errors[] = basename($file) . ': ' . $conn->error;
-            }
+        if (trim($content) === '') continue;
+        if ($conn->multi_query($content)) {
+            do {
+                if ($res = $conn->store_result()) {
+                    $res->free();
+                }
+            } while ($conn->more_results() && $conn->next_result());
+        }
+        if ($conn->errno) {
+            $errors[] = basename($file) . ': ' . $conn->error;
         }
     }
 }

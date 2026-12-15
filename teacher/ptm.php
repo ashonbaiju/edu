@@ -6,9 +6,8 @@ require_once '../includes/ensure_parent_tables.php';
 ensureParentSchema($conn);
 
 $uid = (int)$_SESSION['user_id'];
-$teacher = $conn->query("SELECT t.id, u.name FROM teachers t JOIN users u ON t.user_id=u.id WHERE t.user_id=$uid LIMIT 1")->fetch_assoc();
-$tid = (int)($teacher['id'] ?? 0);
-$teacherName = (string)($teacher['name'] ?? $_SESSION['name'] ?? 'Teacher');
+$tid = $uid;
+$teacherName = (string)($_SESSION['name'] ?? 'Teacher');
 $msg = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $tid > 0) {
@@ -16,11 +15,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $tid > 0) {
     $ptmId   = (int)($_POST['ptm_id'] ?? 0);
     $remarks = trim((string)($_POST['teacher_remarks'] ?? ''));
 
-    $ptmRow = $conn->query("SELECT * FROM ptm_requests WHERE id=$ptmId AND teacher_id=$tid LIMIT 1")->fetch_assoc();
+    $ptmRow = $conn->query("SELECT * FROM sessions WHERE id=$ptmId AND session_type='ptm' AND teacher_id=$tid LIMIT 1")->fetch_assoc();
     if ($ptmRow) {
         if ($action === 'approve') {
             $displayRemarks = $remarks !== '' ? $remarks : 'Approved — join the video call at the scheduled time.';
-            $stmt = $conn->prepare("UPDATE ptm_requests SET status='approved', teacher_remarks=? WHERE id=? AND teacher_id=?");
+            $stmt = $conn->prepare("UPDATE sessions SET status='approved', remarks=? WHERE id=? AND session_type='ptm' AND teacher_id=?");
             if ($stmt && $stmt->bind_param('sii', $displayRemarks, $ptmId, $tid) && $stmt->execute()) {
                 notifyPtmStatusUpdated($conn, (int)$ptmRow['parent_id'], $teacherName, 'approved', $displayRemarks);
                 markPtmNotificationsRead($conn, $uid);
@@ -29,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $tid > 0) {
             if ($stmt) $stmt->close();
         } elseif ($action === 'reject') {
             $displayRemarks = $remarks !== '' ? $remarks : 'Unable to attend at the requested slot. Please request another time.';
-            $stmt = $conn->prepare("UPDATE ptm_requests SET status='rejected', teacher_remarks=? WHERE id=? AND teacher_id=?");
+            $stmt = $conn->prepare("UPDATE sessions SET status='rejected', remarks=? WHERE id=? AND session_type='ptm' AND teacher_id=?");
             if ($stmt && $stmt->bind_param('sii', $displayRemarks, $ptmId, $tid) && $stmt->execute()) {
                 notifyPtmStatusUpdated($conn, (int)$ptmRow['parent_id'], $teacherName, 'rejected', $displayRemarks);
                 markPtmNotificationsRead($conn, $uid);
@@ -37,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $tid > 0) {
             }
             if ($stmt) $stmt->close();
         } elseif ($action === 'complete') {
-            $conn->query("UPDATE ptm_requests SET status='completed', meeting_status='ended' WHERE id=$ptmId AND teacher_id=$tid");
+            $conn->query("UPDATE sessions SET status='completed', meeting_status='ended' WHERE id=$ptmId AND session_type='ptm' AND teacher_id=$tid");
             $msg = '<div class="alert alert-success"><i class="fa-solid fa-check-double"></i> PTM marked as completed.</div>';
         }
     } else {
@@ -52,7 +51,7 @@ $whereStatus = in_array($statusFilter, $allowedStatuses, true)
     : '';
 
 $counts = ['pending' => 0, 'approved' => 0, 'completed' => 0, 'rejected' => 0, 'total' => 0];
-$cntRes = $conn->query("SELECT status, COUNT(*) AS c FROM ptm_requests WHERE teacher_id=$tid GROUP BY status");
+$cntRes = $conn->query("SELECT status, COUNT(*) AS c FROM sessions WHERE session_type='ptm' AND teacher_id=$tid GROUP BY status");
 if ($cntRes) {
     while ($cr = $cntRes->fetch_assoc()) {
         $st = $cr['status'];
@@ -62,14 +61,14 @@ if ($cntRes) {
 }
 
 $requests = $conn->query("
-    SELECT ptm.*, pu.name AS parent_name, pu.email AS parent_email,
-           su.name AS student_name, s.roll_number
-    FROM ptm_requests ptm
+    SELECT ptm.*, DATE(ptm.scheduled_at) AS requested_date, TIME(ptm.scheduled_at) AS requested_time,
+           ptm.remarks AS teacher_remarks, pu.name AS parent_name, pu.email AS parent_email,
+           su.name AS student_name, su.roll_number
+    FROM sessions ptm
     JOIN users pu ON ptm.parent_id = pu.id
-    JOIN students s ON ptm.student_id = s.id
-    JOIN users su ON s.user_id = su.id
-    WHERE ptm.teacher_id = $tid $whereStatus
-    ORDER BY (ptm.status = 'pending') DESC, (ptm.status = 'approved') DESC, ptm.requested_date DESC, ptm.id DESC
+    JOIN users su ON ptm.student_id = su.id
+    WHERE ptm.session_type = 'ptm' AND ptm.teacher_id = $tid $whereStatus
+    ORDER BY (ptm.status = 'pending') DESC, (ptm.status = 'approved') DESC, ptm.scheduled_at DESC, ptm.id DESC
 ");
 ?>
 <div class="page-header">

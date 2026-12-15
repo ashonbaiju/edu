@@ -3,7 +3,7 @@
 require_once '../includes/header.php';
 require_once '_parent_helper.php';
 
-$batch_in_res = $conn->query("SELECT batch_id FROM batch_students WHERE student_id=$sid");
+$batch_in_res = $conn->query("SELECT batch_id FROM batch_enrollments WHERE student_id=$sid AND status='approved'");
 $bids = [];
 while ($r = $batch_in_res->fetch_assoc()) $bids[] = $r['batch_id'];
 $batch_in = $bids ? implode(',', $bids) : '0';
@@ -11,13 +11,12 @@ $batch_in = $bids ? implode(',', $bids) : '0';
 $classes = $conn->query("
     SELECT lc.*, b.name as batch_name, u.name as teacher_name,
            la.join_time, la.leave_time, la.duration, la.percentage,
-           (SELECT COUNT(*) FROM recordings WHERE class_id=lc.id) as has_rec
-    FROM live_classes lc
+           IF((lc.recordings_json IS NOT NULL AND lc.recordings_json != '' AND lc.recordings_json != '[]') OR (lc.recording_url IS NOT NULL AND lc.recording_url != ''), 1, 0) as has_rec
+    FROM sessions lc
     LEFT JOIN batches b ON lc.batch_id=b.id
-    LEFT JOIN teachers t ON lc.teacher_id=t.id
-    LEFT JOIN users u ON t.user_id=u.id
-    LEFT JOIN live_attendance la ON la.class_id=lc.id AND la.student_id=$sid
-    WHERE lc.batch_id IN ($batch_in)
+    LEFT JOIN users u ON lc.teacher_id=u.id
+    LEFT JOIN attendance la ON la.context_type='live_class' AND la.context_id=lc.id AND la.user_id=$sid
+    WHERE lc.session_type='live_class' AND lc.batch_id IN ($batch_in)
     ORDER BY lc.scheduled_at DESC
     LIMIT 30
 ");

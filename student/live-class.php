@@ -6,15 +6,15 @@
 require_once '../includes/header.php';
 requireRole('student');
 
-$uid = $_SESSION['user_id'];
-$sid = $conn->query("SELECT id FROM students WHERE user_id=$uid")->fetch_assoc()['id'] ?? 0;
+$uid = (int)$_SESSION['user_id'];
+$sid = $uid;
 $msg = '';
 
 // Tab
 $tab = $_GET['tab'] ?? 'upcoming';
 
 // Enrolled batch IDs
-$batch_ids_res = $conn->query("SELECT batch_id FROM batch_students WHERE student_id=$sid");
+$batch_ids_res = $conn->query("SELECT batch_id FROM batch_enrollments WHERE student_id=$sid AND status='approved'");
 $batch_ids = [];
 while ($b = $batch_ids_res->fetch_assoc()) $batch_ids[] = $b['batch_id'];
 $batch_in  = $batch_ids ? implode(',', $batch_ids) : '0';
@@ -23,12 +23,12 @@ $batch_in  = $batch_ids ? implode(',', $batch_ids) : '0';
 $active_classes = $conn->query("
     SELECT lc.*, b.name as batch_name, u.name as teacher_name,
            la.join_time, la.leave_time, la.percentage as my_pct
-    FROM live_classes lc
+    FROM sessions lc
     LEFT JOIN batches b ON lc.batch_id=b.id
-    LEFT JOIN teachers t ON lc.teacher_id=t.id
-    LEFT JOIN users u ON t.user_id=u.id
-    LEFT JOIN live_attendance la ON la.class_id=lc.id AND la.student_id=$sid
-    WHERE (lc.batch_id IN ($batch_in) OR lc.batch_id = 0 OR lc.batch_id IS NULL)
+    LEFT JOIN users u ON lc.teacher_id=u.id
+    LEFT JOIN attendance la ON la.context_type='live_class' AND la.context_id=lc.id AND la.user_id=$sid
+    WHERE lc.session_type='live_class'
+      AND (lc.batch_id IN ($batch_in) OR lc.batch_id = 0 OR lc.batch_id IS NULL)
       AND lc.status IN ('scheduled','live')
     ORDER BY lc.scheduled_at ASC
 ");
@@ -37,13 +37,13 @@ $active_classes = $conn->query("
 $past_classes = $conn->query("
     SELECT lc.*, b.name as batch_name, u.name as teacher_name,
            la.join_time, la.leave_time, la.duration, la.percentage as my_pct,
-           (SELECT COUNT(*) FROM recordings WHERE class_id=lc.id) as has_rec
-    FROM live_classes lc
+           IF((lc.recordings_json IS NOT NULL AND lc.recordings_json != '' AND lc.recordings_json != '[]') OR (lc.recording_url IS NOT NULL AND lc.recording_url != ''), 1, 0) as has_rec
+    FROM sessions lc
     LEFT JOIN batches b ON lc.batch_id=b.id
-    LEFT JOIN teachers t ON lc.teacher_id=t.id
-    LEFT JOIN users u ON t.user_id=u.id
-    LEFT JOIN live_attendance la ON la.class_id=lc.id AND la.student_id=$sid
-    WHERE (lc.batch_id IN ($batch_in) OR lc.batch_id = 0 OR lc.batch_id IS NULL)
+    LEFT JOIN users u ON lc.teacher_id=u.id
+    LEFT JOIN attendance la ON la.context_type='live_class' AND la.context_id=lc.id AND la.user_id=$sid
+    WHERE lc.session_type='live_class'
+      AND (lc.batch_id IN ($batch_in) OR lc.batch_id = 0 OR lc.batch_id IS NULL)
       AND lc.status='ended'
     ORDER BY lc.end_time DESC
     LIMIT 20

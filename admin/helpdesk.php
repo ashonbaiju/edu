@@ -9,33 +9,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $tid      = (int)$_POST['ticket_id'];
         $response = trim($_POST['admin_response']);
         $status   = $_POST['status'];
-        $stmt = $conn->prepare("UPDATE helpdesk_tickets SET admin_response=?, status=? WHERE id=?");
+        $stmt = $conn->prepare("UPDATE support_tickets SET admin_response=?, status=? WHERE id=? AND entry_type='ticket'");
         $stmt->bind_param('ssi', $response, $status, $tid);
         $stmt->execute();
         $msg = '<div class="alert alert-success">Response saved!</div>';
     } elseif ($action === 'close') {
         $tid = (int)$_POST['ticket_id'];
-        $conn->query("UPDATE helpdesk_tickets SET status='closed' WHERE id=$tid");
+        $conn->query("UPDATE support_tickets SET status='closed' WHERE id=$tid AND entry_type='ticket'");
         $msg = '<div class="alert alert-success">Ticket closed.</div>';
     }
 }
 
 $status_f = $_GET['status'] ?? '';
-$where = $status_f ? "WHERE ht.status='" . $conn->real_escape_string($status_f) . "'" : '';
+$where = "WHERE ht.entry_type='ticket'" . ($status_f ? " AND ht.status='" . $conn->real_escape_string($status_f) . "'" : '');
 
 $tickets = $conn->query("
-    SELECT ht.*, u.name as user_name, u.role as user_role
-    FROM helpdesk_tickets ht
+    SELECT ht.*, ht.body AS message, u.name as user_name, u.role as user_role
+    FROM support_tickets ht
     JOIN users u ON ht.user_id = u.id
     $where
     ORDER BY ht.created_at DESC
 ");
 
-$oc_res = $conn->query("SELECT COUNT(*) as c FROM helpdesk_tickets WHERE status='open'");
+$oc_res = $conn->query("SELECT COUNT(*) as c FROM support_tickets WHERE entry_type='ticket' AND status='open'");
 $open_count     = $oc_res ? ($oc_res->fetch_assoc()['c'] ?? 0) : 0;
-$pc_res = $conn->query("SELECT COUNT(*) as c FROM helpdesk_tickets WHERE status='in_progress'");
+$pc_res = $conn->query("SELECT COUNT(*) as c FROM support_tickets WHERE entry_type='ticket' AND status='in_progress'");
 $progress_count = $pc_res ? ($pc_res->fetch_assoc()['c'] ?? 0) : 0;
-$rc_res = $conn->query("SELECT COUNT(*) as c FROM helpdesk_tickets WHERE status='resolved'");
+$rc_res = $conn->query("SELECT COUNT(*) as c FROM support_tickets WHERE entry_type='ticket' AND status='resolved'");
 $resolved_count = $rc_res ? ($rc_res->fetch_assoc()['c'] ?? 0) : 0;
 ?>
 <div class="page-header">

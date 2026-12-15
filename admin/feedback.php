@@ -3,17 +3,18 @@ require_once '../includes/header.php';
 requireRole('admin');
 
 $feedback = $conn->query("
-    SELECT f.*, u.name as reviewer_name, u.role as reviewer_role,
+    SELECT f.*, f.body AS comment, u.name as reviewer_name, u.role as reviewer_role,
            tu.name as target_name
-    FROM feedback f
+    FROM support_tickets f
     JOIN users u ON f.user_id = u.id
     LEFT JOIN users tu ON f.target_user_id = tu.id
+    WHERE f.entry_type = 'feedback'
     ORDER BY f.created_at DESC
 ");
 
-$avg_rating = $conn->query("SELECT AVG(rating) as avg FROM feedback")->fetch_assoc()['avg'] ?? 0;
-$total = $conn->query("SELECT COUNT(*) as cnt FROM feedback")->fetch_assoc()['cnt'];
-$teacher_feedback = $conn->query("SELECT COUNT(*) as cnt FROM feedback WHERE target_type='teacher'")->fetch_assoc()['cnt'];
+$avg_rating = $conn->query("SELECT AVG(rating) as avg FROM support_tickets WHERE entry_type='feedback'")->fetch_assoc()['avg'] ?? 0;
+$total = $conn->query("SELECT COUNT(*) as cnt FROM support_tickets WHERE entry_type='feedback'")->fetch_assoc()['cnt'];
+$teacher_feedback = $conn->query("SELECT COUNT(*) as cnt FROM support_tickets WHERE entry_type='feedback' AND target_type='teacher'")->fetch_assoc()['cnt'];
 ?>
 <div class="page-header">
     <div><h1>Feedback Management</h1><p>Review all feedback submitted by students and teachers</p></div>

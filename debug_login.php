@@ -104,14 +104,11 @@ if (isset($_GET['fix'])) {
     // Force delete and recreate demo users
     $conn->query("SET foreign_key_checks=0");
     $conn->query("DELETE FROM users WHERE email IN ('admin@edusys.com','teacher@edusys.com','student@edusys.com')");
-    $conn->query("INSERT INTO users (name,email,password,role,status) VALUES
-        ('System Admin','admin@edusys.com','$new_hash','admin','active'),
-        ('Demo Teacher','teacher@edusys.com','$new_hash','teacher','active'),
-        ('Demo Student','student@edusys.com','$new_hash','student','active')");
-    $teacher_uid = $conn->query("SELECT id FROM users WHERE email='teacher@edusys.com'")->fetch_assoc()['id'];
-    $student_uid = $conn->query("SELECT id FROM users WHERE email='student@edusys.com'")->fetch_assoc()['id'];
-    $conn->query("INSERT IGNORE INTO teachers (user_id,qualification,approval_status) VALUES ($teacher_uid,'M.Sc Mathematics','approved')");
-    $conn->query("INSERT IGNORE INTO students (user_id,roll_number,grade,admission_date) VALUES ($student_uid,'STU0001','Grade 10',CURDATE())");
+    $conn->query("INSERT INTO users (name,email,password,role,status,qualification,approval_status) VALUES
+        ('System Admin','admin@edusys.com','$new_hash','admin','active',NULL,'approved'),
+        ('Demo Teacher','teacher@edusys.com','$new_hash','teacher','active','M.Sc Mathematics','approved')");
+    $conn->query("INSERT INTO users (name,email,password,role,status,roll_number,grade,admission_date) VALUES
+        ('Demo Student','student@edusys.com','$new_hash','student','active','STU0001','Grade 10',CURDATE())");
     $conn->query("SET foreign_key_checks=1");
     echo "<p class='ok'>✅ FIXED! All demo users recreated with fresh password hashes.</p>";
     echo "<p>Now try logging in: <a href='/project/login.php'>→ Login Page</a></p>";

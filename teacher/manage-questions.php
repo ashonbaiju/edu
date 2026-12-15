@@ -11,12 +11,26 @@ if (!isset($_GET['exam_id'])) {
 $exam_id = (int)$_GET['exam_id'];
 $teacher_id = (int)$_SESSION['user_id'];
 
-$tid_q = $conn->query("SELECT id FROM teachers WHERE user_id=$teacher_id")->fetch_assoc();
-$tid = (int)($tid_q['id'] ?? 0);
+$tid = $teacher_id;
 
 function fetchTeacherExam(mysqli $conn, int $examId, int $tid, int $teacherUserId): ?array {
-    $res = $conn->query("SELECT e.* FROM exams e LEFT JOIN batches b ON e.batch_id=b.id WHERE e.id=$examId AND (b.teacher_id=$tid OR e.created_by=$teacherUserId) LIMIT 1");
+    $res = $conn->query("SELECT e.*, e.assessment_type AS exam_type FROM assessments e LEFT JOIN batches b ON e.batch_id=b.id WHERE e.id=$examId AND e.assessment_type != 'aptitude' AND (b.teacher_id=$tid OR e.created_by=$teacherUserId) LIMIT 1");
     return $res ? $res->fetch_assoc() : null;
+}
+
+function getExamQuestionsArray(array $exam): array {
+    $arr = json_decode((string)($exam['questions_json'] ?? '[]'), true);
+    return is_array($arr) ? array_values($arr) : [];
+}
+
+function saveExamQuestionsArray(mysqli $conn, int $examId, array $questions): bool {
+    $json = json_encode(array_values($questions), JSON_UNESCAPED_UNICODE);
+    $stmt = $conn->prepare("UPDATE assessments SET questions_json=? WHERE id=?");
+    if (!$stmt) return false;
+    $stmt->bind_param('si', $json, $examId);
+    $ok = $stmt->execute();
+    $stmt->close();
+    return $ok;
 }
 
 $exam = fetchTeacherExam($conn, $exam_id, $tid, $teacher_id);
@@ -89,28 +103,22 @@ function normalizeExamQuestionPayload(array $raw): array {
 }
 
 function insertExamQuestionRow(mysqli $conn, int $examId, array $d): bool {
-    if ($d['type'] === 'mcq') {
-        $stmt = $conn->prepare("INSERT INTO test_questions (exam_id, type, question, option_a, option_b, option_c, option_d, correct_answer, marks) VALUES (?, 'mcq', ?, ?, ?, ?, ?, ?, ?)");
-        if (!$stmt) return false;
-        $stmt->bind_param('issssssi', $examId, $d['question'], $d['option_a'], $d['option_b'], $d['option_c'], $d['option_d'], $d['correct_answer'], $d['marks']);
-    } else {
-        $stmt = $conn->prepare("INSERT INTO test_questions (exam_id, type, question, marks) VALUES (?, 'text', ?, ?)");
-        if (!$stmt) return false;
-        $stmt->bind_param('isi', $examId, $d['question'], $d['marks']);
-    }
-    $ok = $stmt->execute();
-    $stmt->close();
-    return $ok;
+    $row = $conn->query("SELECT questions_json FROM assessments WHERE id=$examId LIMIT 1")->fetch_assoc();
+    $qs = $row ? getExamQuestionsArray($row) : [];
+    $maxId = 0;
+    foreach ($qs as $q) { $maxId = max($maxId, (int)($q['id'] ?? 0)); }
+    $qs[] = array_merge(['id' => $maxId + 1], $d);
+    return saveExamQuestionsArray($conn, $examId, $qs);
 }
 
 function publishExamAndNotify(mysqli $conn, int $examId, bool $wasPublished): array {
-    $cntRow = $conn->query("SELECT COUNT(*) AS c FROM test_questions WHERE exam_id=$examId")->fetch_assoc();
-    $qCount = (int)($cntRow['c'] ?? 0);
+    $row = $conn->query("SELECT questions_json FROM assessments WHERE id=$examId LIMIT 1")->fetch_assoc();
+    $qCount = $row ? count(getExamQuestionsArray($row)) : 0;
     if ($qCount <= 0) {
         return ['ok' => false, 'error' => 'Please add at least one question before publishing the exam.'];
     }
 
-    if (!$conn->query("UPDATE exams SET is_published = 1 WHERE id = $examId")) {
+    if (!$conn->query("UPDATE assessments SET is_published = 1 WHERE id = $examId")) {
         return ['ok' => false, 'error' => 'Could not publish exam: ' . $conn->error];
     }
 
@@ -122,28 +130,26 @@ function publishExamAndNotify(mysqli $conn, int $examId, bool $wasPublished): ar
 }
 
 function bulkInsertExamQuestions(mysqli $conn, int $examId, array $rowsToInsert, bool $publishNow, bool $wasPublished): string {
-    $conn->begin_transaction();
-    try {
-        foreach ($rowsToInsert as $qd) {
-            if (!insertExamQuestionRow($conn, $examId, $qd)) {
-                throw new RuntimeException($conn->error ?: 'Insert failed');
-            }
-        }
-        $conn->commit();
-        $extra = '';
-        if ($publishNow) {
-            $pubRes = publishExamAndNotify($conn, $examId, $wasPublished);
-            if ($pubRes['ok']) {
-                $extra = !$wasPublished
-                    ? ' Exam published and ' . $pubRes['notified'] . ' student(s) notified!'
-                    : ' Exam is published.';
-            }
-        }
-        return '<div class="alert alert-success">Uploaded ' . count($rowsToInsert) . ' question(s) at once!' . htmlspecialchars($extra) . '</div>';
-    } catch (Throwable $e) {
-        $conn->rollback();
-        return '<div class="alert alert-danger">Bulk upload failed: ' . htmlspecialchars($e->getMessage()) . '</div>';
+    $row = $conn->query("SELECT questions_json FROM assessments WHERE id=$examId LIMIT 1")->fetch_assoc();
+    $qs = $row ? getExamQuestionsArray($row) : [];
+    $maxId = 0;
+    foreach ($qs as $q) { $maxId = max($maxId, (int)($q['id'] ?? 0)); }
+    foreach ($rowsToInsert as $qd) {
+        $qs[] = array_merge(['id' => ++$maxId], $qd);
     }
+    if (!saveExamQuestionsArray($conn, $examId, $qs)) {
+        return '<div class="alert alert-danger">Bulk upload failed: ' . htmlspecialchars($conn->error ?: 'Save failed') . '</div>';
+    }
+    $extra = '';
+    if ($publishNow) {
+        $pubRes = publishExamAndNotify($conn, $examId, $wasPublished);
+        if ($pubRes['ok']) {
+            $extra = !$wasPublished
+                ? ' Exam published and ' . $pubRes['notified'] . ' student(s) notified!'
+                : ' Exam is published.';
+        }
+    }
+    return '<div class="alert alert-success">Uploaded ' . count($rowsToInsert) . ' question(s) at once!' . htmlspecialchars($extra) . '</div>';
 }
 
 $msg = '';
@@ -288,21 +294,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg = '<div class="alert alert-danger">' . htmlspecialchars($norm['error']) . '</div>';
         } else {
             $d = $norm['data'];
-            $stmt = $conn->prepare("UPDATE test_questions SET type=?, question=?, option_a=?, option_b=?, option_c=?, option_d=?, correct_answer=?, marks=? WHERE id=? AND exam_id=?");
-            $stmt->bind_param('sssssssiii', $d['type'], $d['question'], $d['option_a'], $d['option_b'], $d['option_c'], $d['option_d'], $d['correct_answer'], $d['marks'], $qid, $exam_id);
-            if ($stmt->execute()) {
+            $qs = getExamQuestionsArray($exam);
+            $updated = false;
+            foreach ($qs as &$qItem) {
+                if ((int)($qItem['id'] ?? 0) === $qid) {
+                    $qItem = array_merge(['id' => $qid], $d);
+                    $updated = true;
+                    break;
+                }
+            }
+            unset($qItem);
+            if ($updated && saveExamQuestionsArray($conn, $exam_id, $qs)) {
                 $msg = '<div class="alert alert-success">Question updated successfully!</div>';
             } else {
                 $msg = '<div class="alert alert-danger">Error updating question: ' . htmlspecialchars($conn->error) . '</div>';
             }
-            $stmt->close();
         }
     } elseif ($action === 'delete_question') {
         $qid = (int)$_POST['question_id'];
-        $conn->query("DELETE FROM test_questions WHERE id=$qid AND exam_id=$exam_id");
-        $rem = (int)($conn->query("SELECT COUNT(*) AS c FROM test_questions WHERE exam_id=$exam_id")->fetch_assoc()['c'] ?? 0);
-        if ($rem === 0) {
-            $conn->query("UPDATE exams SET is_published = 0 WHERE id=$exam_id");
+        $qs = array_values(array_filter(getExamQuestionsArray($exam), function ($qItem) use ($qid) {
+            return (int)($qItem['id'] ?? 0) !== $qid;
+        }));
+        saveExamQuestionsArray($conn, $exam_id, $qs);
+        if (count($qs) === 0) {
+            $conn->query("UPDATE assessments SET is_published = 0 WHERE id=$exam_id");
         }
         $msg = '<div class="alert alert-success">Question deleted.</div>';
     } elseif ($action === 'publish_exam') {
@@ -316,7 +331,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg = '<div class="alert alert-info">Exam is already published and ready for students.</div>';
         }
     } elseif ($action === 'unpublish_exam') {
-        $conn->query("UPDATE exams SET is_published = 0 WHERE id=$exam_id");
+        $conn->query("UPDATE assessments SET is_published = 0 WHERE id=$exam_id");
         $msg = '<div class="alert alert-info">Exam set back to Draft. Students cannot attempt it until you publish again.</div>';
     }
 
@@ -324,8 +339,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $exam = fetchTeacherExam($conn, $exam_id, $tid, $teacher_id) ?? $exam;
 }
 
-$questions = $conn->query("SELECT * FROM test_questions WHERE exam_id=$exam_id ORDER BY id ASC");
-$qCount = $questions ? $questions->num_rows : 0;
+$questionsList = getExamQuestionsArray($exam);
+$qCount = count($questionsList);
 $isPublished = ((int)($exam['is_published'] ?? 0) === 1) && $qCount > 0;
 ?>
 <div class="page-header">
@@ -377,7 +392,7 @@ $isPublished = ((int)($exam['is_published'] ?? 0) === 1) && $qCount > 0;
     <?php if ($qCount === 0): ?>
         <p class="empty-msg">No questions added yet. Click <strong>Add One by One</strong> or <strong>Upload All at Once</strong> to add questions.</p>
     <?php else: ?>
-        <?php $num=1; while($q = $questions->fetch_assoc()): ?>
+        <?php $num=1; foreach($questionsList as $q): ?>
             <div style="background:var(--background);border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:var(--neu-sm);position:relative;">
                 <div style="position:absolute;top:18px;right:18px;display:flex;gap:6px;">
                     <button type="button" class="btn btn-sm" style="color:var(--primary);background:transparent;border:none;" onclick='openEditQuestionModal(<?= htmlspecialchars(json_encode($q), ENT_QUOTES) ?>)' title="Edit Question"><i class="fa-solid fa-pen"></i></button>
@@ -405,7 +420,7 @@ $isPublished = ((int)($exam['is_published'] ?? 0) === 1) && $qCount > 0;
                     </div>
                 <?php endif; ?>
             </div>
-        <?php endwhile; ?>
+        <?php endforeach; ?>
     <?php endif; ?>
 </div>
 

@@ -41,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'test_
 
 // Handle Clear Logs
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'clear_logs') {
-    $conn->query("TRUNCATE TABLE ai_chat_logs");
+    $conn->query("DELETE FROM communications WHERE channel_type='ai_log'");
     $msg = '<div class="alert alert-success"><i class="fa-solid fa-check-circle"></i> AI chat history has been cleared successfully.</div>';
 }
 
@@ -71,65 +71,67 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
 // Load current configuration
 $aiConfig = getAiConfig($conn);
 
-// Fetch Usage Statistics
+// Fetch Usage Statistics & Role Breakdown from communications (channel_type='ai_log')
 $totalQueries = 0;
 $todayQueries = 0;
-$avgLatency = 0;
+$latencySum   = 0;
+$latencyCnt   = 0;
 $successCount = 0;
-
-$statRes = $conn->query("
-    SELECT 
-        COUNT(*) as total,
-        SUM(DATE(created_at) = CURDATE()) as today,
-        AVG(CASE WHEN latency_ms > 0 THEN latency_ms ELSE NULL END) as avg_lat,
-        SUM(status = 'success') as success_cnt
-    FROM ai_chat_logs
-");
-if ($statRes && $row = $statRes->fetch_assoc()) {
-    $totalQueries = (int)($row['total'] ?? 0);
-    $todayQueries = (int)($row['today'] ?? 0);
-    $avgLatency = (int)round($row['avg_lat'] ?? 0);
-    $successCount = (int)($row['success_cnt'] ?? 0);
-}
-$successRate = $totalQueries > 0 ? round(($successCount / $totalQueries) * 100, 1) : 100;
-
-// Fetch role breakdown
 $roleStats = [
     'student' => 0,
     'teacher' => 0,
-    'parent' => 0,
-    'guest' => 0
+    'parent'  => 0,
+    'guest'   => 0
 ];
-$rRes = $conn->query("SELECT user_role, COUNT(*) as cnt FROM ai_chat_logs GROUP BY user_role");
-if ($rRes) {
-    while ($rRow = $rRes->fetch_assoc()) {
-        $rk = strtolower($rRow['user_role']);
-        if (isset($roleStats[$rk])) {
-            $roleStats[$rk] = (int)$rRow['cnt'];
+
+$filterRole  = trim($_GET['role'] ?? '');
+$searchQuery = trim($_GET['q'] ?? '');
+$todayYmd    = date('Y-m-d');
+$logsList    = [];
+
+$allAiRes = $conn->query("SELECT * FROM communications WHERE channel_type='ai_log' ORDER BY id DESC LIMIT 1000");
+if ($allAiRes) {
+    while ($row = $allAiRes->fetch_assoc()) {
+        $meta = json_decode((string)($row['meta_json'] ?? ''), true) ?: [];
+        $uRole = strtolower((string)($meta['user_role'] ?? 'guest'));
+        $uName = (string)($meta['user_name'] ?? 'Guest');
+        $prov  = (string)($meta['provider'] ?? $row['sub_type'] ?? '');
+        $mod   = (string)($meta['model'] ?? $row['title'] ?? '');
+        $lat   = (int)($meta['latency_ms'] ?? 0);
+        $errM  = (string)($meta['error_message'] ?? '');
+        $uMsg  = (string)($row['body'] ?? '');
+        $bResp = (string)($row['reply_text'] ?? '');
+        $st    = (string)($row['status'] ?? 'success');
+
+        $totalQueries++;
+        if (substr((string)$row['created_at'], 0, 10) === $todayYmd) $todayQueries++;
+        if ($lat > 0) { $latencySum += $lat; $latencyCnt++; }
+        if ($st === 'success') $successCount++;
+        if (isset($roleStats[$uRole])) $roleStats[$uRole]++;
+
+        if ($filterRole !== '' && $uRole !== strtolower($filterRole)) continue;
+        if ($searchQuery !== '') {
+            $hay = $uMsg . ' ' . $bResp . ' ' . $uName;
+            if (stripos($hay, $searchQuery) === false) continue;
+        }
+        if (count($logsList) < 60) {
+            $logsList[] = [
+                'created_at'    => $row['created_at'],
+                'user_name'     => $uName,
+                'user_role'     => $uRole,
+                'user_message'  => $uMsg,
+                'bot_response'  => $bResp,
+                'provider'      => $prov,
+                'model'         => $mod,
+                'latency_ms'    => $lat,
+                'status'        => $st,
+                'error_message' => $errM,
+            ];
         }
     }
 }
-
-// Fetch filter and logs
-$filterRole = trim($_GET['role'] ?? '');
-$searchQuery = trim($_GET['q'] ?? '');
-
-$whereClause = "WHERE 1=1";
-if ($filterRole !== '') {
-    $safeRole = $conn->real_escape_string($filterRole);
-    $whereClause .= " AND user_role = '$safeRole'";
-}
-if ($searchQuery !== '') {
-    $safeQ = $conn->real_escape_string($searchQuery);
-    $whereClause .= " AND (user_message LIKE '%$safeQ%' OR bot_response LIKE '%$safeQ%' OR user_name LIKE '%$safeQ%')";
-}
-
-$logsRes = $conn->query("
-    SELECT * FROM ai_chat_logs 
-    $whereClause 
-    ORDER BY id DESC 
-    LIMIT 60
-");
+$avgLatency  = $latencyCnt > 0 ? (int)round($latencySum / $latencyCnt) : 0;
+$successRate = $totalQueries > 0 ? round(($successCount / $totalQueries) * 100, 1) : 100;
 ?>
 
 <div class="page-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:15px;">
@@ -266,8 +268,8 @@ $logsRes = $conn->query("
                     </tr>
                 </thead>
                 <tbody>
-                    <?php if ($logsRes && $logsRes->num_rows > 0): ?>
-                        <?php while ($log = $logsRes->fetch_assoc()): ?>
+                    <?php if (!empty($logsList)): ?>
+                        <?php foreach ($logsList as $log): ?>
                             <tr>
                                 <td style="white-space:nowrap; color:var(--text-secondary); font-size:0.8rem;">
                                     <?= date('M d, h:i A', strtotime($log['created_at'])) ?>
@@ -311,7 +313,7 @@ $logsRes = $conn->query("
                                     <?php endif; ?>
                                 </td>
                             </tr>
-                        <?php endwhile; ?>
+                        <?php endforeach; ?>
                     <?php else: ?>
                         <tr>
                             <td colspan="8" style="text-align:center; padding:40px; color:var(--text-muted);">

@@ -7,8 +7,7 @@ require_once '../includes/auth.php';
 require_once '../config/db.php';
 requireRole('teacher');
 
-$teacher = $conn->query("SELECT t.id FROM teachers t WHERE t.user_id={$_SESSION['user_id']}")->fetch_assoc();
-$tid = $teacher['id'];
+$tid = (int)$_SESSION['user_id'];
 
 $class_id = (int)($_GET['class_id'] ?? 0);
 if (!$class_id) {
@@ -18,9 +17,9 @@ if (!$class_id) {
 // Fetch class info
 $lc_res = $conn->query("
     SELECT lc.*, b.name as batch_name 
-    FROM live_classes lc
+    FROM sessions lc
     LEFT JOIN batches b ON lc.batch_id=b.id
-    WHERE lc.id=$class_id AND lc.teacher_id=$tid
+    WHERE lc.id=$class_id AND lc.session_type='live_class' AND lc.teacher_id=$tid
 ");
 $lc = $lc_res->fetch_assoc();
 if (!$lc) {
@@ -34,17 +33,16 @@ if ($batch_id > 0) {
     // Fetch expected students with optional attendance
     $res = $conn->query("
         SELECT 
-            s.id as student_id,
+            u.id as student_id,
             u.name as student_name,
             la.join_time,
             la.leave_time,
             la.duration,
             la.percentage
-        FROM batch_students bs
-        JOIN students s ON bs.student_id = s.id
-        JOIN users u ON s.user_id = u.id
-        LEFT JOIN live_attendance la ON la.student_id = s.id AND la.class_id = $class_id
-        WHERE bs.batch_id = $batch_id
+        FROM batch_enrollments bs
+        JOIN users u ON bs.student_id = u.id
+        LEFT JOIN attendance la ON la.user_id = u.id AND la.context_type = 'live_class' AND la.context_id = $class_id
+        WHERE bs.batch_id = $batch_id AND bs.status = 'approved'
         ORDER BY u.name ASC
     ");
     while ($row = $res->fetch_assoc()) {
@@ -55,16 +53,15 @@ if ($batch_id > 0) {
     // General class: only show present students
     $res = $conn->query("
         SELECT 
-            s.id as student_id,
+            u.id as student_id,
             u.name as student_name,
             la.join_time,
             la.leave_time,
             la.duration,
             la.percentage
-        FROM live_attendance la
-        JOIN students s ON la.student_id = s.id
-        JOIN users u ON s.user_id = u.id
-        WHERE la.class_id = $class_id
+        FROM attendance la
+        JOIN users u ON la.user_id = u.id
+        WHERE la.context_type = 'live_class' AND la.context_id = $class_id
         ORDER BY u.name ASC
     ");
     while ($row = $res->fetch_assoc()) {

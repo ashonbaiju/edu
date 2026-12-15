@@ -3,23 +3,23 @@ require_once '../includes/header.php';
 requireRole('teacher');
 
 // Get teacher profile
-$res = $conn->query("SELECT t.*, u.name, u.email FROM teachers t JOIN users u ON t.user_id=u.id WHERE t.user_id={$_SESSION['user_id']}");
+$res = $conn->query("SELECT *, id AS user_id FROM users WHERE id={$_SESSION['user_id']} AND role='teacher'");
 $teacher = $res ? $res->fetch_assoc() : null;
-$tid = $teacher['id'] ?? 0;
+$tid = (int)($teacher['id'] ?? 0);
 
 // Stats (Only run if teacher ID is valid)
 if ($tid > 0) {
-    $my_batches = $conn->query("SELECT COUNT(*) as cnt FROM batches WHERE teacher_id=$tid AND status='active'")->fetch_assoc()['cnt'] ?? 0;
-    $my_students = $conn->query("SELECT COUNT(DISTINCT bs.student_id) as cnt FROM batch_students bs JOIN batches b ON bs.batch_id=b.id WHERE b.teacher_id=$tid")->fetch_assoc()['cnt'] ?? 0;
-    $pending_doubts = $conn->query("SELECT COUNT(*) as cnt FROM doubts d JOIN subjects s ON d.subject_id=s.id JOIN batches b ON b.subject_id=s.id WHERE b.teacher_id=$tid AND d.status='open'")->fetch_assoc()['cnt'] ?? 0;
-    $pending_salary = $conn->query("SELECT COUNT(*) as cnt FROM salary WHERE teacher_id=$tid AND status='pending'")->fetch_assoc()['cnt'] ?? 0;
-    $pending_requests = $conn->query("SELECT COUNT(*) as cnt FROM admission_requests ar JOIN batches b ON ar.batch_id=b.id WHERE b.teacher_id=$tid AND ar.status='pending'")->fetch_assoc()['cnt'] ?? 0;
+    $my_batches = $conn->query("SELECT COUNT(*) as cnt FROM batches WHERE teacher_id=$tid AND batch_type='online_batch' AND status='active'")->fetch_assoc()['cnt'] ?? 0;
+    $my_students = $conn->query("SELECT COUNT(DISTINCT bs.student_id) as cnt FROM batch_enrollments bs JOIN batches b ON bs.batch_id=b.id WHERE b.teacher_id=$tid AND b.batch_type='online_batch' AND bs.status='approved'")->fetch_assoc()['cnt'] ?? 0;
+    $pending_doubts = $conn->query("SELECT COUNT(*) as cnt FROM communications d JOIN batches b ON b.subject_id=d.subject_id WHERE d.channel_type='doubt' AND b.teacher_id=$tid AND b.batch_type='online_batch' AND d.status='open'")->fetch_assoc()['cnt'] ?? 0;
+    $pending_salary = $conn->query("SELECT COUNT(*) as cnt FROM finance_ledger WHERE entry_type='salary' AND user_id=$tid AND status='pending'")->fetch_assoc()['cnt'] ?? 0;
+    $pending_requests = $conn->query("SELECT COUNT(*) as cnt FROM batch_enrollments ar JOIN batches b ON ar.batch_id=b.id WHERE b.teacher_id=$tid AND b.batch_type='online_batch' AND ar.status='pending'")->fetch_assoc()['cnt'] ?? 0;
 
     // Upcoming live classes
-    $upcoming = $conn->query("SELECT lc.*, b.name as batch_name FROM live_classes lc LEFT JOIN batches b ON lc.batch_id=b.id WHERE lc.teacher_id=$tid AND lc.status IN ('scheduled','live') ORDER BY lc.scheduled_at ASC LIMIT 5");
+    $upcoming = $conn->query("SELECT lc.*, b.name as batch_name FROM sessions lc LEFT JOIN batches b ON lc.batch_id=b.id WHERE lc.session_type='live_class' AND lc.teacher_id=$tid AND lc.status IN ('scheduled','live') ORDER BY lc.scheduled_at ASC LIMIT 5");
 
     // My batches list
-    $batches = $conn->query("SELECT b.*, sub.name as subject_name, (SELECT COUNT(*) FROM batch_students bs WHERE bs.batch_id=b.id) as enrolled FROM batches b LEFT JOIN subjects sub ON b.subject_id=sub.id WHERE b.teacher_id=$tid ORDER BY b.id DESC LIMIT 5");
+    $batches = $conn->query("SELECT b.*, sub.setting_value as subject_name, (SELECT COUNT(*) FROM batch_enrollments bs WHERE bs.batch_id=b.id AND bs.status='approved') as enrolled FROM batches b LEFT JOIN app_settings sub ON b.subject_id=sub.id AND sub.setting_group='subject' WHERE b.teacher_id=$tid AND b.batch_type='online_batch' ORDER BY b.id DESC LIMIT 5");
 } else {
     $my_batches = $my_students = $pending_doubts = $pending_salary = $pending_requests = 0;
     $upcoming = $batches = null;

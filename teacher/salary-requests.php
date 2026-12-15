@@ -2,8 +2,7 @@
 require_once '../includes/header.php';
 requireRole('teacher');
 
-$uid = $_SESSION['user_id'];
-$tid = $conn->query("SELECT id FROM teachers WHERE user_id=$uid")->fetch_assoc()['id'];
+$tid = (int)$_SESSION['user_id'];
 $msg = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'request') {
@@ -11,18 +10,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $reason = trim($_POST['reason']);
     
     // Check if already pending
-    $chk = $conn->query("SELECT id FROM salary_requests WHERE teacher_id=$tid AND status='pending'");
+    $chk = $conn->query("SELECT id FROM finance_ledger WHERE entry_type='salary_request' AND user_id=$tid AND status='pending'");
     if ($chk && $chk->num_rows > 0) {
         $msg = '<div class="alert alert-warning">You already have a pending request. Please wait for admin review.</div>';
     } else {
-        $stmt = $conn->prepare("INSERT INTO salary_requests (teacher_id, amount, reason) VALUES (?,?,?)");
+        $stmt = $conn->prepare("INSERT INTO finance_ledger (entry_type, user_id, amount, title_desc, status) VALUES ('salary_request',?,?,?,'pending')");
         $stmt->bind_param('ids', $tid, $amount, $reason);
         $stmt->execute();
         $msg = '<div class="alert alert-success">Salary/Advance request submitted to admin!</div>';
     }
 }
 
-$requests = $conn->query("SELECT * FROM salary_requests WHERE teacher_id=$tid ORDER BY created_at DESC");
+$requests = $conn->query("SELECT *, title_desc AS reason, details_text AS admin_remarks FROM finance_ledger WHERE entry_type='salary_request' AND user_id=$tid ORDER BY created_at DESC");
 ?>
 <div class="page-header">
     <div><h1>Salary & Advance Requests</h1><p>Request salary payout or advance payment</p></div>

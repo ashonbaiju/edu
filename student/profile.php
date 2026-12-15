@@ -1,9 +1,9 @@
 <?php
 require_once '../includes/header.php';
 requireRole('student');
-$uid     = $_SESSION['user_id'];
-$student = $conn->query("SELECT s.* FROM students s WHERE s.user_id=$uid")->fetch_assoc();
-$sid     = $student['id'];
+$uid     = (int)$_SESSION['user_id'];
+$student = $conn->query("SELECT * FROM users WHERE id=$uid AND role='student'")->fetch_assoc();
+$sid     = $uid;
 $msg     = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'update') {
@@ -19,13 +19,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'update') {
     // Avatar upload
     handleAvatarUpload($conn, $uid);
 
-    $conn->query("UPDATE users SET name='".mysqli_real_escape_string($conn,$name)."' WHERE id=$uid");
-    $stmt = $conn->prepare("UPDATE students SET phone=?, date_of_birth=?, gender=?, address=?, parent_name=?, parent_phone=?, grade=? WHERE id=?");
-    $stmt->bind_param('sssssssi', $phone, $dob, $gender, $addr, $parent, $pphone, $grade, $sid);
+    $stmt = $conn->prepare("UPDATE users SET name=?, phone=?, date_of_birth=?, gender=?, address=?, parent_name=?, parent_phone=?, grade=? WHERE id=?");
+    $stmt->bind_param('ssssssssi', $name, $phone, $dob, $gender, $addr, $parent, $pphone, $grade, $uid);
     $stmt->execute();
     $_SESSION['name'] = $name;
     $msg = '<div class="alert alert-success">Profile updated!</div>';
-    $student = $conn->query("SELECT s.* FROM students s WHERE s.user_id=$uid")->fetch_assoc();
+    $student = $conn->query("SELECT * FROM users WHERE id=$uid AND role='student'")->fetch_assoc();
 }
 
 $user = $conn->query("SELECT * FROM users WHERE id=$uid")->fetch_assoc();

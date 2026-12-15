@@ -2,13 +2,7 @@
 require_once '../includes/header.php';
 requireRole('teacher');
 
-$teacher = $conn->query("SELECT t.id FROM teachers t WHERE t.user_id={$_SESSION['user_id']}")->fetch_assoc();
-if (!$teacher) {
-    echo '<div class="alert alert-danger">Your teacher profile could not be loaded. Please contact an administrator.</div>';
-    require_once '../includes/footer.php';
-    exit;
-}
-$tid = (int) $teacher['id'];
+$tid = (int)$_SESSION['user_id'];
 ensureExamSchema($conn);
 $msg = '';
 $tab = $_GET['tab'] ?? 'exams';
@@ -26,7 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pass     = (int)$_POST['pass_marks'];
         $type     = $_POST['exam_type'];
         $uid      = $_SESSION['user_id'];
-        $stmt = $conn->prepare("INSERT INTO exams (title,subject_id,batch_id,exam_date,total_marks,pass_marks,exam_type,is_published,created_by) VALUES (?,?,?,?,?,?,?,0,?)");
+        $stmt = $conn->prepare("INSERT INTO assessments (title,subject_id,batch_id,exam_date,total_marks,pass_marks,assessment_type,is_published,questions_json,created_by) VALUES (?,?,?,?,?,?,?,0,'[]',?)");
         if ($stmt) {
             $stmt->bind_param('siisiisi', $title, $sub_id, $batch_id, $date, $total, $pass, $type, $uid);
             if ($stmt->execute()) {
@@ -44,14 +38,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($action === 'publish_exam') {
         $eid = (int)($_POST['exam_id'] ?? 0);
-        $own = $conn->query("SELECT e.id, e.is_published FROM exams e LEFT JOIN batches b ON e.batch_id=b.id WHERE e.id=$eid AND (b.teacher_id=$tid OR e.created_by={$_SESSION['user_id']}) LIMIT 1")->fetch_assoc();
+        $own = $conn->query("SELECT e.id, e.is_published, e.questions_json FROM assessments e LEFT JOIN batches b ON e.batch_id=b.id WHERE e.id=$eid AND e.assessment_type != 'aptitude' AND (b.teacher_id=$tid OR e.created_by={$_SESSION['user_id']}) LIMIT 1")->fetch_assoc();
         if ($own) {
-            $qc = (int)($conn->query("SELECT COUNT(*) AS c FROM test_questions WHERE exam_id=$eid")->fetch_assoc()['c'] ?? 0);
+            $qsArr = json_decode((string)($own['questions_json'] ?? '[]'), true);
+            $qc = is_array($qsArr) ? count($qsArr) : 0;
             if ($qc <= 0) {
                 $msg = '<div class="alert alert-warning">Add at least one question before publishing this exam.</div>';
             } else {
                 $wasPub = ((int)($own['is_published'] ?? 0) === 1);
-                $conn->query("UPDATE exams SET is_published = 1 WHERE id = $eid");
+                $conn->query("UPDATE assessments SET is_published = 1 WHERE id = $eid");
                 $notified = !$wasPub ? notifyExamReady($conn, $eid) : 0;
                 $msg = '<div class="alert alert-success">Exam published and ready to attempt!' . ($notified > 0 ? ' Notified ' . $notified . ' enrolled student' . ($notified === 1 ? '' : 's') . '.' : '') . '</div>';
             }
@@ -61,19 +56,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $sid   = (int)$_POST['student_id'];
         $marks = floatval($_POST['marks_obtained']);
         // Auto-calculate grade
-        $exam = $conn->query("SELECT total_marks FROM exams WHERE id=$eid")->fetch_assoc();
+        $exam = $conn->query("SELECT total_marks FROM assessments WHERE id=$eid")->fetch_assoc();
         $denom = ($exam && $exam['total_marks'] > 0) ? (float)$exam['total_marks'] : 100.0;
         $pct   = $denom > 0 ? round(($marks / $denom) * 100) : 0;
         $grade = calculateExamGrade($pct);
-        $check = $conn->query("SELECT id FROM results WHERE exam_id=$eid AND student_id=$sid");
+        $check = $conn->query("SELECT id FROM assessment_results WHERE assessment_id=$eid AND student_id=$sid");
         if ($check->num_rows > 0) {
-            $stmt = $conn->prepare("UPDATE results SET marks_obtained=?, grade_letter=?, is_published=1 WHERE exam_id=? AND student_id=?");
-            $stmt->bind_param('dsii', $marks, $grade, $eid, $sid);
+            $stmt = $conn->prepare("UPDATE assessment_results SET marks_obtained=?, total_marks=?, grade_letter=?, is_evaluated=1, is_published=1, evaluated_at=NOW() WHERE assessment_id=? AND student_id=?");
+            $stmt->bind_param('ddsii', $marks, $denom, $grade, $eid, $sid);
             $stmt->execute();
             $stmt->close();
         } else {
-            $stmt = $conn->prepare("INSERT INTO results (student_id, exam_id, marks_obtained, grade_letter, is_published) VALUES (?,?,?,?,1)");
-            $stmt->bind_param('iids', $sid, $eid, $marks, $grade);
+            $stmt = $conn->prepare("INSERT INTO assessment_results (student_id, assessment_id, marks_obtained, total_marks, grade_letter, is_evaluated, is_published, evaluated_at) VALUES (?,?,?,?,?,1,1,NOW())");
+            $stmt->bind_param('iidds', $sid, $eid, $marks, $denom, $grade);
             $stmt->execute();
             $stmt->close();
         }
@@ -83,35 +78,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$my_batches = $conn->query("SELECT b.*, sub.name as subject_name FROM batches b LEFT JOIN subjects sub ON b.subject_id=sub.id WHERE b.teacher_id=$tid AND b.status='active'");
-$subjects   = $conn->query("SELECT * FROM subjects ORDER BY name");
+$my_batches = $conn->query("SELECT b.*, sub.setting_value as subject_name FROM batches b LEFT JOIN app_settings sub ON b.subject_id=sub.id AND sub.setting_group='subject' WHERE b.teacher_id=$tid AND b.batch_type='online_batch' AND b.status='active'");
+$subjects   = $conn->query("SELECT id, setting_key AS code, setting_value AS name FROM app_settings WHERE setting_group='subject' ORDER BY setting_value");
 $my_exams   = $conn->query("
-    SELECT e.*, sub.name as subject_name, b.name as batch_name,
-           (SELECT COUNT(*) FROM test_questions tq WHERE tq.exam_id=e.id) as q_count,
-           (SELECT COUNT(*) FROM test_questions tq WHERE tq.exam_id=e.id AND tq.type='text') as text_q_count,
-           (SELECT COUNT(*) FROM test_attempts ta WHERE ta.exam_id=e.id) as attempt_count,
-           (SELECT COUNT(*) FROM test_attempts ta WHERE ta.exam_id=e.id AND ta.is_evaluated=0) as pending_review_count
-    FROM exams e
-    LEFT JOIN subjects sub ON e.subject_id=sub.id
+    SELECT e.*, e.assessment_type AS exam_type, sub.setting_value as subject_name, b.name as batch_name,
+           (SELECT COUNT(*) FROM assessment_results ta WHERE ta.assessment_id=e.id) as attempt_count,
+           (SELECT COUNT(*) FROM assessment_results ta WHERE ta.assessment_id=e.id AND ta.is_evaluated=0) as pending_review_count
+    FROM assessments e
+    LEFT JOIN app_settings sub ON e.subject_id=sub.id AND sub.setting_group='subject'
     LEFT JOIN batches b ON e.batch_id=b.id
-    WHERE b.teacher_id=$tid OR e.created_by={$_SESSION['user_id']}
+    WHERE e.assessment_type != 'aptitude' AND (b.teacher_id=$tid OR e.created_by={$_SESSION['user_id']})
     ORDER BY e.id DESC
 ");
 $my_results = $conn->query("
-    SELECT r.*, u.name as student_name, s.roll_number, e.title as exam_title,
-           COALESCE(NULLIF(ta.total_questions, 0), e.total_marks) as total_marks
-    FROM results r
-    JOIN students s ON r.student_id=s.id
-    JOIN users u ON s.user_id=u.id
-    JOIN exams e ON r.exam_id=e.id
-    LEFT JOIN test_attempts ta ON ta.exam_id=e.id AND ta.student_id=r.student_id
-    WHERE e.created_by={$_SESSION['user_id']} AND COALESCE(r.is_published, 1) = 1
+    SELECT r.*, u.name as student_name, u.roll_number, e.title as exam_title,
+           COALESCE(NULLIF(r.total_marks, 0), e.total_marks) as total_marks
+    FROM assessment_results r
+    JOIN users u ON r.student_id=u.id
+    JOIN assessments e ON r.assessment_id=e.id
+    WHERE e.assessment_type != 'aptitude' AND e.created_by={$_SESSION['user_id']} AND COALESCE(r.is_published, 1) = 1
     ORDER BY r.id DESC LIMIT 100
 ");
-$exams_for_result = $conn->query("SELECT e.id, e.title, e.total_marks FROM exams e WHERE e.created_by={$_SESSION['user_id']} ORDER BY e.exam_date DESC");
+$exams_for_result = $conn->query("SELECT e.id, e.title, e.total_marks FROM assessments e WHERE e.assessment_type != 'aptitude' AND e.created_by={$_SESSION['user_id']} ORDER BY e.exam_date DESC");
 
 // Students in my batches
-$my_students_q = $conn->query("SELECT DISTINCT s.id, u.name, s.roll_number FROM batch_students bs JOIN batches b ON bs.batch_id=b.id JOIN students s ON bs.student_id=s.id JOIN users u ON s.user_id=u.id WHERE b.teacher_id=$tid ORDER BY u.name");
+$my_students_q = $conn->query("SELECT DISTINCT u.id, u.name, u.roll_number FROM batch_enrollments bs JOIN batches b ON bs.batch_id=b.id JOIN users u ON bs.student_id=u.id WHERE b.teacher_id=$tid AND bs.status='approved' ORDER BY u.name");
 ?>
 <div class="page-header">
     <div><h1>Exams & Results</h1><p>Create exams and record student results</p></div>
@@ -138,8 +129,10 @@ $my_students_q = $conn->query("SELECT DISTINCT s.id, u.name, s.roll_number FROM 
                 <tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text-secondary);">No exams yet.</td></tr>
                 <?php else: ?>
                 <?php while ($e = $my_exams->fetch_assoc()):
-                    $qc = (int)($e['q_count'] ?? 0);
-                    $textQc = (int)($e['text_q_count'] ?? 0);
+                    $qsArr = json_decode((string)($e['questions_json'] ?? '[]'), true) ?: [];
+                    $qc = count($qsArr);
+                    $textQc = 0;
+                    foreach ($qsArr as $qq) { if (($qq['type'] ?? 'mcq') === 'text') $textQc++; }
                     $attCnt = (int)($e['attempt_count'] ?? 0);
                     $pendCnt = (int)($e['pending_review_count'] ?? 0);
                     $isPub = ((int)($e['is_published'] ?? 0) === 1) && $qc > 0;

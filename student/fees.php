@@ -3,9 +3,9 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/fee_revenue_helper.php';
 requireRole('student');
-$uid     = $_SESSION['user_id'];
-$student = $conn->query("SELECT s.id, s.roll_number, s.grade, u.name AS student_name, u.email AS student_email FROM students s JOIN users u ON s.user_id=u.id WHERE s.user_id=$uid LIMIT 1")->fetch_assoc();
-$sid     = (int)($student['id'] ?? 0);
+$uid     = (int)$_SESSION['user_id'];
+$student = $conn->query("SELECT id, roll_number, grade, name AS student_name, email AS student_email FROM users WHERE id=$uid LIMIT 1")->fetch_assoc();
+$sid     = $uid;
 
 // Fee payment with automatic 70/30 teacher/admin share processing (handle before header output)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'pay') {
@@ -13,7 +13,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'pay')
     $pay_method = trim($_POST['payment_method'] ?? 'Online');
     $txn = 'TXN' . strtoupper(substr(uniqid(), -8));
 
-    $chk = $conn->prepare("SELECT id FROM fees WHERE id=? AND student_id=? AND status != 'paid' LIMIT 1");
+    $chk = $conn->prepare("SELECT id FROM finance_ledger WHERE id=? AND entry_type='fee' AND user_id=? AND status != 'paid' LIMIT 1");
     $chk->bind_param('ii', $fid, $sid);
     $chk->execute();
     $owns = $chk->get_result()->num_rows > 0;
@@ -39,16 +39,16 @@ if (isset($_GET['paid_txn'])) {
 }
 
 $fees = $conn->query("
-    SELECT * FROM fees
-    WHERE student_id=$sid
+    SELECT *, title_desc AS description, user_id AS student_id FROM finance_ledger
+    WHERE entry_type='fee' AND user_id=$sid
     ORDER BY
         CASE WHEN status != 'paid' THEN 0 ELSE 1 END ASC,
         CASE WHEN status != 'paid' THEN id END DESC,
         CASE WHEN status = 'paid' THEN COALESCE(paid_date, DATE(created_at)) END DESC,
         id DESC
 ");
-$total_paid    = $conn->query("SELECT COALESCE(SUM(amount),0) as t FROM fees WHERE student_id=$sid AND status='paid'")->fetch_assoc()['t'] ?? 0;
-$total_pending = $conn->query("SELECT COALESCE(SUM(amount),0) as t FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue','partial')")->fetch_assoc()['t'] ?? 0;
+$total_paid    = $conn->query("SELECT COALESCE(SUM(amount),0) as t FROM finance_ledger WHERE entry_type='fee' AND user_id=$sid AND status='paid'")->fetch_assoc()['t'] ?? 0;
+$total_pending = $conn->query("SELECT COALESCE(SUM(amount),0) as t FROM finance_ledger WHERE entry_type='fee' AND user_id=$sid AND status IN ('unpaid','overdue','partial')")->fetch_assoc()['t'] ?? 0;
 ?>
 <div class="page-header"><div><h1>Fee Payments</h1><p>View and pay your fees</p></div></div>
 <?= $msg ?>

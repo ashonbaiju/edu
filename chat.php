@@ -31,16 +31,16 @@ if ($action === 'fetch') {
     }
     
     if ($with) {
-        $conn->query("UPDATE messages SET is_read = 1 WHERE sender_id = $with AND receiver_id = $me");
-        $sql = "SELECT m.*, u.name as sender_name 
-                FROM messages m JOIN users u ON m.sender_id = u.id 
-                WHERE (m.sender_id = $me AND m.receiver_id = $with) 
-                   OR (m.sender_id = $with AND m.receiver_id = $me) 
-                ORDER BY m.sent_at ASC";
+        $conn->query("UPDATE communications SET is_read = 1 WHERE channel_type = 'dm' AND sender_id = $with AND target_id = $me");
+        $sql = "SELECT m.*, m.target_id AS receiver_id, m.body AS message, m.created_at AS sent_at, u.name as sender_name 
+                FROM communications m JOIN users u ON m.sender_id = u.id 
+                WHERE m.channel_type = 'dm' AND ((m.sender_id = $me AND m.target_id = $with) 
+                   OR (m.sender_id = $with AND m.target_id = $me)) 
+                ORDER BY m.created_at ASC";
     } else {
-        $sql = "SELECT m.*, u.name as sender_name 
-                FROM messages m JOIN users u ON m.sender_id = u.id 
-                WHERE m.batch_id = $batch_id ORDER BY m.sent_at ASC";
+        $sql = "SELECT m.*, m.target_id AS batch_id, m.body AS message, m.created_at AS sent_at, u.name as sender_name 
+                FROM communications m JOIN users u ON m.sender_id = u.id 
+                WHERE m.channel_type = 'batch_chat' AND m.target_id = $batch_id ORDER BY m.created_at ASC";
     }
     
     $res = $conn->query($sql);
@@ -67,11 +67,11 @@ $text     = trim($_POST['message'] ?? '');
 
 if (($receiver || $batch_id) && !empty($text)) {
     if ($batch_id) {
-        $stmt = $conn->prepare("INSERT INTO messages (sender_id, receiver_id, batch_id, message) VALUES (?, NULL, ?, ?)");
+        $stmt = $conn->prepare("INSERT INTO communications (channel_type, sender_id, target_id, body) VALUES ('batch_chat', ?, ?, ?)");
         if (!$stmt) { errorOut('Prepare failed: ' . $conn->error); }
         $stmt->bind_param('iis', $me, $batch_id, $text);
     } else {
-        $stmt = $conn->prepare("INSERT INTO messages (sender_id, receiver_id, message) VALUES (?,?,?)");
+        $stmt = $conn->prepare("INSERT INTO communications (channel_type, sender_id, target_id, body) VALUES ('dm', ?, ?, ?)");
         if (!$stmt) { errorOut('Prepare failed: ' . $conn->error); }
         $stmt->bind_param('iis', $me, $receiver, $text);
     }

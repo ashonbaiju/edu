@@ -13,17 +13,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($subject && $description) {
         if ($type === 'complaint') {
-            $conn->query("INSERT INTO complaints (user_id, subject, description) VALUES ($pid, '$subject', '$description')");
+            $conn->query("INSERT INTO support_tickets (entry_type, user_id, subject, body) VALUES ('complaint', $pid, '$subject', '$description')");
             $msg = '<div class="alert alert-success"><i class="fa-solid fa-check-circle"></i> Complaint submitted successfully!</div>';
         } else {
-            $conn->query("INSERT INTO feedback (user_id, target_type, comment) VALUES ($pid, 'platform', '$description')");
+            $conn->query("INSERT INTO support_tickets (entry_type, user_id, target_type, body) VALUES ('feedback', $pid, 'platform', '$description')");
             $msg = '<div class="alert alert-success"><i class="fa-solid fa-check-circle"></i> Feedback submitted. Thank you!</div>';
         }
     }
 }
 
-$complaints = $conn->query("SELECT * FROM complaints WHERE user_id=$pid ORDER BY created_at DESC LIMIT 15");
-$feedbacks  = $conn->query("SELECT * FROM feedback WHERE user_id=$pid ORDER BY created_at DESC LIMIT 10");
+$complaints = $conn->query("SELECT *, body as description FROM support_tickets WHERE entry_type='complaint' AND user_id=$pid ORDER BY created_at DESC LIMIT 15");
+$feedbacks  = $conn->query("SELECT *, body as comment FROM support_tickets WHERE entry_type='feedback' AND user_id=$pid ORDER BY created_at DESC LIMIT 10");
 ?>
 <div class="page-header"><div><h1>Complaints & Feedback</h1><p>Submit complaints or share your feedback</p></div></div>
 

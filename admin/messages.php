@@ -16,12 +16,12 @@ if ($action === 'fetch' || $action === 'send') {
         $batch_id = (int)($_POST['batch_id'] ?? 0);
         if (!$with && !$batch_id) { echo json_encode(['error' => 'missing']); exit; }
         if ($with) {
-            $conn->query("UPDATE messages SET is_read = 1 WHERE sender_id = $with AND receiver_id = $me");
+            $conn->query("UPDATE communications SET is_read = 1 WHERE channel_type='dm' AND sender_id = $with AND target_id = $me");
             markMessageNotificationsRead($conn, (int)$me, $with, 0);
-            $sql = "SELECT m.*, u.name as sender_name FROM messages m JOIN users u ON m.sender_id = u.id WHERE (m.sender_id = $me AND m.receiver_id = $with) OR (m.sender_id = $with AND m.receiver_id = $me) ORDER BY m.sent_at ASC";
+            $sql = "SELECT m.*, m.body AS message, m.created_at AS sent_at, u.name as sender_name FROM communications m JOIN users u ON m.sender_id = u.id WHERE m.channel_type='dm' AND ((m.sender_id = $me AND m.target_id = $with) OR (m.sender_id = $with AND m.target_id = $me)) ORDER BY m.created_at ASC";
         } else {
             markMessageNotificationsRead($conn, (int)$me, 0, $batch_id);
-            $sql = "SELECT m.*, u.name as sender_name FROM messages m JOIN users u ON m.sender_id = u.id WHERE m.batch_id = $batch_id ORDER BY m.sent_at ASC";
+            $sql = "SELECT m.*, m.body AS message, m.created_at AS sent_at, u.name as sender_name FROM communications m JOIN users u ON m.sender_id = u.id WHERE m.channel_type='batch_chat' AND m.target_id = $batch_id ORDER BY m.created_at ASC";
         }
         $res = $conn->query($sql);
         $data = [];
@@ -36,10 +36,10 @@ if ($action === 'fetch' || $action === 'send') {
         $text = trim($_POST['message'] ?? '');
         if (($receiver || $batch_id) && !empty($text)) {
             if ($batch_id) {
-                $stmt = $conn->prepare("INSERT INTO messages (sender_id, receiver_id, batch_id, message) VALUES (?, NULL, ?, ?)");
+                $stmt = $conn->prepare("INSERT INTO communications (channel_type, sender_id, target_id, body) VALUES ('batch_chat', ?, ?, ?)");
                 $stmt->bind_param('iis', $me, $batch_id, $text);
             } else {
-                $stmt = $conn->prepare("INSERT INTO messages (sender_id, receiver_id, message) VALUES (?, ?, ?)");
+                $stmt = $conn->prepare("INSERT INTO communications (channel_type, sender_id, target_id, body) VALUES ('dm', ?, ?, ?)");
                 $stmt->bind_param('iis', $me, $receiver, $text);
             }
             if ($stmt && $stmt->execute()) {
@@ -55,8 +55,8 @@ if ($action === 'fetch' || $action === 'send') {
 // All users (students + teachers) for contacts
 $contacts = $conn->query("
     SELECT u.id, u.name, u.role, u.avatar,
-           (SELECT COUNT(*) FROM messages WHERE sender_id=u.id AND receiver_id=$me AND is_read=0) as unread,
-           (SELECT message FROM messages WHERE (sender_id=u.id AND receiver_id=$me) OR (sender_id=$me AND receiver_id=u.id) ORDER BY sent_at DESC LIMIT 1) as last_msg
+           (SELECT COUNT(*) FROM communications WHERE channel_type='dm' AND sender_id=u.id AND target_id=$me AND is_read=0) as unread,
+           (SELECT body FROM communications WHERE channel_type='dm' AND ((sender_id=u.id AND target_id=$me) OR (sender_id=$me AND target_id=u.id)) ORDER BY created_at DESC LIMIT 1) as last_msg
     FROM users u
     WHERE u.role IN ('student','teacher') AND u.status='active'
     ORDER BY u.role, u.name
@@ -69,7 +69,7 @@ if ($with) {
 }
 
 // Unread count for stats
-$total_unread = $conn->query("SELECT COUNT(*) as c FROM messages WHERE receiver_id=$me AND is_read=0")->fetch_assoc()['c'] ?? 0;
+$total_unread = $conn->query("SELECT COUNT(*) as c FROM communications WHERE channel_type='dm' AND target_id=$me AND is_read=0")->fetch_assoc()['c'] ?? 0;
 
 require_once __DIR__ . '/../includes/header.php';
 ?>

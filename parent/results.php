@@ -7,23 +7,21 @@ ensureExamSchema($conn);
 
 $results = $conn->query("
     SELECT r.*, e.title as exam_title,
-           COALESCE(NULLIF(ta.total_questions, 0), e.total_marks) as total_marks,
-           e.pass_marks, e.exam_type, sub.name as subject_name, e.exam_date
-    FROM results r
-    JOIN exams e ON r.exam_id=e.id
-    LEFT JOIN subjects sub ON e.subject_id=sub.id
-    LEFT JOIN test_attempts ta ON ta.exam_id=e.id AND ta.student_id=r.student_id
-    WHERE r.student_id=$sid AND COALESCE(r.is_published, 1) = 1
+           COALESCE(NULLIF(r.total_marks, 0), e.total_marks) as total_marks,
+           e.pass_marks, e.assessment_type as exam_type, sub.setting_value as subject_name, e.exam_date
+    FROM assessment_results r
+    JOIN assessments e ON r.assessment_id=e.id
+    LEFT JOIN app_settings sub ON e.subject_id=sub.id AND sub.setting_group='subject'
+    WHERE r.student_id=$sid AND e.assessment_type!='aptitude' AND COALESCE(r.is_published, 1) = 1
     ORDER BY e.exam_date DESC, r.created_at DESC
 ");
 
 // Subject-wise averages
 $subj_avg = $conn->query("
-    SELECT sub.name, AVG(r.marks_obtained/NULLIF(COALESCE(NULLIF(ta.total_questions, 0), e.total_marks),0)*100) as avg_pct, COUNT(*) as cnt
-    FROM results r JOIN exams e ON r.exam_id=e.id
-    LEFT JOIN subjects sub ON e.subject_id=sub.id
-    LEFT JOIN test_attempts ta ON ta.exam_id=e.id AND ta.student_id=r.student_id
-    WHERE r.student_id=$sid AND COALESCE(r.is_published, 1) = 1
+    SELECT sub.setting_value as name, AVG(r.marks_obtained/NULLIF(COALESCE(NULLIF(r.total_marks, 0), e.total_marks),0)*100) as avg_pct, COUNT(*) as cnt
+    FROM assessment_results r JOIN assessments e ON r.assessment_id=e.id
+    LEFT JOIN app_settings sub ON e.subject_id=sub.id AND sub.setting_group='subject'
+    WHERE r.student_id=$sid AND e.assessment_type!='aptitude' AND COALESCE(r.is_published, 1) = 1
     GROUP BY sub.id
     ORDER BY avg_pct DESC
 ");

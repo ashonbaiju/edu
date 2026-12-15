@@ -3,35 +3,12 @@ require_once '../includes/auth.php';
 require_once '../config/db.php';
 requireRole('teacher');
 
-$teacher = $conn->query("SELECT t.id FROM teachers t WHERE t.user_id={$_SESSION['user_id']}")->fetch_assoc();
-$tid = (int)($teacher['id'] ?? 0);
-$uid = (int)$_SESSION['user_id'];
+$tid = (int)$_SESSION['user_id'];
+$uid = $tid;
 
-/**
- * Ensures live_attendance attention columns and exam_attendance override table exist.
- */
 function ensureAttendanceExtensions(mysqli $conn): void
 {
-    static $done = false;
-    if ($done) return;
-    $done = true;
-
-    $laColChk = $conn->query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'live_attendance' AND COLUMN_NAME = 'attention_score'");
-    if ($laColChk && $laColChk->num_rows === 0) {
-        $conn->query("ALTER TABLE live_attendance ADD COLUMN attention_score DECIMAL(5,2) NULL DEFAULT NULL AFTER percentage, ADD COLUMN attention_state VARCHAR(50) NULL DEFAULT NULL AFTER attention_score, ADD COLUMN drowsy_alerts INT NOT NULL DEFAULT 0 AFTER attention_state, ADD COLUMN absent_alerts INT NOT NULL DEFAULT 0 AFTER drowsy_alerts, ADD COLUMN attention_updated_at TIMESTAMP NULL DEFAULT NULL AFTER absent_alerts");
-    }
-
-    $conn->query("
-        CREATE TABLE IF NOT EXISTS `exam_attendance` (
-            `id` INT AUTO_INCREMENT PRIMARY KEY,
-            `exam_id` INT NOT NULL,
-            `student_id` INT NOT NULL,
-            `status` ENUM('present','absent') NOT NULL DEFAULT 'present',
-            `marked_by` INT NULL,
-            `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY `uniq_exam_student` (`exam_id`, `student_id`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-    ");
+    return;
 }
 
 /**
@@ -41,9 +18,9 @@ function fetchLiveClassAttendanceSheet(mysqli $conn, int $classId, int $tid): ?a
 {
     $lc = $conn->query("
         SELECT lc.*, b.name AS batch_name
-        FROM live_classes lc
+        FROM sessions lc
         LEFT JOIN batches b ON lc.batch_id = b.id
-        WHERE lc.id = $classId AND lc.teacher_id = $tid
+        WHERE lc.id = $classId AND lc.session_type = 'live_class' AND lc.teacher_id = $tid
         LIMIT 1
     ")->fetch_assoc();
     if (!$lc) return null;
@@ -51,28 +28,26 @@ function fetchLiveClassAttendanceSheet(mysqli $conn, int $classId, int $tid): ?a
     $bid = (int)($lc['batch_id'] ?? 0);
     if ($bid > 0) {
         $sql = "
-            SELECT DISTINCT s.id AS student_id, u.name AS student_name, s.roll_number,
+            SELECT DISTINCT u.id AS student_id, u.name AS student_name, u.roll_number,
                    la.join_time, la.leave_time, la.duration, la.percentage,
                    la.attention_score, la.attention_state, la.drowsy_alerts, la.absent_alerts
-            FROM students s
-            JOIN users u ON s.user_id = u.id
-            LEFT JOIN batch_students bs ON bs.student_id = s.id AND bs.batch_id = $bid
-            LEFT JOIN live_attendance la ON la.student_id = s.id AND la.class_id = $classId
-            WHERE bs.batch_id = $bid OR la.class_id = $classId
+            FROM users u
+            LEFT JOIN batch_enrollments bs ON bs.student_id = u.id AND bs.batch_id = $bid AND bs.status = 'approved'
+            LEFT JOIN attendance la ON la.user_id = u.id AND la.context_type = 'live_class' AND la.context_id = $classId
+            WHERE u.role = 'student' AND (bs.batch_id = $bid OR la.context_id = $classId)
             ORDER BY (la.join_time IS NOT NULL) DESC, u.name ASC
         ";
     } else {
         // Open/general class: compare against all students in this teacher's batches + anyone who joined
         $sql = "
-            SELECT DISTINCT s.id AS student_id, u.name AS student_name, s.roll_number,
+            SELECT DISTINCT u.id AS student_id, u.name AS student_name, u.roll_number,
                    la.join_time, la.leave_time, la.duration, la.percentage,
                    la.attention_score, la.attention_state, la.drowsy_alerts, la.absent_alerts
-            FROM students s
-            JOIN users u ON s.user_id = u.id
-            LEFT JOIN batch_students bs ON bs.student_id = s.id
+            FROM users u
+            LEFT JOIN batch_enrollments bs ON bs.student_id = u.id AND bs.status = 'approved'
             LEFT JOIN batches b ON bs.batch_id = b.id AND b.teacher_id = $tid
-            LEFT JOIN live_attendance la ON la.student_id = s.id AND la.class_id = $classId
-            WHERE b.id IS NOT NULL OR la.class_id = $classId
+            LEFT JOIN attendance la ON la.user_id = u.id AND la.context_type = 'live_class' AND la.context_id = $classId
+            WHERE u.role = 'student' AND (b.id IS NOT NULL OR la.context_id = $classId)
             ORDER BY (la.join_time IS NOT NULL) DESC, u.name ASC
         ";
     }
@@ -94,11 +69,11 @@ function fetchLiveClassAttendanceSheet(mysqli $conn, int $classId, int $tid): ?a
 function fetchExamAttendanceSheet(mysqli $conn, int $examId, int $tid, int $uid): ?array
 {
     $ex = $conn->query("
-        SELECT e.*, sub.name AS subject_name, b.name AS batch_name
-        FROM exams e
-        LEFT JOIN subjects sub ON e.subject_id = sub.id
+        SELECT e.*, e.assessment_type AS exam_type, sub.setting_value AS subject_name, b.name AS batch_name
+        FROM assessments e
+        LEFT JOIN app_settings sub ON e.subject_id = sub.id AND sub.setting_group = 'subject'
         LEFT JOIN batches b ON e.batch_id = b.id
-        WHERE e.id = $examId AND (b.teacher_id = $tid OR e.created_by = $uid)
+        WHERE e.id = $examId AND e.assessment_type != 'aptitude' AND (b.teacher_id = $tid OR e.created_by = $uid)
         LIMIT 1
     ")->fetch_assoc();
     if (!$ex) return null;
@@ -106,33 +81,29 @@ function fetchExamAttendanceSheet(mysqli $conn, int $examId, int $tid, int $uid)
     $bid = (int)($ex['batch_id'] ?? 0);
     if ($bid > 0) {
         $sql = "
-            SELECT DISTINCT s.id AS student_id, u.name AS student_name, s.roll_number,
-                   ta.score AS attempt_score, ta.total_questions, ta.submitted_at,
-                   r.marks_obtained, r.grade_letter, r.created_at AS result_at,
+            SELECT DISTINCT u.id AS student_id, u.name AS student_name, u.roll_number,
+                   ta.marks_obtained AS attempt_score, ta.total_marks AS total_questions, ta.created_at AS submitted_at,
+                   ta.marks_obtained, ta.grade_letter, COALESCE(ta.evaluated_at, ta.created_at) AS result_at,
                    ea.status AS manual_status
-            FROM students s
-            JOIN users u ON s.user_id = u.id
-            LEFT JOIN batch_students bs ON bs.student_id = s.id AND bs.batch_id = $bid
-            LEFT JOIN test_attempts ta ON ta.student_id = s.id AND ta.exam_id = $examId
-            LEFT JOIN results r ON r.student_id = s.id AND r.exam_id = $examId
-            LEFT JOIN exam_attendance ea ON ea.student_id = s.id AND ea.exam_id = $examId
-            WHERE bs.batch_id = $bid OR ta.id IS NOT NULL OR r.id IS NOT NULL OR ea.id IS NOT NULL
+            FROM users u
+            LEFT JOIN batch_enrollments bs ON bs.student_id = u.id AND bs.batch_id = $bid AND bs.status = 'approved'
+            LEFT JOIN assessment_results ta ON ta.student_id = u.id AND ta.assessment_id = $examId
+            LEFT JOIN attendance ea ON ea.user_id = u.id AND ea.context_type = 'exam' AND ea.context_id = $examId
+            WHERE u.role = 'student' AND (bs.batch_id = $bid OR ta.id IS NOT NULL OR ea.id IS NOT NULL)
             ORDER BY u.name ASC
         ";
     } else {
         $sql = "
-            SELECT DISTINCT s.id AS student_id, u.name AS student_name, s.roll_number,
-                   ta.score AS attempt_score, ta.total_questions, ta.submitted_at,
-                   r.marks_obtained, r.grade_letter, r.created_at AS result_at,
+            SELECT DISTINCT u.id AS student_id, u.name AS student_name, u.roll_number,
+                   ta.marks_obtained AS attempt_score, ta.total_marks AS total_questions, ta.created_at AS submitted_at,
+                   ta.marks_obtained, ta.grade_letter, COALESCE(ta.evaluated_at, ta.created_at) AS result_at,
                    ea.status AS manual_status
-            FROM students s
-            JOIN users u ON s.user_id = u.id
-            LEFT JOIN batch_students bs ON bs.student_id = s.id
+            FROM users u
+            LEFT JOIN batch_enrollments bs ON bs.student_id = u.id AND bs.status = 'approved'
             LEFT JOIN batches b ON bs.batch_id = b.id AND b.teacher_id = $tid
-            LEFT JOIN test_attempts ta ON ta.student_id = s.id AND ta.exam_id = $examId
-            LEFT JOIN results r ON r.student_id = s.id AND r.exam_id = $examId
-            LEFT JOIN exam_attendance ea ON ea.student_id = s.id AND ea.exam_id = $examId
-            WHERE b.id IS NOT NULL OR ta.id IS NOT NULL OR r.id IS NOT NULL OR ea.id IS NOT NULL
+            LEFT JOIN assessment_results ta ON ta.student_id = u.id AND ta.assessment_id = $examId
+            LEFT JOIN attendance ea ON ea.user_id = u.id AND ea.context_type = 'exam' AND ea.context_id = $examId
+            WHERE u.role = 'student' AND (b.id IS NOT NULL OR ta.id IS NOT NULL OR ea.id IS NOT NULL)
             ORDER BY u.name ASC
         ";
     }
@@ -160,15 +131,14 @@ function fetchDayWiseLiveAttentionData(mysqli $conn, int $tid, int $filterClassI
     $sql = "
         SELECT DATE(COALESCE(la.join_time, lc.scheduled_at, lc.created_at)) AS day_date,
                lc.id AS class_id, lc.title AS class_title, lc.scheduled_at, lc.batch_id, b.name AS batch_name,
-               s.id AS student_id, u.name AS student_name, s.roll_number,
+               u.id AS student_id, u.name AS student_name, u.roll_number,
                la.join_time, la.leave_time, la.duration,
                la.attention_score, la.attention_state, la.drowsy_alerts, la.absent_alerts
-        FROM live_classes lc
+        FROM sessions lc
         LEFT JOIN batches b ON lc.batch_id = b.id
-        LEFT JOIN live_attendance la ON la.class_id = lc.id AND la.join_time IS NOT NULL
-        LEFT JOIN students s ON la.student_id = s.id
-        LEFT JOIN users u ON s.user_id = u.id
-        WHERE lc.teacher_id = $tid $whereClass
+        LEFT JOIN attendance la ON la.context_type = 'live_class' AND la.context_id = lc.id AND la.join_time IS NOT NULL
+        LEFT JOIN users u ON la.user_id = u.id
+        WHERE lc.session_type = 'live_class' AND lc.teacher_id = $tid $whereClass
         ORDER BY day_date DESC, la.join_time DESC, u.name ASC
     ";
 
@@ -246,11 +216,11 @@ if (isset($_GET['download']) && $_GET['download'] == 1 && isset($_GET['batch_id'
     $batch_check = $conn->query("SELECT id, name FROM batches WHERE id=$selected_batch AND teacher_id=$tid")->fetch_assoc();
     if ($batch_check) {
         $rows = [];
-        $sq = $conn->query("SELECT s.id, u.name FROM batch_students bs JOIN students s ON bs.student_id=s.id JOIN users u ON s.user_id=u.id WHERE bs.batch_id=$selected_batch ORDER BY u.name");
+        $sq = $conn->query("SELECT u.id, u.name FROM batch_enrollments bs JOIN users u ON bs.student_id=u.id WHERE bs.batch_id=$selected_batch AND bs.status='approved' ORDER BY u.name");
         if ($sq) {
             $idx = 1;
             while ($r = $sq->fetch_assoc()) {
-                $att = $conn->query("SELECT status, remarks FROM attendance WHERE student_id={$r['id']} AND batch_id=$selected_batch AND date='$selected_date'")->fetch_assoc();
+                $att = $conn->query("SELECT status, remarks FROM attendance WHERE context_type='batch_daily' AND user_id={$r['id']} AND context_id=$selected_batch AND att_date='$selected_date'")->fetch_assoc();
                 $st = $att['status'] ?? '';
                 $label = $st === 'absent' ? 'Absent' : ($st === 'late' ? 'Late' : ($st === 'present' ? 'Present' : 'Not Marked (Defaults to Present)'));
                 $rows[] = [$idx++, $r['name'], $label, $att['remarks'] ?? ''];
@@ -383,13 +353,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $st = $statuses[$idx] ?? 'absent';
             if (!in_array($st, ['present', 'absent', 'late'], true)) $st = 'absent';
             $sid = (int)$sid;
-            $check = $conn->query("SELECT id FROM attendance WHERE student_id=$sid AND batch_id=$batch_id AND date='$date'");
+            $check = $conn->query("SELECT id FROM attendance WHERE context_type='batch_daily' AND user_id=$sid AND context_id=$batch_id AND att_date='$date'");
             if ($check && $check->num_rows > 0) {
-                $stmtUpd = $conn->prepare("UPDATE attendance SET status=? WHERE student_id=? AND batch_id=? AND date=?");
-                if ($stmtUpd) { $stmtUpd->bind_param('siis', $st, $sid, $batch_id, $date); $stmtUpd->execute(); $stmtUpd->close(); }
+                $stmtUpd = $conn->prepare("UPDATE attendance SET status=?, marked_by=? WHERE context_type='batch_daily' AND user_id=? AND context_id=? AND att_date=?");
+                if ($stmtUpd) { $stmtUpd->bind_param('siiis', $st, $uid, $sid, $batch_id, $date); $stmtUpd->execute(); $stmtUpd->close(); }
             } else {
-                $stmt = $conn->prepare("INSERT INTO attendance (student_id, batch_id, date, status, marked_by) VALUES (?,?,?,?,?)");
-                if ($stmt) { $stmt->bind_param('iissi', $sid, $batch_id, $date, $st, $uid); $stmt->execute(); $stmt->close(); }
+                $stmt = $conn->prepare("INSERT INTO attendance (context_type, context_id, user_id, att_date, status, marked_by) VALUES ('batch_daily',?,?,?,?,?)");
+                if ($stmt) { $stmt->bind_param('iissi', $batch_id, $sid, $date, $st, $uid); $stmt->execute(); $stmt->close(); }
             }
         }
         $msg = '<div class="alert alert-success">Daily batch attendance saved successfully!</div>';
@@ -397,22 +367,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     } elseif ($action === 'save_live_attendance') {
         $cid = (int)($_POST['class_id'] ?? 0);
-        $lcOwn = $conn->query("SELECT id, batch_id, title FROM live_classes WHERE id=$cid AND teacher_id=$tid LIMIT 1")->fetch_assoc();
+        $lcOwn = $conn->query("SELECT id, batch_id, title FROM sessions WHERE id=$cid AND session_type='live_class' AND teacher_id=$tid LIMIT 1")->fetch_assoc();
         if ($lcOwn) {
             $student_ids = $_POST['student_ids'] ?? [];
             $statuses = $_POST['live_status'] ?? [];
+            $today = date('Y-m-d');
             foreach ($student_ids as $sid) {
                 $sid = (int)$sid;
                 $st = $statuses[$sid] ?? 'absent';
                 if ($st === 'present') {
-                    $chk = $conn->query("SELECT id, join_time FROM live_attendance WHERE class_id=$cid AND student_id=$sid LIMIT 1")->fetch_assoc();
+                    $chk = $conn->query("SELECT id, join_time FROM attendance WHERE context_type='live_class' AND context_id=$cid AND user_id=$sid LIMIT 1")->fetch_assoc();
                     if (!$chk) {
-                        $conn->query("INSERT INTO live_attendance (class_id, student_id, join_time, percentage, attention_state) VALUES ($cid, $sid, NOW(), 100, 'Present (Marked by Teacher)')");
+                        $conn->query("INSERT INTO attendance (context_type, context_id, user_id, att_date, status, join_time, percentage, attention_state) VALUES ('live_class', $cid, $sid, '$today', 'present', NOW(), 100, 'Present (Marked by Teacher)')");
                     } elseif (!$chk['join_time']) {
-                        $conn->query("UPDATE live_attendance SET join_time=NOW(), percentage=100, attention_state=COALESCE(attention_state, 'Present (Marked by Teacher)') WHERE class_id=$cid AND student_id=$sid");
+                        $conn->query("UPDATE attendance SET join_time=NOW(), status='present', percentage=100, attention_state=COALESCE(attention_state, 'Present (Marked by Teacher)') WHERE id={$chk['id']}");
                     }
                 } else {
-                    $conn->query("DELETE FROM live_attendance WHERE class_id=$cid AND student_id=$sid");
+                    $conn->query("DELETE FROM attendance WHERE context_type='live_class' AND context_id=$cid AND user_id=$sid");
                 }
             }
             $_GET['class_id'] = $cid;
@@ -422,16 +393,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     } elseif ($action === 'save_exam_attendance') {
         $eid = (int)($_POST['exam_id'] ?? 0);
-        $exOwn = $conn->query("SELECT e.id FROM exams e LEFT JOIN batches b ON e.batch_id=b.id WHERE e.id=$eid AND (b.teacher_id=$tid OR e.created_by=$uid) LIMIT 1")->fetch_assoc();
+        $exOwn = $conn->query("SELECT e.id FROM assessments e LEFT JOIN batches b ON e.batch_id=b.id WHERE e.id=$eid AND e.assessment_type != 'aptitude' AND (b.teacher_id=$tid OR e.created_by=$uid) LIMIT 1")->fetch_assoc();
         if ($exOwn) {
             $student_ids = $_POST['student_ids'] ?? [];
             $statuses = $_POST['exam_status'] ?? [];
-            $stmtEx = $conn->prepare("INSERT INTO exam_attendance (exam_id, student_id, status, marked_by) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status), marked_by=VALUES(marked_by)");
+            $today = date('Y-m-d');
+            $stmtEx = $conn->prepare("INSERT INTO attendance (context_type, context_id, user_id, att_date, status, marked_by) VALUES ('exam',?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status), marked_by=VALUES(marked_by)");
             foreach ($student_ids as $sid) {
                 $sid = (int)$sid;
                 $st = ($statuses[$sid] ?? 'absent') === 'present' ? 'present' : 'absent';
                 if ($stmtEx) {
-                    $stmtEx->bind_param('iisi', $eid, $sid, $st, $uid);
+                    $stmtEx->bind_param('iissi', $eid, $sid, $today, $st, $uid);
                     $stmtEx->execute();
                 }
             }
@@ -443,16 +415,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$batches = $conn->query("SELECT b.*, sub.name as subject_name FROM batches b LEFT JOIN subjects sub ON b.subject_id=sub.id WHERE b.teacher_id=$tid AND b.status='active'");
+$batches = $conn->query("SELECT b.*, sub.setting_value as subject_name FROM batches b LEFT JOIN app_settings sub ON b.subject_id=sub.id AND sub.setting_group='subject' WHERE b.teacher_id=$tid AND b.batch_type='online_batch' AND b.status='active'");
 $selected_batch = isset($_GET['batch_id']) ? (int)$_GET['batch_id'] : 0;
 $selected_date = $_GET['date'] ?? date('Y-m-d');
 $students_in_batch = [];
 
 if ($tab === 'daily' && $selected_batch) {
-    $sq = $conn->query("SELECT s.id, u.name FROM batch_students bs JOIN students s ON bs.student_id=s.id JOIN users u ON s.user_id=u.id WHERE bs.batch_id=$selected_batch ORDER BY u.name");
+    $sq = $conn->query("SELECT u.id, u.name FROM batch_enrollments bs JOIN users u ON bs.student_id=u.id WHERE bs.batch_id=$selected_batch AND bs.status='approved' ORDER BY u.name");
     if ($sq) {
         while ($row = $sq->fetch_assoc()) {
-            $att = $conn->query("SELECT status, remarks FROM attendance WHERE student_id={$row['id']} AND batch_id=$selected_batch AND date='$selected_date'")->fetch_assoc();
+            $att = $conn->query("SELECT status, remarks FROM attendance WHERE context_type='batch_daily' AND user_id={$row['id']} AND context_id=$selected_batch AND att_date='$selected_date'")->fetch_assoc();
             $row['marked_status'] = $att['status'] ?? '';
             $row['remarks'] = $att['remarks'] ?? '';
             $students_in_batch[] = $row;
@@ -551,9 +523,9 @@ function setAll(val) {
     $liveClasses = [];
     $lcRes = $conn->query("
         SELECT lc.*, b.name AS batch_name
-        FROM live_classes lc
+        FROM sessions lc
         LEFT JOIN batches b ON lc.batch_id = b.id
-        WHERE lc.teacher_id = $tid
+        WHERE lc.session_type = 'live_class' AND lc.teacher_id = $tid
         ORDER BY COALESCE(lc.scheduled_at, lc.created_at) DESC, lc.id DESC
         LIMIT 30
     ");
@@ -757,7 +729,7 @@ function setLiveAll(val) {
 <?php elseif ($tab === 'attention'):
     $filterClassId = (int)($_GET['class_id'] ?? 0);
     $allTeacherClasses = [];
-    $lcListRes = $conn->query("SELECT id, title, scheduled_at FROM live_classes WHERE teacher_id=$tid ORDER BY COALESCE(scheduled_at, created_at) DESC, id DESC");
+    $lcListRes = $conn->query("SELECT id, title, scheduled_at FROM sessions WHERE session_type='live_class' AND teacher_id=$tid ORDER BY COALESCE(scheduled_at, created_at) DESC, id DESC");
     if ($lcListRes) {
         while ($row = $lcListRes->fetch_assoc()) $allTeacherClasses[] = $row;
     }
@@ -981,11 +953,11 @@ function setLiveAll(val) {
 <?php elseif ($tab === 'exam'):
     $teacherExams = [];
     $exRes = $conn->query("
-        SELECT e.*, sub.name AS subject_name, b.name AS batch_name
-        FROM exams e
-        LEFT JOIN subjects sub ON e.subject_id = sub.id
+        SELECT e.*, e.assessment_type AS exam_type, sub.setting_value AS subject_name, b.name AS batch_name
+        FROM assessments e
+        LEFT JOIN app_settings sub ON e.subject_id = sub.id AND sub.setting_group = 'subject'
         LEFT JOIN batches b ON e.batch_id = b.id
-        WHERE b.teacher_id = $tid OR e.created_by = $uid
+        WHERE e.assessment_type != 'aptitude' AND (b.teacher_id = $tid OR e.created_by = $uid)
         ORDER BY COALESCE(e.exam_date, DATE(e.created_at)) DESC, e.id DESC
     ");
 

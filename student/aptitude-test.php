@@ -2,14 +2,13 @@
 require_once '../includes/header.php';
 requireRole('student');
 require_once '../includes/ensure_aptitude_tables.php';
-ensureAptitudeTables($conn);
+$aptExamId = (int)ensureAptitudeTables($conn);
 
-$uid = $_SESSION['user_id'];
-$student = $conn->query("SELECT s.id FROM students s WHERE s.user_id=$uid")->fetch_assoc();
-$sid = $student['id'];
+$uid = (int)$_SESSION['user_id'];
+$sid = $uid;
 
-// Check if test already taken today or in last 7 days (optional)
-$last_test = $conn->query("SELECT * FROM aptitude_results WHERE student_id=$sid ORDER BY created_at DESC LIMIT 1")->fetch_assoc();
+// Check if test already taken today
+$last_test = $conn->query("SELECT * FROM assessment_results WHERE assessment_id=$aptExamId AND student_id=$sid ORDER BY created_at DESC LIMIT 1")->fetch_assoc();
 $can_retest = true;
 if ($last_test) {
     $diff = time() - strtotime($last_test['created_at']);
@@ -18,12 +17,20 @@ if ($last_test) {
     }
 }
 
-// Fetch 30 random questions (5 from each category)
+// Fetch 30 random questions (5 from each category) from assessments.questions_json
 $questions = [];
 $categories = ['logical', 'quant', 'verbal', 'gk', 'analytical', 'problem_solving'];
+$aptRow = $conn->query("SELECT questions_json FROM assessments WHERE id=$aptExamId LIMIT 1")->fetch_assoc();
+$allAptQs = $aptRow ? (json_decode((string)($aptRow['questions_json'] ?? '[]'), true) ?: []) : [];
+$byCat = [];
+foreach ($allAptQs as $qRow) {
+    $c = $qRow['category'] ?? '';
+    $byCat[$c][] = $qRow;
+}
 foreach ($categories as $cat) {
-    $q_res = $conn->query("SELECT * FROM aptitude_questions WHERE category='$cat' ORDER BY RAND() LIMIT 5");
-    while ($row = $q_res->fetch_assoc()) {
+    $pool = $byCat[$cat] ?? [];
+    shuffle($pool);
+    foreach (array_slice($pool, 0, 5) as $row) {
         $questions[] = $row;
     }
 }

@@ -59,10 +59,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // Auto-generate or upgrade stale predictions for students without attention_score_percent
 $missing_res = $conn->query("
-    SELECT s.id
-    FROM students s
-    LEFT JOIN ai_predictions ap ON ap.student_id = s.id AND ap.prediction_type = 'performance'
-    WHERE (ap.id IS NULL OR ap.factors NOT LIKE '%attention_score_percent%')
+    SELECT id
+    FROM users
+    WHERE role = 'student' AND (prediction_json IS NULL OR prediction_json = '' OR prediction_json NOT LIKE '%attention_score_percent%')
 ");
 if ($missing_res && $missing_res->num_rows > 0) {
     $missing_ids = [];
@@ -74,14 +73,24 @@ if ($missing_res && $missing_res->num_rows > 0) {
 
 $mlSummary = getMlModelSummary();
 
-$predictions = $conn->query("
-    SELECT ap.*, u.name as student_name, s.roll_number, s.grade
-    FROM ai_predictions ap
-    JOIN students s ON ap.student_id = s.id
-    JOIN users u ON s.user_id = u.id
-    WHERE ap.prediction_type = 'performance'
-    ORDER BY ap.confidence_score ASC
-");
+$predList = [];
+$predRes = $conn->query("SELECT id, name as student_name, roll_number, grade, prediction_json FROM users WHERE role = 'student' AND prediction_json IS NOT NULL AND prediction_json != ''");
+if ($predRes) {
+    while ($u = $predRes->fetch_assoc()) {
+        $pj = json_decode((string)$u['prediction_json'], true);
+        if (!is_array($pj)) continue;
+        $predList[] = [
+            'student_name'     => $u['student_name'],
+            'roll_number'      => $u['roll_number'],
+            'grade'            => $u['grade'],
+            'predicted_value'  => $pj['predicted_value'] ?? 'Medium Risk',
+            'confidence_score' => (float)($pj['confidence_score'] ?? 0),
+            'factors'          => is_array($pj['factors'] ?? null) ? json_encode($pj['factors']) : ($pj['factors'] ?? '{}'),
+            'generated_at'     => $pj['generated_at'] ?? date('Y-m-d H:i:s'),
+        ];
+    }
+}
+usort($predList, function($a, $b) { return $a['confidence_score'] <=> $b['confidence_score']; });
 ?>
 <div class="page-header">
     <div><h1>AI Performance Predictions</h1><p>Trained XGBoost ML regression model (<?= number_format((int)$mlSummary['train_rows'] + (int)$mlSummary['test_rows']) ?> dataset rows)</p></div>
@@ -189,15 +198,15 @@ $predictions = $conn->query("
 </div>
 
 <div class="table-card">
-    <div class="table-header"><h3>Student Predictions (<?= $predictions ? $predictions->num_rows : 0 ?>)</h3></div>
+    <div class="table-header"><h3>Student Predictions (<?= count($predList) ?>)</h3></div>
     <div class="table-responsive">
         <table>
             <thead><tr><th>Student</th><th>Roll No.</th><th>Class</th><th>Risk / Grade</th><th>Predicted Score</th><th>ML Input Features (DB)</th><th>Generated</th></tr></thead>
             <tbody>
-                <?php if (!$predictions || $predictions->num_rows === 0): ?>
+                <?php if (empty($predList)): ?>
                 <tr><td colspan="7" style="text-align:center;padding:40px;color:var(--text-secondary);">No predictions yet. Click "Refresh Student Predictions" to start.</td></tr>
                 <?php else: ?>
-                <?php while ($p = $predictions->fetch_assoc()):
+                <?php foreach ($predList as $p):
                     $factors = json_decode((string)$p['factors'], true) ?: [];
                     $risk_class = $p['predicted_value'] === 'Low Risk' ? 'badge-success' : ($p['predicted_value'] === 'Medium Risk' ? 'badge-warning' : 'badge-danger');
                     $mlGrade = $factors['ml_grade'] ?? ($p['confidence_score'] >= 80 ? 'Excellent' : ($p['confidence_score'] >= 60 ? 'Good' : ($p['confidence_score'] >= 40 ? 'Average' : 'Needs Improvement')));
@@ -228,7 +237,7 @@ $predictions = $conn->query("
                     </td>
                     <td><?= date('M d, Y', strtotime($p['generated_at'])) ?></td>
                 </tr>
-                <?php endwhile; ?>
+                <?php endforeach; ?>
                 <?php endif; ?>
             </tbody>
         </table>

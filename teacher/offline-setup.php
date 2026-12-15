@@ -2,69 +2,76 @@
 require_once '../includes/header.php';
 requireRole('teacher');
 
-$uid = $_SESSION['user_id'];
-$teacher = $conn->query("SELECT id FROM teachers WHERE user_id=$uid")->fetch_assoc();
-$tid = $teacher['id'];
+$uid = (int)$_SESSION['user_id'];
+$tid = $uid;
 
 $msg = '';
 
-// Handle Location Update
+// Handle Location Update directly on users
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_location') {
-    $address = $conn->real_escape_string($_POST['address']);
-    $city = $conn->real_escape_string($_POST['city']);
-    $pincode = $conn->real_escape_string($_POST['pincode']);
-    $lan = (float)$_POST['latitude'];
-    $lon = (float)$_POST['longitude'];
-    $active = isset($_POST['is_offline_active']) ? 1 : 0;
+    $address = trim((string)($_POST['address'] ?? ''));
+    $city    = trim((string)($_POST['city'] ?? ''));
+    $pincode = trim((string)($_POST['pincode'] ?? ''));
+    $lan     = (float)$_POST['latitude'];
+    $lon     = (float)$_POST['longitude'];
+    $active  = isset($_POST['is_offline_active']) ? 1 : 0;
 
-    $check = $conn->query("SELECT id FROM teacher_locations WHERE teacher_id=$tid");
-    if ($check->num_rows > 0) {
-        $sql = "UPDATE teacher_locations SET address='$address', city='$city', pincode='$pincode', latitude=$lan, longitude=$lon, is_offline_active=$active WHERE teacher_id=$tid";
-    } else {
-        $sql = "INSERT INTO teacher_locations (teacher_id, address, city, pincode, latitude, longitude, is_offline_active) VALUES ($tid, '$address', '$city', '$pincode', $lan, $lon, $active)";
-    }
-
-    if ($conn->query($sql)) {
+    $stmtLoc = $conn->prepare("UPDATE users SET address=?, city=?, pincode=?, latitude=?, longitude=?, is_offline_active=? WHERE id=?");
+    if ($stmtLoc && $stmtLoc->bind_param('sssddii', $address, $city, $pincode, $lan, $lon, $active, $uid) && $stmtLoc->execute()) {
         $msg = '<div class="alert alert-success">Location settings updated successfully!</div>';
     } else {
-        $msg = '<div class="alert alert-danger">Error: ' . $conn->error . '</div>';
+        $msg = '<div class="alert alert-danger">Error: ' . htmlspecialchars($conn->error) . '</div>';
     }
+    if ($stmtLoc) $stmtLoc->close();
 }
 
 // Handle Batch Creation
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'add_batch') {
     $subject_id = (int)$_POST['subject_id'];
-    $grade = $conn->real_escape_string($_POST['grade']);
-    $timings = $conn->real_escape_string($_POST['timings']);
+    $grade = trim((string)$_POST['grade']);
+    $timings = trim((string)$_POST['timings']);
     $fees = (float)$_POST['fees'];
     $seats = (int)$_POST['seats'];
+    $subRow = $conn->query("SELECT setting_value FROM app_settings WHERE id=$subject_id AND setting_group='subject'")->fetch_assoc();
+    $bName = ($subRow['setting_value'] ?? 'Offline') . ' - ' . $grade;
 
-    $sql = "INSERT INTO offline_batches (teacher_id, subject_id, grade, timings, fees, total_seats, available_seats) VALUES ($tid, $subject_id, '$grade', '$timings', $fees, $seats, $seats)";
-    if ($conn->query($sql)) {
+    $stmtB = $conn->prepare("INSERT INTO batches (batch_type, name, teacher_id, subject_id, grade, schedule, price, max_students, available_seats, status) VALUES ('offline_batch', ?, ?, ?, ?, ?, ?, ?, ?, 'active')");
+    if ($stmtB && $stmtB->bind_param('siissdii', $bName, $tid, $subject_id, $grade, $timings, $fees, $seats, $seats) && $stmtB->execute()) {
         $msg = '<div class="alert alert-success">Offline batch created successfully!</div>';
     } else {
-        $msg = '<div class="alert alert-danger">Error creating batch: ' . $conn->error . '</div>';
+        $msg = '<div class="alert alert-danger">Error creating batch: ' . htmlspecialchars($conn->error) . '</div>';
     }
+    if ($stmtB) $stmtB->close();
 }
 
 // Handle Request Approval
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'handle_request') {
     $req_id = (int)$_POST['request_id'];
-    $status = $_POST['status'];
+    $status = in_array($_POST['status'] ?? '', ['approved', 'rejected'], true) ? $_POST['status'] : 'rejected';
     $batch_id = (int)$_POST['batch_id'];
 
     $conn->begin_transaction();
     try {
-        $conn->query("UPDATE offline_batch_requests SET status='$status' WHERE id=$req_id");
+        $stmtUpd = $conn->prepare("UPDATE batch_enrollments SET status=?, enrolled_at=IF(?='approved', NOW(), enrolled_at) WHERE id=?");
+        $stmtUpd->bind_param('ssi', $status, $status, $req_id);
+        $stmtUpd->execute();
+        $stmtUpd->close();
         if ($status === 'approved') {
-            $conn->query("UPDATE offline_batches SET available_seats = available_seats - 1 WHERE id=$batch_id");
+            $conn->query("UPDATE batches SET available_seats = GREATEST(0, available_seats - 1) WHERE id=$batch_id AND batch_type='offline_batch'");
         }
         // Notify student
-        $req_info = $conn->query("SELECT obr.student_id, u.name as tname FROM offline_batch_requests obr JOIN students s ON obr.student_id=s.id JOIN offline_batches ob ON obr.batch_id=ob.id JOIN teachers t ON ob.teacher_id=t.id JOIN users u ON t.user_id=u.id WHERE obr.id=$req_id")->fetch_assoc();
+        $req_info = $conn->query("SELECT obr.student_id AS suid, u.name as tname FROM batch_enrollments obr JOIN batches ob ON obr.batch_id=ob.id JOIN users u ON ob.teacher_id=u.id WHERE obr.id=$req_id")->fetch_assoc();
         if ($req_info) {
-            $suid = $conn->query("SELECT user_id FROM students WHERE id={$req_info['student_id']}")->fetch_assoc()['user_id'];
+            $suid = (int)$req_info['suid'];
             $tname = $req_info['tname'];
-            $conn->query("INSERT INTO notifications (user_id, title, message, type) VALUES ($suid, 'Enrollment {$status}', 'Your enrollment request to {$tname} has been {$status}.', '{$status}')");
+            $nTitle = "Enrollment {$status}";
+            $nBody = "Your enrollment request to {$tname} has been {$status}.";
+            $stmtNf = $conn->prepare("INSERT INTO communications (channel_type, sub_type, target_id, title, body) VALUES ('notification', ?, ?, ?, ?)");
+            if ($stmtNf) {
+                $stmtNf->bind_param('siss', $status, $suid, $nTitle, $nBody);
+                $stmtNf->execute();
+                $stmtNf->close();
+            }
         }
         $conn->commit();
         $msg = '<div class="alert alert-success">Request ' . $status . ' updated!</div>';
@@ -74,11 +81,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
 }
 
-$loc_res = $conn->query("SELECT * FROM teacher_locations WHERE teacher_id=$tid");
-$loc = $loc_res ? $loc_res->fetch_assoc() : null;
-$batches = $conn->query("SELECT ob.*, s.name as subject_name FROM offline_batches ob JOIN subjects s ON ob.subject_id=s.id WHERE ob.teacher_id=$tid");
-$subjects = $conn->query("SELECT * FROM subjects");
-$requests = $conn->query("SELECT obr.*, u.name as student_name, s.roll_number, ob.grade, sub.name as subject_name, ob.id as b_id FROM offline_batch_requests obr JOIN students s ON obr.student_id=s.id JOIN users u ON s.user_id=u.id JOIN offline_batches ob ON obr.batch_id=ob.id JOIN subjects sub ON ob.subject_id=sub.id WHERE ob.teacher_id=$tid AND obr.status='pending'");
+$loc = $conn->query("SELECT address, city, pincode, latitude, longitude, is_offline_active FROM users WHERE id=$uid")->fetch_assoc();
+$batches = $conn->query("SELECT ob.*, ob.schedule AS timings, ob.price AS fees, ob.max_students AS total_seats, s.setting_value as subject_name FROM batches ob JOIN app_settings s ON ob.subject_id=s.id AND s.setting_group='subject' WHERE ob.batch_type='offline_batch' AND ob.teacher_id=$tid");
+$subjects = $conn->query("SELECT id, setting_key AS code, setting_value AS name FROM app_settings WHERE setting_group='subject' ORDER BY setting_value");
+$requests = $conn->query("SELECT obr.*, obr.remarks AS request_note, u.name as student_name, u.roll_number, ob.grade, sub.setting_value as subject_name, ob.id as b_id FROM batch_enrollments obr JOIN users u ON obr.student_id=u.id JOIN batches ob ON obr.batch_id=ob.id JOIN app_settings sub ON ob.subject_id=sub.id AND sub.setting_group='subject' WHERE ob.batch_type='offline_batch' AND ob.teacher_id=$tid AND obr.status='pending'");
 
 ?>
 

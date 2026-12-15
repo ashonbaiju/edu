@@ -2,9 +2,8 @@
 require_once '../includes/header.php';
 requireRole('student');
 
-$uid = $_SESSION['user_id'];
-$student = $conn->query("SELECT id FROM students WHERE user_id=$uid")->fetch_assoc();
-$sid = $student['id'];
+$uid = (int)$_SESSION['user_id'];
+$sid = $uid;
 
 $lat = isset($_GET['lat']) ? (float)$_GET['lat'] : null;
 $lng = isset($_GET['lng']) ? (float)$_GET['lng'] : null;
@@ -13,64 +12,34 @@ $subject = isset($_GET['subject']) ? (int)$_GET['subject'] : 0;
 
 $msg = '';
 
-// Ensure offline tuition tables exist
-$conn->query("
-    CREATE TABLE IF NOT EXISTS `teacher_locations` (
-        `id` INT AUTO_INCREMENT PRIMARY KEY,
-        `teacher_id` INT NOT NULL,
-        `latitude` DECIMAL(10,7) NOT NULL,
-        `longitude` DECIMAL(10,7) NOT NULL,
-        `address` VARCHAR(255) DEFAULT NULL,
-        `is_offline_active` TINYINT(1) NOT NULL DEFAULT 0,
-        `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        UNIQUE KEY `uniq_teacher` (`teacher_id`)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-");
-$conn->query("
-    CREATE TABLE IF NOT EXISTS `offline_batches` (
-        `id` INT AUTO_INCREMENT PRIMARY KEY,
-        `teacher_id` INT NOT NULL,
-        `subject_id` INT NOT NULL,
-        `grade` VARCHAR(50) DEFAULT NULL,
-        `timings` VARCHAR(150) DEFAULT NULL,
-        `fees` DECIMAL(10,2) DEFAULT 0,
-        `total_seats` INT DEFAULT 10,
-        `available_seats` INT DEFAULT 10,
-        `status` ENUM('active','inactive') DEFAULT 'active',
-        `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-");
-$conn->query("
-    CREATE TABLE IF NOT EXISTS `offline_batch_requests` (
-        `id` INT AUTO_INCREMENT PRIMARY KEY,
-        `student_id` INT NOT NULL,
-        `batch_id` INT NOT NULL,
-        `request_note` TEXT DEFAULT NULL,
-        `status` ENUM('pending','approved','rejected') DEFAULT 'pending',
-        `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-");
-
 // Handle Enrollment Request
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'request_join') {
     $batch_id = (int)$_POST['batch_id'];
-    $note = $conn->real_escape_string($_POST['note']);
+    $note = trim((string)($_POST['note'] ?? ''));
     
     // Check if already requested
-    $exists = $conn->query("SELECT id FROM offline_batch_requests WHERE student_id=$sid AND batch_id=$batch_id")->num_rows;
+    $exists = $conn->query("SELECT id FROM batch_enrollments WHERE student_id=$sid AND batch_id=$batch_id")->num_rows;
     if ($exists > 0) {
         $msg = '<div class="alert alert-warning">You have already requested to join this batch.</div>';
     } else {
-        $sql = "INSERT INTO offline_batch_requests (student_id, batch_id, request_note) VALUES ($sid, $batch_id, '$note')";
-        if ($conn->query($sql)) {
+        $stmt = $conn->prepare("INSERT INTO batch_enrollments (student_id, batch_id, status, remarks) VALUES (?, ?, 'pending', ?)");
+        if ($stmt && $stmt->bind_param('iis', $sid, $batch_id, $note) && $stmt->execute()) {
             // Notify teacher
-            $tch_res = $conn->query("SELECT t.user_id as tuid FROM offline_batches ob JOIN teachers t ON ob.teacher_id=t.id WHERE ob.id=$batch_id");
+            $tch_res = $conn->query("SELECT teacher_id as tuid FROM batches WHERE id=$batch_id AND batch_type='offline_batch'");
             if ($tch = $tch_res->fetch_assoc()) {
-                $sname = $conn->real_escape_string($_SESSION['name']);
-                $conn->query("INSERT INTO notifications (user_id, title, message, type) VALUES ({$tch['tuid']}, 'New Enrollment Request', '{$sname} wants to join your offline batch.', 'info')");
+                $tuid = (int)$tch['tuid'];
+                $sname = (string)$_SESSION['name'];
+                $nBody = $sname . ' wants to join your offline batch.';
+                $stmtNf = $conn->prepare("INSERT INTO communications (channel_type, sub_type, target_id, title, body) VALUES ('notification', 'info', ?, 'New Enrollment Request', ?)");
+                if ($stmtNf) {
+                    $stmtNf->bind_param('is', $tuid, $nBody);
+                    $stmtNf->execute();
+                    $stmtNf->close();
+                }
             }
             $msg = '<div class="alert alert-success">Enrollment request sent successfully! Wait for teacher approval.</div>';
         }
+        if ($stmt) $stmt->close();
     }
 }
 
@@ -80,17 +49,18 @@ $sql_error = '';
 $debug_count = 0;
 if ($lat && $lng) {
     // Check if any teachers have offline mode enabled at all
-    $debug_count = $conn->query("SELECT COUNT(*) as c FROM teacher_locations WHERE is_offline_active=1")->fetch_assoc()['c'] ?? 0;
+    $debug_count = $conn->query("SELECT COUNT(*) as c FROM users WHERE role='teacher' AND is_offline_active=1")->fetch_assoc()['c'] ?? 0;
     
     $sql = "
-        SELECT u.id as u_id, u.name as teacher_name, tl.*, ob.*, sub.name as subject_name, ob.id as batch_id,
-        (6371 * acos(LEAST(1, GREATEST(-1, cos(radians($lat)) * cos(radians(tl.latitude)) * cos(radians(tl.longitude) - radians($lng)) + sin(radians($lat)) * sin(radians(tl.latitude)))))) AS distance
-        FROM teacher_locations tl
-        JOIN teachers t ON tl.teacher_id = t.id
-        JOIN users u ON t.user_id = u.id
-        JOIN offline_batches ob ON ob.teacher_id = t.id
-        JOIN subjects sub ON ob.subject_id = sub.id
-        WHERE tl.is_offline_active = 1 AND (ob.status IS NULL OR ob.status = 'active')
+        SELECT u.id as u_id, u.id as teacher_id, u.name as teacher_name,
+               u.address, u.city, u.pincode, u.latitude, u.longitude, u.is_offline_active,
+               ob.*, ob.schedule AS timings, ob.price AS fees, ob.max_students AS total_seats,
+               sub.setting_value as subject_name, ob.id as batch_id,
+               (6371 * acos(LEAST(1, GREATEST(-1, cos(radians($lat)) * cos(radians(u.latitude)) * cos(radians(u.longitude) - radians($lng)) + sin(radians($lat)) * sin(radians(u.latitude)))))) AS distance
+        FROM users u
+        JOIN batches ob ON ob.teacher_id = u.id AND ob.batch_type = 'offline_batch'
+        JOIN app_settings sub ON ob.subject_id = sub.id AND sub.setting_group = 'subject'
+        WHERE u.role = 'teacher' AND u.is_offline_active = 1 AND (ob.status IS NULL OR ob.status = 'active')
     ";
     
     if ($subject) $sql .= " AND ob.subject_id = $subject";
@@ -100,7 +70,7 @@ if ($lat && $lng) {
     if (!$teachers) $sql_error = $conn->error;
 }
 
-$subjects = $conn->query("SELECT * FROM subjects");
+$subjects = $conn->query("SELECT id, setting_key AS code, setting_value AS name FROM app_settings WHERE setting_group='subject' ORDER BY setting_value");
 ?>
 
 <div class="page-header">

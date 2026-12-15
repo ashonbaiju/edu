@@ -2,10 +2,9 @@
 require_once __DIR__ . '/includes/auth.php';
 requireRole('teacher');
 require_once __DIR__ . '/config/db.php';
-$uid = $_SESSION['user_id'];
-$tid = $conn->query("SELECT id FROM teachers WHERE user_id=$uid")->fetch_assoc()['id'] ?? 0;
+$uid = (int)$_SESSION['user_id'];
 $since = (int)($_POST['since'] ?? 0);
-$r = $conn->query("SELECT COUNT(*) as c FROM offline_batch_requests obr JOIN offline_batches ob ON obr.batch_id=ob.id WHERE ob.teacher_id=$tid AND obr.status='pending' AND obr.id > $since");
+$r = $conn->query("SELECT COUNT(*) as c FROM batch_enrollments be JOIN batches b ON be.batch_id=b.id WHERE b.batch_type='offline_batch' AND b.teacher_id=$uid AND be.status='pending' AND be.id > $since");
 $c = $r ? (int)$r->fetch_assoc()['c'] : 0;
 header('Content-Type: application/json');
 echo json_encode(['count' => $c]);

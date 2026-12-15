@@ -2,31 +2,15 @@
 require_once '../includes/header.php';
 requireRole('student');
 
-$uid = $_SESSION['user_id'];
-$student = $conn->query("SELECT s.id FROM students s WHERE s.user_id=$uid")->fetch_assoc();
-$sid = $student['id'];
+$uid = (int)$_SESSION['user_id'];
+$sid = $uid;
 
 $msg = '';
-
-// Ensure session_bookings table exists
-$conn->query("
-    CREATE TABLE IF NOT EXISTS `session_bookings` (
-        `id` INT AUTO_INCREMENT PRIMARY KEY,
-        `student_id` INT NOT NULL,
-        `teacher_id` INT NOT NULL,
-        `title` VARCHAR(255) NOT NULL,
-        `scheduled_at` DATETIME NOT NULL,
-        `duration` INT NOT NULL DEFAULT 30,
-        `status` ENUM('pending','approved','rejected','completed') DEFAULT 'pending',
-        `meeting_id` VARCHAR(100) DEFAULT NULL,
-        `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-");
 
 // Handle booking request
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'book_session') {
     $teacher_id = (int)$_POST['teacher_id'];
-    $title = $conn->real_escape_string($_POST['title']);
+    $title = trim((string)($_POST['title'] ?? ''));
     $scheduled_at = $_POST['scheduled_at'];
     $duration = (int)$_POST['duration'];
 
@@ -34,13 +18,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     if (strtotime($scheduled_at) < time()) {
         $msg = '<div class="alert alert-danger">Please select a future date and time.</div>';
     } else {
-        $stmt = $conn->prepare("INSERT INTO session_bookings (student_id, teacher_id, title, scheduled_at, duration) VALUES (?, ?, ?, ?, ?)");
+        $stmt = $conn->prepare("INSERT INTO sessions (session_type, student_id, teacher_id, title, scheduled_at, duration_minutes, status) VALUES ('one_on_one', ?, ?, ?, ?, ?, 'pending')");
         $stmt->bind_param('iissi', $sid, $teacher_id, $title, $scheduled_at, $duration);
         if ($stmt->execute()) {
             // Notify teacher
-            $tuid = $conn->query("SELECT user_id FROM teachers WHERE id=$teacher_id")->fetch_assoc()['user_id'] ?? 0;
-            $sname = $conn->real_escape_string($_SESSION['name']);
-            if ($tuid) $conn->query("INSERT INTO notifications (user_id, title, message, type) VALUES ($tuid, 'New 1:1 Session Request', '{$sname} requested a private session: {$title}', 'info')");
+            if ($teacher_id > 0) {
+                $sname = (string)$_SESSION['name'];
+                $nBody = "{$sname} requested a private session: {$title}";
+                $stmtNf = $conn->prepare("INSERT INTO communications (channel_type, sub_type, target_id, title, body) VALUES ('notification', 'info', ?, 'New 1:1 Session Request', ?)");
+                if ($stmtNf) {
+                    $stmtNf->bind_param('is', $teacher_id, $nBody);
+                    $stmtNf->execute();
+                    $stmtNf->close();
+                }
+            }
             $msg = '<div class="alert alert-success">Session request sent! Please wait for teacher approval.</div>';
         } else {
             $msg = '<div class="alert alert-danger">Error: ' . $conn->error . '</div>';
@@ -50,22 +41,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
 // Get teachers of my enrolled batches
 $teachers = $conn->query("
-    SELECT DISTINCT t.id, u.name, sub.name as subject_name 
-    FROM teachers t 
-    JOIN users u ON t.user_id = u.id 
-    JOIN batches b ON b.teacher_id = t.id 
-    JOIN batch_students bs ON bs.batch_id = b.id 
-    LEFT JOIN subjects sub ON b.subject_id = sub.id 
-    WHERE bs.student_id = $sid AND t.approval_status = 'approved'
+    SELECT DISTINCT u.id, u.name, sub.setting_value as subject_name 
+    FROM users u 
+    JOIN batches b ON b.teacher_id = u.id AND b.batch_type = 'online_batch' 
+    JOIN batch_enrollments bs ON bs.batch_id = b.id AND bs.status = 'approved' 
+    LEFT JOIN app_settings sub ON b.subject_id = sub.id AND sub.setting_group = 'subject' 
+    WHERE u.role = 'teacher' AND bs.student_id = $sid AND u.approval_status = 'approved'
 ");
 
 // My current bookings
 $bookings = $conn->query("
-    SELECT b.*, u.name as teacher_name 
-    FROM session_bookings b 
-    JOIN teachers t ON b.teacher_id = t.id 
-    JOIN users u ON t.user_id = u.id 
-    WHERE b.student_id = $sid 
+    SELECT b.*, b.duration_minutes AS duration, b.room_id AS meeting_id, u.name as teacher_name 
+    FROM sessions b 
+    JOIN users u ON b.teacher_id = u.id 
+    WHERE b.session_type = 'one_on_one' AND b.student_id = $sid 
     ORDER BY b.scheduled_at DESC
 ");
 ?>

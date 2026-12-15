@@ -69,7 +69,7 @@ if (isset($_POST['action']) && in_array($_POST['action'], ['notif_count', 'notif
     $nChild = (int)($_SESSION['active_child'] ?? 0);
 
     if ($_POST['action'] === 'notif_count') {
-        $r = $conn->query("SELECT COUNT(*) as c FROM notifications WHERE user_id=$nUid AND is_read=0");
+        $r = $conn->query("SELECT COUNT(*) as c FROM communications WHERE channel_type='notification' AND target_id=$nUid AND is_read=0");
         $sidebarCounts = getSidebarMenuCounts($conn, $nRole, $nUid, $nChild);
         echo json_encode([
             'count' => $r ? (int)$r->fetch_assoc()['c'] : 0,
@@ -77,7 +77,7 @@ if (isset($_POST['action']) && in_array($_POST['action'], ['notif_count', 'notif
         ]);
     } elseif ($_POST['action'] === 'notif_list') {
         $data = [];
-        $r = $conn->query("SELECT * FROM notifications WHERE user_id=$nUid AND is_read=0 ORDER BY id DESC LIMIT 20");
+        $r = $conn->query("SELECT id, target_id AS user_id, title, body AS message, sub_type AS type, is_read, created_at FROM communications WHERE channel_type='notification' AND target_id=$nUid AND is_read=0 ORDER BY id DESC LIMIT 20");
         if ($r) {
             while ($row = $r->fetch_assoc()) $data[] = $row;
         }
@@ -85,14 +85,14 @@ if (isset($_POST['action']) && in_array($_POST['action'], ['notif_count', 'notif
     } elseif ($_POST['action'] === 'notif_mark_one') {
         $nid = (int)($_POST['notif_id'] ?? 0);
         if ($nid > 0) {
-            $stmt = $conn->prepare("UPDATE notifications SET is_read=1 WHERE id=? AND user_id=?");
+            $stmt = $conn->prepare("UPDATE communications SET is_read=1 WHERE id=? AND channel_type='notification' AND target_id=?");
             if ($stmt) {
                 $stmt->bind_param('ii', $nid, $nUid);
                 $stmt->execute();
                 $stmt->close();
             }
         }
-        $r = $conn->query("SELECT COUNT(*) as c FROM notifications WHERE user_id=$nUid AND is_read=0");
+        $r = $conn->query("SELECT COUNT(*) as c FROM communications WHERE channel_type='notification' AND target_id=$nUid AND is_read=0");
         $sidebarCounts = getSidebarMenuCounts($conn, $nRole, $nUid, $nChild);
         echo json_encode([
             'success' => true,
@@ -100,7 +100,7 @@ if (isset($_POST['action']) && in_array($_POST['action'], ['notif_count', 'notif
             'sidebar_counts' => $sidebarCounts,
         ]);
     } else {
-        $conn->query("UPDATE notifications SET is_read=1 WHERE user_id=$nUid");
+        $conn->query("UPDATE communications SET is_read=1 WHERE channel_type='notification' AND target_id=$nUid");
         $sidebarCounts = getSidebarMenuCounts($conn, $nRole, $nUid, $nChild);
         echo json_encode([
             'success' => true,

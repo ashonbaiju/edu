@@ -3,15 +3,14 @@ require_once '../includes/header.php';
 requireRole('admin');
 
 $status_f = $_GET['status'] ?? '';
-$where    = $status_f ? "WHERE ar.status='" . $conn->real_escape_string($status_f) . "'" : '';
+$where    = "WHERE b.batch_type='online_batch'" . ($status_f ? " AND ar.status='" . $conn->real_escape_string($status_f) . "'" : '');
 
 $requests = $conn->query("
-    SELECT ar.*, u.name as student_name, s.roll_number, b.name as batch_name, sub.name as subject_name
-    FROM admission_requests ar
-    JOIN students s ON ar.student_id = s.id
-    JOIN users u ON s.user_id = u.id
+    SELECT ar.*, ar.remarks AS admin_remarks, u.name as student_name, u.roll_number, b.name as batch_name, sub.setting_value as subject_name
+    FROM batch_enrollments ar
+    JOIN users u ON ar.student_id = u.id
     JOIN batches b ON ar.batch_id = b.id
-    LEFT JOIN subjects sub ON b.subject_id = sub.id
+    LEFT JOIN app_settings sub ON b.subject_id = sub.id AND sub.setting_group = 'subject'
     $where
     ORDER BY ar.requested_at DESC
 ");

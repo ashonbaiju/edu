@@ -2,9 +2,8 @@
 require_once '../includes/header.php';
 requireRole('teacher');
 
-// Get teacher profile
-$teacher = $conn->query("SELECT t.id FROM teachers t WHERE t.user_id={$_SESSION['user_id']}")->fetch_assoc();
-$tid = $teacher['id'];
+// Get teacher ID
+$tid = (int)$_SESSION['user_id'];
 
 $sid = (int)($_GET['id'] ?? 0);
 if (!$sid) {
@@ -15,11 +14,10 @@ if (!$sid) {
 
 // Fetch student details if they are in one of the teacher's batches
 $student = $conn->query("
-    SELECT s.*, u.name, u.email, u.avatar, u.status, u.created_at as joined_at,
-           (SELECT COUNT(*) FROM batch_students bs JOIN batches b ON bs.batch_id=b.id WHERE bs.student_id=s.id AND b.teacher_id=$tid) as is_my_student
-    FROM students s
-    JOIN users u ON s.user_id = u.id
-    WHERE s.id = $sid
+    SELECT u.*, u.id AS user_id, u.created_at as joined_at,
+           (SELECT COUNT(*) FROM batch_enrollments bs JOIN batches b ON bs.batch_id=b.id WHERE bs.student_id=u.id AND b.teacher_id=$tid AND bs.status='approved') as is_my_student
+    FROM users u
+    WHERE u.id = $sid AND u.role = 'student'
 ")->fetch_assoc();
 
 if (!$student) {
@@ -45,7 +43,7 @@ $att_stats = $conn->query("
            SUM(IF(status='present',1,0)) as present,
            SUM(IF(status='absent',1,0)) as absent
     FROM attendance 
-    WHERE student_id=$sid AND batch_id IN ($batches_str)
+    WHERE context_type='batch_daily' AND user_id=$sid AND context_id IN ($batches_str)
 ")->fetch_assoc();
 
 $attendance_pct = $att_stats['total'] > 0 ? round(($att_stats['present'] / $att_stats['total']) * 100) : 0;
@@ -53,7 +51,7 @@ $attendance_pct = $att_stats['total'] > 0 ? round(($att_stats['present'] / $att_
 $submissions = $conn->query("
     SELECT sub.*, a.title as assignment_title, b.name as batch_name
     FROM submissions sub
-    JOIN assignments a ON sub.assignment_id = a.id
+    JOIN learning_resources a ON sub.assignment_id = a.id AND a.resource_kind='assignment'
     JOIN batches b ON a.batch_id = b.id
     WHERE sub.student_id = $sid AND b.id IN ($batches_str)
     ORDER BY sub.submitted_at DESC
@@ -61,8 +59,8 @@ $submissions = $conn->query("
 
 $results = $conn->query("
     SELECT r.*, e.title as exam_title, e.total_marks, b.name as batch_name
-    FROM results r
-    JOIN exams e ON r.exam_id = e.id
+    FROM assessment_results r
+    JOIN assessments e ON r.assessment_id = e.id AND e.assessment_type != 'aptitude'
     JOIN batches b ON e.batch_id = b.id
     WHERE r.student_id = $sid AND b.id IN ($batches_str)
     ORDER BY r.id DESC

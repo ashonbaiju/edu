@@ -7,7 +7,7 @@ requireRole('teacher');
 $user_id = (int)$_SESSION['user_id'];
 ensureTeacherOcrColumn($conn);
 
-$teacher = $conn->query("SELECT * FROM teachers WHERE user_id = $user_id")->fetch_assoc();
+$teacher = $conn->query("SELECT * FROM users WHERE id = $user_id AND role = 'teacher'")->fetch_assoc();
 if (!$teacher) {
     echo "Teacher record not found.";
     exit;
@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $newCertStatus = $certUploaded ? 'pending' : ($teacher['certificate_status'] ?? 'pending');
         $clearOcr = ($aadharUploaded || $certUploaded);
 
-        $sql = "UPDATE teachers SET
+        $sql = "UPDATE users SET
                     aadhar_number = ?,
                     address = ?,
                     specialization = ?,
@@ -68,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     certificate_status = ?,
                     verification_status = ?"
             . ($clearOcr ? ", ocr_analysis = NULL" : "")
-            . " WHERE user_id = ?";
+            . " WHERE id = ?";
         $stmt = $conn->prepare($sql);
         if ($stmt) {
             $stmt->bind_param(
@@ -88,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
             if ($stmt->execute()) {
                 $msg = '<div class="alert alert-success">Details &amp; documents uploaded! Your status will change to Verified once Admin verifies your documents.</div>';
-                $teacher = $conn->query("SELECT * FROM teachers WHERE user_id = $user_id")->fetch_assoc();
+                $teacher = $conn->query("SELECT * FROM users WHERE id = $user_id AND role = 'teacher'")->fetch_assoc();
             } else {
                 $msg = '<div class="alert alert-danger">Error saving data.</div>';
             }

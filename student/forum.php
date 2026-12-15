@@ -10,25 +10,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $title   = trim($_POST['title']);
         $content = trim($_POST['content']);
         $category= trim($_POST['category']) ?: 'General';
-        $stmt = $conn->prepare("INSERT INTO forum_posts (user_id, title, content, category) VALUES (?,?,?,?)");
-        $stmt->bind_param('isss', $uid, $title, $content, $category);
+        $stmt = $conn->prepare("INSERT INTO communications (channel_type, category, sender_id, parent_id, title, body) VALUES ('forum', ?, ?, 0, ?, ?)");
+        $stmt->bind_param('siss', $category, $uid, $title, $content);
         $stmt->execute();
         $msg = '<div class="alert alert-success">Post published!</div>';
     } elseif ($action === 'reply') {
         $pid     = (int)$_POST['post_id'];
         $content = trim($_POST['reply_content']);
-        $stmt = $conn->prepare("INSERT INTO forum_replies (post_id, user_id, content) VALUES (?,?,?)");
+        $stmt = $conn->prepare("INSERT INTO communications (channel_type, parent_id, sender_id, body) VALUES ('forum', ?, ?, ?)");
         $stmt->bind_param('iis', $pid, $uid, $content);
         $stmt->execute();
-        $conn->query("UPDATE forum_posts SET replies_count = replies_count + 1 WHERE id=$pid");
+        $conn->query("UPDATE communications SET replies_count = replies_count + 1 WHERE id=$pid AND channel_type='forum'");
         $msg = '<div class="alert alert-success">Reply posted!</div>';
     }
 }
 
 $view_post = (int)($_GET['post'] ?? 0);
 $cat_f     = $_GET['cat'] ?? '';
-$where     = $cat_f ? "WHERE category='" . $conn->real_escape_string($cat_f) . "'" : '';
-$posts     = $conn->query("SELECT fp.*, u.name as author_name, u.role as author_role, u.avatar as author_avatar FROM forum_posts fp JOIN users u ON fp.user_id=u.id $where ORDER BY fp.is_pinned DESC, fp.created_at DESC");
+$where     = "WHERE fp.channel_type='forum' AND (fp.parent_id IS NULL OR fp.parent_id=0)" . ($cat_f ? " AND fp.category='" . $conn->real_escape_string($cat_f) . "'" : '');
+$posts     = $conn->query("SELECT fp.*, fp.sender_id as user_id, fp.body as content, u.name as author_name, u.role as author_role, u.avatar as author_avatar FROM communications fp JOIN users u ON fp.sender_id=u.id $where ORDER BY fp.is_pinned DESC, fp.created_at DESC");
 $categories = ['General','Academic','Announcements','Help','Off-Topic'];
 ?>
 <div class="page-header">
@@ -38,10 +38,10 @@ $categories = ['General','Academic','Announcements','Help','Off-Topic'];
 <?= $msg ?>
 
 <?php if ($view_post):
-    $post_res = $conn->query("SELECT fp.*, u.name as author_name, u.avatar as author_avatar FROM forum_posts fp JOIN users u ON fp.user_id=u.id WHERE fp.id=$view_post");
+    $post_res = $conn->query("SELECT fp.*, fp.sender_id as user_id, fp.body as content, u.name as author_name, u.avatar as author_avatar FROM communications fp JOIN users u ON fp.sender_id=u.id WHERE fp.id=$view_post AND fp.channel_type='forum'");
     $post = $post_res ? $post_res->fetch_assoc() : null;
     if ($post):
-    $replies = $conn->query("SELECT fr.*, u.name as author_name, u.role, u.avatar as author_avatar FROM forum_replies fr JOIN users u ON fr.user_id=u.id WHERE fr.post_id=$view_post ORDER BY fr.created_at ASC");
+    $replies = $conn->query("SELECT fr.*, fr.sender_id as user_id, fr.body as content, u.name as author_name, u.role, u.avatar as author_avatar FROM communications fr JOIN users u ON fr.sender_id=u.id WHERE fr.channel_type='forum' AND fr.parent_id=$view_post ORDER BY fr.created_at ASC");
 ?>
 <div class="form-card" style="margin-bottom:20px;">
     <a href="forum.php" style="color:var(--primary);text-decoration:none;font-size:0.85rem;"><i class="fa-solid fa-arrow-left"></i> Back to Forum</a>

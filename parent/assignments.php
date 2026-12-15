@@ -4,15 +4,15 @@ require_once '../includes/header.php';
 require_once '_parent_helper.php';
 
 $assignments = $conn->query("
-    SELECT a.*, sub.name as subject_name, u.name as teacher_name,
+    SELECT a.*, sub.setting_value as subject_name, u.name as teacher_name,
            sm.id as sub_id, sm.status as sub_status, sm.marks as sub_marks,
            sm.remarks as sub_remarks, sm.submitted_at
-    FROM assignments a
-    JOIN batch_students bs ON bs.batch_id=a.batch_id
-    LEFT JOIN subjects sub ON a.subject_id=sub.id
-    LEFT JOIN users u ON a.created_by=u.id
+    FROM learning_resources a
+    JOIN batch_enrollments bs ON bs.batch_id=a.batch_id AND bs.status='approved'
+    LEFT JOIN app_settings sub ON a.subject_id=sub.id AND sub.setting_group='subject'
+    LEFT JOIN users u ON a.uploaded_by=u.id
     LEFT JOIN submissions sm ON sm.assignment_id=a.id AND sm.student_id=$sid
-    WHERE bs.student_id=$sid
+    WHERE a.resource_kind='assignment' AND bs.student_id=$sid
     ORDER BY a.due_date DESC
     LIMIT 30
 ");

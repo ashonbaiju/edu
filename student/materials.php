@@ -1,16 +1,16 @@
 <?php
 require_once '../includes/header.php';
 requireRole('student');
-$sid_user = $_SESSION['user_id'];
-$student  = $conn->query("SELECT s.id FROM students s WHERE s.user_id=$sid_user")->fetch_assoc();
-$sid      = $student['id'];
+$sid_user = (int)$_SESSION['user_id'];
+$student  = $conn->query("SELECT id FROM users WHERE id=$sid_user AND role='student'")->fetch_assoc();
+$sid      = $sid_user;
 $msg      = '';
 
 // Increment download count on download action
 if (isset($_GET['download'])) {
     $mid = (int)$_GET['download'];
-    $conn->query("UPDATE study_materials SET download_count = download_count + 1 WHERE id=$mid");
-    $mat_res = $conn->query("SELECT file_path, type FROM study_materials WHERE id=$mid");
+    $conn->query("UPDATE learning_resources SET download_count = download_count + 1 WHERE id=$mid AND resource_kind='material'");
+    $mat_res = $conn->query("SELECT file_path, type FROM learning_resources WHERE id=$mid AND resource_kind='material'");
     $mat = $mat_res ? $mat_res->fetch_assoc() : null;
     if ($mat && $mat['file_path']) {
         $url = ($mat['type'] === 'link') ? $mat['file_path'] : BASE_URL . 'uploads/materials/' . $mat['file_path'];
@@ -21,33 +21,31 @@ if (isset($_GET['download'])) {
 
 // Get subject IDs for enrolled batches
 $my_subject_ids = [];
-$sq = $conn->query("SELECT DISTINCT b.subject_id FROM batch_students bs JOIN batches b ON bs.batch_id=b.id WHERE bs.student_id=$sid AND b.subject_id IS NOT NULL");
+$sq = $conn->query("SELECT DISTINCT b.subject_id FROM batch_enrollments bs JOIN batches b ON bs.batch_id=b.id WHERE bs.student_id=$sid AND bs.status='approved' AND b.subject_id IS NOT NULL");
 while ($row = $sq->fetch_assoc()) $my_subject_ids[] = $row['subject_id'];
 
 $subject_f = (int)($_GET['subject_id'] ?? 0);
 $type_f    = $_GET['type'] ?? '';
 $search_q  = trim($_GET['q'] ?? '');
 
-$where = '';
+$where = "WHERE m.resource_kind='material'";
 if ($my_subject_ids) {
     $in_ids = implode(',', $my_subject_ids);
-    $where  = "WHERE (m.subject_id IN ($in_ids) OR m.subject_id IS NULL)";
-} else {
-    $where = "WHERE 1=1";
+    $where  .= " AND (m.subject_id IN ($in_ids) OR m.subject_id IS NULL)";
 }
 if ($subject_f) $where .= " AND m.subject_id=$subject_f";
 if ($type_f)    $where .= " AND m.type='" . $conn->real_escape_string($type_f) . "'";
 if ($search_q !== '') {
     $sq_esc = $conn->real_escape_string($search_q);
-    $where .= " AND (m.title LIKE '%$sq_esc%' OR m.description LIKE '%$sq_esc%' OR sub.name LIKE '%$sq_esc%')";
+    $where .= " AND (m.title LIKE '%$sq_esc%' OR m.description LIKE '%$sq_esc%' OR sub.setting_value LIKE '%$sq_esc%')";
 }
 
-$materials = $conn->query("SELECT m.*, sub.name as subject_name, u.name as uploader_name FROM study_materials m LEFT JOIN subjects sub ON m.subject_id=sub.id LEFT JOIN users u ON m.uploaded_by=u.id $where ORDER BY m.created_at DESC");
-$subjects  = $conn->query("SELECT * FROM subjects ORDER BY name");
+$materials = $conn->query("SELECT m.*, sub.setting_value as subject_name, u.name as uploader_name FROM learning_resources m LEFT JOIN app_settings sub ON m.subject_id=sub.id AND sub.setting_group='subject' LEFT JOIN users u ON m.uploaded_by=u.id $where ORDER BY m.created_at DESC");
+$subjects  = $conn->query("SELECT id, setting_value as name FROM app_settings WHERE setting_group='subject' ORDER BY setting_value");
 
-$total_res = $conn->query("SELECT COUNT(*) as c FROM study_materials m LEFT JOIN subjects sub ON m.subject_id=sub.id $where");
+$total_res = $conn->query("SELECT COUNT(*) as c FROM learning_resources m LEFT JOIN app_settings sub ON m.subject_id=sub.id AND sub.setting_group='subject' $where");
 $total     = $total_res ? ($total_res->fetch_assoc()['c'] ?? 0) : 0;
-$total_dl_res = $conn->query("SELECT SUM(m.download_count) as s FROM study_materials m LEFT JOIN subjects sub ON m.subject_id=sub.id $where");
+$total_dl_res = $conn->query("SELECT SUM(m.download_count) as s FROM learning_resources m LEFT JOIN app_settings sub ON m.subject_id=sub.id AND sub.setting_group='subject' $where");
 $total_dl  = $total_dl_res ? ($total_dl_res->fetch_assoc()['s'] ?? 0) : 0;
 ?>
 <div class="page-header"><div><h1>Study Materials</h1><p>Download notes, PDFs and learning resources</p></div></div>

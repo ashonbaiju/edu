@@ -3,53 +3,43 @@ require_once '../includes/header.php';
 require_once '../includes/fee_revenue_helper.php';
 requireRole('teacher');
 ensureFeeBillingSchema($conn);
-$teacher = $conn->query("SELECT t.* FROM teachers t WHERE t.user_id={$_SESSION['user_id']}")->fetch_assoc();
-$tid     = $teacher['id'];
+$teacher = $conn->query("SELECT * FROM users WHERE id={$_SESSION['user_id']} AND role='teacher'")->fetch_assoc();
+$tid     = (int)$_SESSION['user_id'];
 
-// Salary brief (latest 5 entries with batch & student info, full details on salary-history.php)
-$hasSalaryFeeId = false;
-$sfChk = $conn->query("SHOW COLUMNS FROM `salary` LIKE 'fee_id'");
-if ($sfChk && $sfChk->num_rows > 0) $hasSalaryFeeId = true;
-
-if ($hasSalaryFeeId) {
-    $salaries = $conn->query("
-        SELECT s.*,
-               f.student_id, f.batch_id,
-               su.name AS student_name,
-               COALESCE(
-                   b.name,
-                   (SELECT GROUP_CONCAT(b2.name SEPARATOR ', ')
-                    FROM batch_students bs2
-                    JOIN batches b2 ON bs2.batch_id = b2.id
-                    WHERE bs2.student_id = f.student_id AND b2.teacher_id = $tid)
-               ) AS batch_name
-        FROM salary s
-        LEFT JOIN fees f ON s.fee_id = f.id
-        LEFT JOIN students st ON f.student_id = st.id
-        LEFT JOIN users su ON st.user_id = su.id
-        LEFT JOIN batches b ON f.batch_id = b.id
-        WHERE s.teacher_id = $tid
-        ORDER BY COALESCE(s.paid_date, DATE(s.created_at)) DESC, s.id DESC
-        LIMIT 5
-    ");
-} else {
-    $salaries = $conn->query("SELECT *, NULL AS student_name, NULL AS batch_name FROM salary WHERE teacher_id=$tid ORDER BY year DESC, id DESC LIMIT 5");
-}
-$total_salary_rows = (int)($conn->query("SELECT COUNT(*) as c FROM salary WHERE teacher_id=$tid")->fetch_assoc()['c'] ?? 0);
-$total_earned = $conn->query("SELECT SUM(amount) as t FROM salary WHERE teacher_id=$tid AND status='paid'")->fetch_assoc()['t'] ?? 0;
-$pending      = $conn->query("SELECT SUM(amount) as t FROM salary WHERE teacher_id=$tid AND status='pending'")->fetch_assoc()['t'] ?? 0;
+$salaries = $conn->query("
+    SELECT s.*, s.period_month AS month, s.period_year AS year, s.details_text AS remarks,
+           f.user_id AS student_id, f.batch_id,
+           su.name AS student_name,
+           COALESCE(
+               b.name,
+               (SELECT GROUP_CONCAT(b2.name SEPARATOR ', ')
+                FROM batch_enrollments bs2
+                JOIN batches b2 ON bs2.batch_id = b2.id
+                WHERE bs2.student_id = f.user_id AND b2.teacher_id = $tid AND bs2.status = 'approved')
+           ) AS batch_name
+    FROM finance_ledger s
+    LEFT JOIN finance_ledger f ON s.parent_id = f.id AND f.entry_type = 'fee'
+    LEFT JOIN users su ON f.user_id = su.id
+    LEFT JOIN batches b ON f.batch_id = b.id
+    WHERE s.entry_type = 'salary' AND s.user_id = $tid
+    ORDER BY COALESCE(s.paid_date, DATE(s.created_at)) DESC, s.id DESC
+    LIMIT 5
+");
+$total_salary_rows = (int)($conn->query("SELECT COUNT(*) as c FROM finance_ledger WHERE entry_type='salary' AND user_id=$tid")->fetch_assoc()['c'] ?? 0);
+$total_earned = $conn->query("SELECT SUM(amount) as t FROM finance_ledger WHERE entry_type='salary' AND user_id=$tid AND status='paid'")->fetch_assoc()['t'] ?? 0;
+$pending      = $conn->query("SELECT SUM(amount) as t FROM finance_ledger WHERE entry_type='salary' AND user_id=$tid AND status='pending'")->fetch_assoc()['t'] ?? 0;
 
 // Payout requests
 $msg = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'request_payout') {
     $amount = floatval($_POST['amount']);
     $bank   = trim($_POST['bank_details']);
-    $stmt   = $conn->prepare("INSERT INTO payout_requests (teacher_id, amount, bank_details) VALUES (?,?,?)");
+    $stmt   = $conn->prepare("INSERT INTO finance_ledger (entry_type, user_id, amount, title_desc, status) VALUES ('payout_request',?,?,?,'pending')");
     $stmt->bind_param('ids', $tid, $amount, $bank);
     $stmt->execute();
     $msg = '<div class="alert alert-success">Payout request submitted!</div>';
 }
-$payouts = $conn->query("SELECT * FROM payout_requests WHERE teacher_id=$tid ORDER BY id DESC");
+$payouts = $conn->query("SELECT *, title_desc AS bank_details, created_at AS requested_at FROM finance_ledger WHERE entry_type='payout_request' AND user_id=$tid ORDER BY id DESC");
 ?>
 <div class="page-header">
     <div><h1>Earnings & Payouts</h1><p>Quick earnings brief and payout requests</p></div>

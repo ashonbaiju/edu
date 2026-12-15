@@ -1,8 +1,7 @@
 <?php
 require_once '../includes/header.php';
 requireRole('teacher');
-$teacher = $conn->query("SELECT t.id FROM teachers t WHERE t.user_id={$_SESSION['user_id']}")->fetch_assoc();
-$tid = $teacher['id'];
+$tid = (int)$_SESSION['user_id'];
 $msg = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -15,20 +14,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $bid     = (int)$_POST['batch_id'] ?: null;
         $loc     = trim($_POST['location']) ?: 'Online';
         $notes   = trim($_POST['notes']);
-        $stmt = $conn->prepare("INSERT INTO schedules (teacher_id, batch_id, title, day_of_week, start_time, end_time, location, notes) VALUES (?,?,?,?,?,?,?,?)");
+        $stmt = $conn->prepare("INSERT INTO sessions (session_type, teacher_id, batch_id, title, day_of_week, slot_start, slot_end, location, remarks, status) VALUES ('weekly_schedule',?,?,?,?,?,?,?,?,'scheduled')");
         $stmt->bind_param('iissssss', $tid, $bid, $title, $day, $start, $end, $loc, $notes);
         $stmt->execute();
         $msg = '<div class="alert alert-success">Schedule entry added!</div>';
     } elseif ($action === 'delete') {
         $sid = (int)$_POST['schedule_id'];
-        $conn->query("DELETE FROM schedules WHERE id=$sid AND teacher_id=$tid");
+        $conn->query("DELETE FROM sessions WHERE id=$sid AND session_type='weekly_schedule' AND teacher_id=$tid");
         $msg = '<div class="alert alert-success">Deleted.</div>';
     }
 }
 
 $days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
-$schedules = $conn->query("SELECT s.*, b.name as batch_name FROM schedules s LEFT JOIN batches b ON s.batch_id=b.id WHERE s.teacher_id=$tid ORDER BY FIELD(day_of_week,'Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'), start_time");
-$batches   = $conn->query("SELECT * FROM batches WHERE teacher_id=$tid AND status='active'");
+$schedules = $conn->query("SELECT s.*, s.slot_start AS start_time, s.slot_end AS end_time, s.remarks AS notes, b.name as batch_name FROM sessions s LEFT JOIN batches b ON s.batch_id=b.id WHERE s.session_type='weekly_schedule' AND s.teacher_id=$tid ORDER BY FIELD(day_of_week,'Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'), slot_start");
+$batches   = $conn->query("SELECT * FROM batches WHERE teacher_id=$tid AND batch_type='online_batch' AND status='active'");
 
 // Group by day
 $by_day = [];
@@ -75,7 +74,7 @@ while ($r = $schedules->fetch_assoc()) $by_day[$r['day_of_week']][] = $r;
             <thead><tr><th>Title</th><th>Day</th><th>Time</th><th>Batch</th><th>Location</th><th>Notes</th><th>Action</th></tr></thead>
             <tbody>
                 <?php
-                $all_sched = $conn->query("SELECT s.*, b.name as batch_name FROM schedules s LEFT JOIN batches b ON s.batch_id=b.id WHERE s.teacher_id=$tid ORDER BY FIELD(day_of_week,'Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'), start_time");
+                $all_sched = $conn->query("SELECT s.*, s.slot_start AS start_time, s.slot_end AS end_time, s.remarks AS notes, b.name as batch_name FROM sessions s LEFT JOIN batches b ON s.batch_id=b.id WHERE s.session_type='weekly_schedule' AND s.teacher_id=$tid ORDER BY FIELD(day_of_week,'Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'), slot_start");
                 if ($all_sched->num_rows === 0):
                 ?>
                 <tr><td colspan="7" style="text-align:center;padding:30px;color:var(--text-secondary);">No schedule entries yet.</td></tr>

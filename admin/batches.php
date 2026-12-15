@@ -20,8 +20,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $t = $tid === 'NULL' ? 'NULL' : (int)$tid;
         $s = $sid === 'NULL' ? 'NULL' : (int)$sid;
         
-        $sql = "INSERT INTO batches (name, teacher_id, subject_id, grade, schedule, max_students, status) 
-                VALUES ('$name', $t, $s, '$grade', '$schedule', $max, 'active')";
+        $sql = "INSERT INTO batches (batch_type, name, teacher_id, subject_id, grade, schedule, max_students, status) 
+                VALUES ('online_batch', '$name', $t, $s, '$grade', '$schedule', $max, 'active')";
         
         if ($conn->query($sql)) {
             header("Location: batches.php?success=1");
@@ -49,12 +49,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $batches = $conn->query("
-    SELECT b.*, u.name as teacher_name, sub.name as subject_name, 
-           (SELECT COUNT(*) FROM batch_students bs WHERE bs.batch_id=b.id) as enrolled 
+    SELECT b.*, u.name as teacher_name, sub.setting_value as subject_name, 
+           (SELECT COUNT(*) FROM batch_enrollments bs WHERE bs.batch_id=b.id AND bs.status='approved') as enrolled 
     FROM batches b 
-    LEFT JOIN teachers t ON b.teacher_id=t.id 
-    LEFT JOIN users u ON t.user_id=u.id 
-    LEFT JOIN subjects sub ON b.subject_id=sub.id 
+    LEFT JOIN users u ON b.teacher_id=u.id 
+    LEFT JOIN app_settings sub ON b.subject_id=sub.id AND sub.setting_group='subject' 
+    WHERE b.batch_type='online_batch'
     ORDER BY CASE 
         WHEN b.status = 'pending' OR b.status IS NULL OR b.status = '' THEN 0 
         WHEN b.status = 'active' THEN 1 
@@ -62,8 +62,8 @@ $batches = $conn->query("
     END, b.id DESC
 ");
 
-$teachers = $conn->query("SELECT t.id, u.name FROM teachers t JOIN users u ON t.user_id=u.id WHERE t.verification_status='verified'");
-$subjects = $conn->query("SELECT * FROM subjects ORDER BY name");
+$teachers = $conn->query("SELECT id, name FROM users WHERE role='teacher' AND verification_status='verified' ORDER BY name");
+$subjects = $conn->query("SELECT id, setting_key AS code, setting_value AS name FROM app_settings WHERE setting_group='subject' ORDER BY setting_value");
 
 require_once '../includes/header.php';
 ?>

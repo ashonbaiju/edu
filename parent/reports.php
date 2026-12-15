@@ -4,36 +4,36 @@ require_once '../includes/header.php';
 require_once '_parent_helper.php';
 
 // Attendance stats
-$present = $conn->query("SELECT COUNT(*) as c FROM attendance WHERE student_id=$sid AND status='present'")->fetch_assoc()['c'];
-$total_att = $conn->query("SELECT COUNT(*) as c FROM attendance WHERE student_id=$sid")->fetch_assoc()['c'];
+$present = $conn->query("SELECT COUNT(*) as c FROM attendance WHERE context_type='batch_daily' AND user_id=$sid AND status='present'")->fetch_assoc()['c'];
+$total_att = $conn->query("SELECT COUNT(*) as c FROM attendance WHERE context_type='batch_daily' AND user_id=$sid")->fetch_assoc()['c'];
 $att_pct = $total_att > 0 ? round(($present / $total_att) * 100) : 0;
 
 // Subject-wise performance
 $subj_perf = $conn->query("
-    SELECT sub.name, AVG(r.marks_obtained/NULLIF(e.total_marks,0)*100) as avg_pct, COUNT(*) as cnt,
-           MAX(r.marks_obtained/NULLIF(e.total_marks,0)*100) as best, MIN(r.marks_obtained/NULLIF(e.total_marks,0)*100) as worst
-    FROM results r JOIN exams e ON r.exam_id=e.id
-    LEFT JOIN subjects sub ON e.subject_id=sub.id
-    WHERE r.student_id=$sid GROUP BY sub.id ORDER BY avg_pct DESC
+    SELECT sub.setting_value as name, AVG(r.marks_obtained/NULLIF(COALESCE(NULLIF(r.total_marks,0),e.total_marks),0)*100) as avg_pct, COUNT(*) as cnt,
+           MAX(r.marks_obtained/NULLIF(COALESCE(NULLIF(r.total_marks,0),e.total_marks),0)*100) as best, MIN(r.marks_obtained/NULLIF(COALESCE(NULLIF(r.total_marks,0),e.total_marks),0)*100) as worst
+    FROM assessment_results r JOIN assessments e ON r.assessment_id=e.id
+    LEFT JOIN app_settings sub ON e.subject_id=sub.id AND sub.setting_group='subject'
+    WHERE r.student_id=$sid AND e.assessment_type!='aptitude' GROUP BY sub.id ORDER BY avg_pct DESC
 ");
 
 // Monthly attendance trend (last 6 months)
 $month_trend = $conn->query("
-    SELECT DATE_FORMAT(date,'%Y-%m') as month,
+    SELECT DATE_FORMAT(att_date,'%Y-%m') as month,
            SUM(status='present') as present, COUNT(*) as total
-    FROM attendance WHERE student_id=$sid
+    FROM attendance WHERE context_type='batch_daily' AND user_id=$sid
     GROUP BY month ORDER BY month DESC LIMIT 6
 ");
 
 // Overall averages
-$overall_avg = $conn->query("SELECT AVG(r.marks_obtained/NULLIF(e.total_marks,0)*100) as avg_pct FROM results r JOIN exams e ON r.exam_id=e.id WHERE r.student_id=$sid")->fetch_assoc()['avg_pct'] ?? 0;
+$overall_avg = $conn->query("SELECT AVG(r.marks_obtained/NULLIF(COALESCE(NULLIF(r.total_marks,0),e.total_marks),0)*100) as avg_pct FROM assessment_results r JOIN assessments e ON r.assessment_id=e.id WHERE r.student_id=$sid AND e.assessment_type!='aptitude'")->fetch_assoc()['avg_pct'] ?? 0;
 
 // Exam trend (last 10 exams)
 $exam_trend = $conn->query("
-    SELECT e.title, r.marks_obtained, e.total_marks, e.exam_date,
-           (r.marks_obtained/NULLIF(e.total_marks,0)*100) as pct
-    FROM results r JOIN exams e ON r.exam_id=e.id
-    WHERE r.student_id=$sid
+    SELECT e.title, r.marks_obtained, COALESCE(NULLIF(r.total_marks,0),e.total_marks) as total_marks, e.exam_date,
+           (r.marks_obtained/NULLIF(COALESCE(NULLIF(r.total_marks,0),e.total_marks),0)*100) as pct
+    FROM assessment_results r JOIN assessments e ON r.assessment_id=e.id
+    WHERE r.student_id=$sid AND e.assessment_type!='aptitude'
     ORDER BY e.exam_date ASC LIMIT 10
 ");
 

@@ -14,12 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $remarks    = trim($_POST['remarks'] ?? '');
         $marked_by  = $_SESSION['user_id'];
 
-        $stmt = $conn->prepare("INSERT INTO teacher_attendance (teacher_id, date, status, marked_by, remarks)
-            VALUES (?,?,?,?,?)
-            ON DUPLICATE KEY UPDATE status=VALUES(status), remarks=VALUES(remarks), marked_by=VALUES(marked_by)");
-        $stmt->bind_param('issис', $teacher_id, $date, $status, $marked_by, $remarks);
-        // Fix: use proper bind
-        $stmt = $conn->prepare("INSERT INTO teacher_attendance (teacher_id, date, status, marked_by, remarks) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status), remarks=VALUES(remarks)");
+        $stmt = $conn->prepare("INSERT INTO attendance (context_type, context_id, user_id, att_date, status, marked_by, remarks) VALUES ('teacher_daily',0,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status), remarks=VALUES(remarks), marked_by=VALUES(marked_by)");
         $stmt->bind_param('issis', $teacher_id, $date, $status, $marked_by, $remarks);
         $stmt->execute();
         $msg = '<div class="alert alert-success"><i class="fa-solid fa-check"></i> Attendance marked!</div>';
@@ -27,11 +22,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $date    = $_POST['date'];
         $default = $_POST['default_status'] ?? 'present';
         $marked_by = $_SESSION['user_id'];
-        $teachers = $conn->query("SELECT id FROM teachers WHERE approval_status='approved'");
+        $teachers = $conn->query("SELECT id FROM users WHERE role='teacher' AND approval_status='approved'");
         while ($t = $teachers->fetch_assoc()) {
             $tid = $t['id'];
             $status = $_POST["status_$tid"] ?? $default;
-            $stmt = $conn->prepare("INSERT INTO teacher_attendance (teacher_id, date, status, marked_by) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status)");
+            $stmt = $conn->prepare("INSERT INTO attendance (context_type, context_id, user_id, att_date, status, marked_by) VALUES ('teacher_daily',0,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status), marked_by=VALUES(marked_by)");
             $stmt->bind_param('issi', $tid, $date, $status, $marked_by);
             $stmt->execute();
         }
@@ -44,25 +39,24 @@ $teacher_filter = (int)($_GET['teacher_id'] ?? 0);
 $date_from      = $_GET['date_from'] ?? date('Y-m-01');
 $date_to        = $_GET['date_to']   ?? date('Y-m-d');
 
-$where = "WHERE ta.date BETWEEN '$date_from' AND '$date_to'";
-if ($teacher_filter) $where .= " AND ta.teacher_id=$teacher_filter";
+$where = "WHERE ta.context_type='teacher_daily' AND ta.att_date BETWEEN '$date_from' AND '$date_to'";
+if ($teacher_filter) $where .= " AND ta.user_id=$teacher_filter";
 
 $records = $conn->query("
-    SELECT ta.*, u.name as teacher_name, t.specialization, mu.name as marked_by_name
-    FROM teacher_attendance ta
-    JOIN teachers t ON ta.teacher_id=t.id
-    JOIN users u ON t.user_id=u.id
+    SELECT ta.*, ta.att_date AS date, ta.user_id AS teacher_id, u.name as teacher_name, u.specialization, mu.name as marked_by_name
+    FROM attendance ta
+    JOIN users u ON ta.user_id=u.id
     LEFT JOIN users mu ON ta.marked_by=mu.id
     $where
-    ORDER BY ta.date DESC, u.name ASC
+    ORDER BY ta.att_date DESC, u.name ASC
     LIMIT 200
 ");
 
-$teachers_list = $conn->query("SELECT t.id, u.name FROM teachers t JOIN users u ON t.user_id=u.id WHERE t.approval_status='approved' ORDER BY u.name");
-$teachers_all  = $conn->query("SELECT t.id, u.name, t.specialization FROM teachers t JOIN users u ON t.user_id=u.id WHERE t.approval_status='approved' ORDER BY u.name");
+$teachers_list = $conn->query("SELECT id, name FROM users WHERE role='teacher' AND approval_status='approved' ORDER BY name");
+$teachers_all  = $conn->query("SELECT id, name, specialization FROM users WHERE role='teacher' AND approval_status='approved' ORDER BY name");
 
 // Stats
-$stats = $conn->query("SELECT COUNT(*) as total, SUM(status='present') as present, SUM(status='absent') as absent, SUM(status='late') as late FROM teacher_attendance ta $where")->fetch_assoc();
+$stats = $conn->query("SELECT COUNT(*) as total, SUM(status='present') as present, SUM(status='absent') as absent, SUM(status='late') as late FROM attendance ta $where")->fetch_assoc();
 ?>
 <div class="page-header">
     <div><h1>Teacher Attendance</h1><p>Track and manage teacher attendance records</p></div>

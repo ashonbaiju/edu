@@ -8,13 +8,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'submit') {
     $subject  = trim($_POST['subject']);
     $desc     = trim($_POST['description']);
     $against  = (int)($_POST['against_user_id'] ?? 0) ?: null;
-    $stmt = $conn->prepare("INSERT INTO complaints (user_id, against_user_id, subject, description) VALUES (?,?,?,?)");
+    $stmt = $conn->prepare("INSERT INTO support_tickets (entry_type, user_id, target_user_id, subject, body) VALUES ('complaint',?,?,?,?)");
     $stmt->bind_param('iiss', $uid, $against, $subject, $desc);
     $stmt->execute();
     $msg = '<div class="alert alert-success"><i class="fa-solid fa-check"></i> Complaint submitted! We will review it shortly.</div>';
 }
 
-$complaints = $conn->query("SELECT c.*, ag.name as against_name FROM complaints c LEFT JOIN users ag ON c.against_user_id=ag.id WHERE c.user_id=$uid ORDER BY c.created_at DESC");
+$complaints = $conn->query("SELECT c.*, c.body AS description, c.target_user_id AS against_user_id, ag.name as against_name FROM support_tickets c LEFT JOIN users ag ON c.target_user_id=ag.id WHERE c.entry_type='complaint' AND c.user_id=$uid ORDER BY c.created_at DESC");
 $teachers   = $conn->query("SELECT u.id, u.name FROM users u WHERE u.role='teacher' ORDER BY u.name");
 ?>
 <div class="page-header">

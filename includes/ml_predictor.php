@@ -173,18 +173,19 @@ function _mlFetchOne(mysqli $conn, string $sql, string $types, ...$params): ?arr
  */
 function extractStudentMlFeatures(mysqli $conn, int $sid): array
 {
-    // 1. Attendance % (manual attendance + live_attendance)
+    // 1. Attendance % (batch_daily + live_class in unified attendance table)
     $attManual = _mlFetchOne(
         $conn,
         "SELECT COUNT(*) AS total,
                 SUM(CASE WHEN status='present' THEN 1.0 WHEN status='late' THEN 0.8 ELSE 0.0 END) AS weighted
-         FROM attendance WHERE student_id = ?",
+         FROM attendance WHERE context_type = 'batch_daily' AND user_id = ?",
         'i',
         $sid
     );
     $attLive = _mlFetchOne(
         $conn,
-        "SELECT COUNT(*) AS cnt, AVG(percentage) AS avg_pct FROM live_attendance WHERE student_id = ?",
+        "SELECT COUNT(*) AS cnt, AVG(percentage) AS avg_pct
+         FROM attendance WHERE context_type = 'live_class' AND user_id = ?",
         'i',
         $sid
     );
@@ -198,29 +199,23 @@ function extractStudentMlFeatures(mysqli $conn, int $sid): array
                      + ($liveCnt > 0 ? ((float)$attLive['avg_pct'] * $liveCnt) : 0.0);
         $attendancePct = round($weightedSum / ($manualCnt + $liveCnt), 2);
     } else {
-        $attendancePct = 75.0; // Default baseline when no attendance sessions recorded yet
+        $attendancePct = 75.0;
     }
 
-    // 2. Exam Mark % (written/teacher results + online test_attempts)
+    // 2. Exam Mark % (unified assessment_results + assessments excluding aptitude)
     $resRow = _mlFetchOne(
         $conn,
-        "SELECT COUNT(*) AS cnt, AVG((r.marks_obtained / NULLIF(e.total_marks, 0)) * 100) AS avg_pct
-         FROM results r JOIN exams e ON r.exam_id = e.id
-         WHERE r.student_id = ? AND e.total_marks > 0",
+        "SELECT COUNT(*) AS cnt,
+                AVG((ar.marks_obtained / NULLIF(IF(ar.total_marks > 0, ar.total_marks, a.total_marks), 0)) * 100) AS avg_pct
+         FROM assessment_results ar
+         JOIN assessments a ON ar.assessment_id = a.id
+         WHERE ar.student_id = ? AND a.assessment_type != 'aptitude'
+           AND IF(ar.total_marks > 0, ar.total_marks, a.total_marks) > 0",
         'i',
         $sid
     );
-    $taRow = _mlFetchOne(
-        $conn,
-        "SELECT COUNT(*) AS cnt, AVG((score / NULLIF(total_questions, 0)) * 100) AS avg_pct
-         FROM test_attempts WHERE student_id = ? AND total_questions > 0",
-        'i',
-        $sid
-    );
-
     $resCnt = (int)($resRow['cnt'] ?? 0);
-    $taCnt  = (int)($taRow['cnt'] ?? 0);
-    $hasExamData = ($resCnt + $taCnt) > 0;
+    $hasExamData = $resCnt > 0;
 
     // 3. Assignment Mark /10 & Pending Assignments
     $subRow = _mlFetchOne(
@@ -234,30 +229,25 @@ function extractStudentMlFeatures(mysqli $conn, int $sid): array
     );
     $assignTotals = _mlFetchOne(
         $conn,
-        "SELECT COUNT(DISTINCT a.id) AS total_assigned,
-                COUNT(DISTINCT CASE WHEN a.due_date IS NULL OR a.due_date <= NOW() THEN a.id END) AS due_assigned,
+        "SELECT COUNT(DISTINCT lr.id) AS total_assigned,
+                COUNT(DISTINCT CASE WHEN lr.due_date IS NULL OR lr.due_date <= NOW() THEN lr.id END) AS due_assigned,
                 SUM(CASE WHEN sub.id IS NULL THEN 1 ELSE 0 END) AS pending_cnt
-         FROM assignments a
-         JOIN batch_students bs ON bs.batch_id = a.batch_id
-         LEFT JOIN submissions sub ON sub.assignment_id = a.id AND sub.student_id = bs.student_id
-         WHERE bs.student_id = ?",
+         FROM learning_resources lr
+         JOIN batch_enrollments be ON be.batch_id = lr.batch_id AND be.status = 'approved'
+         LEFT JOIN submissions sub ON sub.assignment_id = lr.id AND sub.student_id = be.student_id
+         WHERE lr.resource_kind = 'assignment' AND be.student_id = ?",
         'i',
         $sid
     );
 
     $gradedCnt     = (int)($subRow['graded_cnt'] ?? 0);
-    $submittedCnt  = (int)($subRow['submitted_cnt'] ?? 0);
     $totalAssigned = (int)($assignTotals['total_assigned'] ?? 0);
-    $dueAssigned   = (int)($assignTotals['due_assigned'] ?? 0);
     $pendingCnt    = (int)($assignTotals['pending_cnt'] ?? 0);
     $hasAssignData = $gradedCnt > 0;
 
     if ($hasExamData) {
-        $examWeighted = ($resCnt > 0 ? ((float)$resRow['avg_pct'] * $resCnt) : 0.0)
-                      + ($taCnt > 0 ? ((float)$taRow['avg_pct'] * $taCnt) : 0.0);
-        $examPct = round($examWeighted / ($resCnt + $taCnt), 2);
+        $examPct = round((float)$resRow['avg_pct'], 2);
     } elseif ($hasAssignData) {
-        // Estimate exam baseline from graded assignments if no exam scores recorded yet
         $rawAvg = (float)$subRow['avg_marks'];
         $examPct = round($rawAvg > 10.0 ? $rawAvg : ($rawAvg * 10.0), 2);
     } else {
@@ -266,31 +256,21 @@ function extractStudentMlFeatures(mysqli $conn, int $sid): array
 
     if ($hasAssignData) {
         $rawAvg = (float)$subRow['avg_marks'];
-        // EduSys submissions are typically graded 0-100; normalize values > 10 to 0-10 scale
         $assignmentOutOf10 = round($rawAvg > 10.0 ? ($rawAvg / 10.0) : $rawAvg, 2);
     } else {
         $assignmentOutOf10 = round($examPct / 10.0, 2);
     }
     $assignmentOutOf10 = max(0.0, min(10.0, $assignmentOutOf10));
 
-    // 4. Live Class Face-Detection Attention Score % (from driver-monitor telemetry in live_attendance)
-    static $attnColChecked = false;
-    if (!$attnColChecked) {
-        $attnColChecked = true;
-        $colChk = $conn->query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'live_attendance' AND COLUMN_NAME = 'attention_score'");
-        if ($colChk && $colChk->num_rows === 0) {
-            $conn->query("ALTER TABLE live_attendance ADD COLUMN attention_score DECIMAL(5,2) NULL DEFAULT NULL AFTER percentage, ADD COLUMN attention_state VARCHAR(50) NULL DEFAULT NULL AFTER attention_score, ADD COLUMN drowsy_alerts INT NOT NULL DEFAULT 0 AFTER attention_state, ADD COLUMN absent_alerts INT NOT NULL DEFAULT 0 AFTER drowsy_alerts, ADD COLUMN attention_updated_at TIMESTAMP NULL DEFAULT NULL AFTER absent_alerts");
-        }
-    }
-
+    // 4. Live Class Face-Detection Attention Score %
     $attnRow = _mlFetchOne(
         $conn,
         "SELECT COUNT(attention_score) AS cnt,
                 AVG(attention_score) AS avg_attn,
                 COALESCE(SUM(drowsy_alerts), 0) AS drowsy_alerts,
                 COALESCE(SUM(absent_alerts), 0) AS absent_alerts
-         FROM live_attendance
-         WHERE student_id = ? AND attention_score IS NOT NULL",
+         FROM attendance
+         WHERE context_type = 'live_class' AND user_id = ? AND attention_score IS NOT NULL",
         'i',
         $sid
     );
@@ -299,7 +279,6 @@ function extractStudentMlFeatures(mysqli $conn, int $sid): array
     if ($hasAttentionData) {
         $attentionScorePct = round((float)$attnRow['avg_attn'], 2);
     } else {
-        // Baseline estimate before student attends a camera-monitored live class
         $attentionScorePct = round(($attendancePct * 0.6) + ($examPct * 0.4), 2);
     }
 
@@ -311,7 +290,7 @@ function extractStudentMlFeatures(mysqli $conn, int $sid): array
         'pending_assignments'       => $pendingCnt,
         'total_assignments'         => $totalAssigned,
         'graded_submissions'        => $gradedCnt,
-        'exams_count'               => $resCnt + $taCnt,
+        'exams_count'               => $resCnt,
         'attendance_records'        => $manualCnt + $liveCnt,
         'attention_sessions'        => $attnCnt,
         'drowsy_alerts'             => (int)($attnRow['drowsy_alerts'] ?? 0),
@@ -325,9 +304,6 @@ function extractStudentMlFeatures(mysqli $conn, int $sid): array
     ];
 }
 
-/**
- * Extracts live DB features for a student and returns full ML prediction + breakdown.
- */
 function mlPredictStudent(mysqli $conn, int $sid): array
 {
     $fx = extractStudentMlFeatures($conn, $sid);
@@ -341,38 +317,18 @@ function mlPredictStudent(mysqli $conn, int $sid): array
     return $pred;
 }
 
-/**
- * Ensures the `ai_predictions` table exists in MySQL.
- */
 function ensureAiPredictionsTable(mysqli $conn): void
 {
-    $conn->query("
-        CREATE TABLE IF NOT EXISTS `ai_predictions` (
-            `id` INT AUTO_INCREMENT PRIMARY KEY,
-            `student_id` INT NOT NULL,
-            `prediction_type` VARCHAR(50) NOT NULL DEFAULT 'performance',
-            `predicted_value` VARCHAR(100) NOT NULL,
-            `confidence_score` DECIMAL(5,2) NOT NULL DEFAULT 0,
-            `factors` TEXT NULL,
-            `generated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-    ");
+    // Predictions are stored in users.prediction_json in the 15-table schema
 }
 
-/**
- * Generates and stores ML predictions in `ai_predictions` for all or selected students.
- * Preserves existing factor keys (`attendance_pct`, `avg_marks_pct`, `pending_assignments`)
- * alongside the full 4-feature ML metadata (`predicted_score`, `ml_grade`, etc.).
- */
 function generateAllStudentMlPredictions(mysqli $conn, ?array $studentIds = null, bool $forceUpdate = true): int
 {
-    ensureAiPredictionsTable($conn);
-
     if ($studentIds !== null) {
         $ids = array_values(array_unique(array_filter(array_map('intval', $studentIds), fn($id) => $id > 0)));
     } else {
         $ids = [];
-        $res = $conn->query("SELECT id FROM students");
+        $res = $conn->query("SELECT id FROM users WHERE role = 'student'");
         if ($res) {
             while ($row = $res->fetch_assoc()) {
                 $ids[] = (int)$row['id'];
@@ -380,22 +336,19 @@ function generateAllStudentMlPredictions(mysqli $conn, ?array $studentIds = null
         }
     }
 
-    if (empty($ids)) {
-        return 0;
-    }
+    if (empty($ids)) return 0;
 
-    $existingStmt = $conn->prepare("SELECT id FROM ai_predictions WHERE student_id = ? AND prediction_type = 'performance' LIMIT 1");
-    $insertStmt   = $conn->prepare("INSERT INTO ai_predictions (student_id, prediction_type, predicted_value, confidence_score, factors) VALUES (?, 'performance', ?, ?, ?)");
-    $updateStmt   = $conn->prepare("UPDATE ai_predictions SET predicted_value = ?, confidence_score = ?, factors = ?, generated_at = NOW() WHERE student_id = ? AND prediction_type = 'performance'");
+    $chkStmt = $conn->prepare("SELECT prediction_json FROM users WHERE id = ? LIMIT 1");
+    $updStmt = $conn->prepare("UPDATE users SET prediction_json = ? WHERE id = ?");
+    if (!$chkStmt || !$updStmt) return 0;
 
     $count = 0;
     foreach ($ids as $sid) {
-        $existingStmt->bind_param('i', $sid);
-        $existingStmt->execute();
-        $exists = $existingStmt->get_result()->num_rows > 0;
-
-        if ($exists && !$forceUpdate) {
-            continue;
+        if (!$forceUpdate) {
+            $chkStmt->bind_param('i', $sid);
+            $chkStmt->execute();
+            $r = $chkStmt->get_result()->fetch_assoc();
+            if (!empty($r['prediction_json'])) continue;
         }
 
         $ml = mlPredictStudent($conn, $sid);
@@ -403,7 +356,7 @@ function generateAllStudentMlPredictions(mysqli $conn, ?array $studentIds = null
         $risk = $ml['risk'];
         $score = $ml['predicted_score'];
 
-        $factors = json_encode([
+        $factors = [
             'assignment_mark_out_of_10' => $fx['assignment_mark_out_of_10'],
             'exam_mark_percent'         => $fx['exam_mark_percent'],
             'attention_score_percent'   => $fx['attention_score_percent'],
@@ -411,32 +364,30 @@ function generateAllStudentMlPredictions(mysqli $conn, ?array $studentIds = null
             'attention_sessions'        => $fx['attention_sessions'],
             'drowsy_alerts'             => $fx['drowsy_alerts'],
             'absent_alerts'             => $fx['absent_alerts'],
-            // Legacy compatibility keys
             'attendance_pct'            => round($fx['attendance_percent']),
             'avg_marks_pct'             => round($fx['exam_mark_percent']),
             'pending_assignments'       => $fx['pending_assignments'],
-            // Model output metadata
             'predicted_score'           => $score,
             'ml_grade'                  => $ml['grade'],
             'model_name'                => $ml['model_name'],
             'r2_score'                  => $ml['r2_score'],
             'sources'                   => $fx['sources'],
+        ];
+
+        $payload = json_encode([
+            'predicted_value'  => $risk,
+            'confidence_score' => $score,
+            'factors'          => $factors,
+            'generated_at'     => date('Y-m-d H:i:s'),
         ]);
 
-        if ($exists) {
-            $updateStmt->bind_param('sdsi', $risk, $score, $factors, $sid);
-            $updateStmt->execute();
-        } else {
-            $insertStmt->bind_param('isds', $sid, $risk, $score, $factors);
-            $insertStmt->execute();
-        }
+        $updStmt->bind_param('si', $payload, $sid);
+        $updStmt->execute();
         $count++;
     }
 
-    $existingStmt->close();
-    $insertStmt->close();
-    $updateStmt->close();
-
+    $chkStmt->close();
+    $updStmt->close();
     return $count;
 }
 

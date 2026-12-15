@@ -3,8 +3,7 @@ require_once '../includes/header.php';
 requireRole('student');
 require_once '../includes/ml_predictor.php';
 
-$student = $conn->query("SELECT s.* FROM students s WHERE s.user_id={$_SESSION['user_id']}")->fetch_assoc();
-$sid = (int)$student['id'];
+$sid = (int)$_SESSION['user_id'];
 
 $ml = mlPredictStudent($conn, $sid);
 $fx = $ml['db_features'];

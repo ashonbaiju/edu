@@ -3,9 +3,8 @@ require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/auth.php';
 requireRole('student');
 
-$sid_user = $_SESSION['user_id'];
-$student  = $conn->query("SELECT s.id FROM students s WHERE s.user_id=$sid_user")->fetch_assoc();
-$sid      = $student['id'];
+$sid_user = (int)$_SESSION['user_id'];
+$sid      = $sid_user;
 
 $msg = '';
 if (isset($_GET['success'])) $msg = '<div class="alert alert-success"><i class="fa-solid fa-check"></i> Assignment submitted!</div>';
@@ -48,22 +47,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'submit') {
     }
 }
 
-// Ensure submissions table has feedback column
-$subColCheck = $conn->query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'submissions' AND COLUMN_NAME = 'feedback'");
-if ($subColCheck && $subColCheck->num_rows === 0) {
-    $conn->query("ALTER TABLE submissions ADD COLUMN feedback TEXT NULL AFTER marks");
-}
-
 // All assignments for enrolled batches
 $assignments = $conn->query("
-    SELECT a.*, b.name as batch_name, sub2.name as subject_name,
+    SELECT a.*, b.name as batch_name, sub2.setting_value as subject_name,
            sub.id as submission_id, sub.status as sub_status, sub.marks, sub.feedback as sub_feedback, sub.submitted_at, sub.file_path as sub_file
-    FROM assignments a
-    JOIN batch_students bs ON bs.batch_id = a.batch_id
+    FROM learning_resources a
+    JOIN batch_enrollments bs ON bs.batch_id = a.batch_id
     JOIN batches b ON b.id = a.batch_id
-    LEFT JOIN subjects sub2 ON a.subject_id = sub2.id
+    LEFT JOIN app_settings sub2 ON a.subject_id = sub2.id AND sub2.setting_group = 'subject'
     LEFT JOIN submissions sub ON sub.assignment_id = a.id AND sub.student_id = $sid
-    WHERE bs.student_id = $sid
+    WHERE a.resource_kind = 'assignment' AND bs.student_id = $sid AND bs.status = 'approved'
     ORDER BY a.due_date ASC
 ");
 

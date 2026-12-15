@@ -9,8 +9,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'ocr_a
 require_once '../includes/header.php';
 requireRole('teacher');
 
-$teacher = $conn->query("SELECT t.id FROM teachers t WHERE t.user_id={$_SESSION['user_id']}")->fetch_assoc();
-$tid = $teacher['id'];
+$tid = (int)$_SESSION['user_id'];
 
 $aid = (int)($_GET['id'] ?? 0);
 if (!$aid) {
@@ -22,21 +21,15 @@ if (!$aid) {
 // Verify teacher owns this assignment's batch
 $assignment = $conn->query("
     SELECT a.*, b.name as batch_name 
-    FROM assignments a 
+    FROM learning_resources a 
     JOIN batches b ON a.batch_id = b.id 
-    WHERE a.id = $aid AND b.teacher_id = $tid
+    WHERE a.id = $aid AND a.resource_kind = 'assignment' AND b.teacher_id = $tid
 ")->fetch_assoc();
 
 if (!$assignment) {
     echo '<div class="alert alert-error">Assignment not found or access denied.</div>';
     require_once '../includes/footer.php';
     exit;
-}
-
-// Ensure submissions table has feedback column
-$subColCheck = $conn->query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'submissions' AND COLUMN_NAME = 'feedback'");
-if ($subColCheck && $subColCheck->num_rows === 0) {
-    $conn->query("ALTER TABLE submissions ADD COLUMN feedback TEXT NULL AFTER marks");
 }
 
 $msg = '';
@@ -61,10 +54,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 }
 
 $submissions = $conn->query("
-    SELECT sub.*, u.name as student_name, s.roll_number
+    SELECT sub.*, u.name as student_name, u.roll_number
     FROM submissions sub
-    JOIN students s ON sub.student_id = s.id
-    JOIN users u ON s.user_id = u.id
+    JOIN users u ON sub.student_id = u.id
     WHERE sub.assignment_id = $aid
     ORDER BY sub.submitted_at DESC
 ");

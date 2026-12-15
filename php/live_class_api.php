@@ -23,33 +23,25 @@ $class_id  = (int)($_POST['class_id'] ?? $_GET['class_id'] ?? 0);
 $uid       = $_SESSION['user_id'];
 $role      = $_SESSION['role'];
 
-// Helper: get student_id from user_id
+// Helper: student_id is users.id directly in consolidated schema
 function getStudentId($conn, $uid) {
-    $r = $conn->query("SELECT id FROM students WHERE user_id=$uid");
-    return $r ? ($r->fetch_assoc()['id'] ?? 0) : 0;
+    return (int)$uid;
 }
 
-// Helper: get teacher_id from user_id
+// Helper: teacher_id is users.id directly in consolidated schema
 function getTeacherId($conn, $uid) {
-    $r = $conn->query("SELECT id FROM teachers WHERE user_id=$uid");
-    return $r ? ($r->fetch_assoc()['id'] ?? 0) : 0;
+    return (int)$uid;
 }
 
 // Validate class exists
 function getClass($conn, $class_id) {
-    $r = $conn->query("SELECT * FROM live_classes WHERE id=$class_id");
+    $r = $conn->query("SELECT * FROM sessions WHERE id=$class_id AND session_type='live_class'");
     return $r ? $r->fetch_assoc() : null;
 }
 
-// Auto-migrate attention telemetry columns onto live_attendance
+// Attention columns already exist on unified attendance table
 function ensureLiveAttendanceAttentionColumns($conn) {
-    static $checked = false;
-    if ($checked) return;
-    $checked = true;
-    $col = $conn->query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'live_attendance' AND COLUMN_NAME = 'attention_score'");
-    if ($col && $col->num_rows === 0) {
-        $conn->query("ALTER TABLE live_attendance ADD COLUMN attention_score DECIMAL(5,2) NULL DEFAULT NULL AFTER percentage, ADD COLUMN attention_state VARCHAR(50) NULL DEFAULT NULL AFTER attention_score, ADD COLUMN drowsy_alerts INT NOT NULL DEFAULT 0 AFTER attention_state, ADD COLUMN absent_alerts INT NOT NULL DEFAULT 0 AFTER drowsy_alerts, ADD COLUMN attention_updated_at TIMESTAMP NULL DEFAULT NULL AFTER absent_alerts");
-    }
+    return;
 }
 
 switch ($action) {
@@ -68,41 +60,41 @@ switch ($action) {
             // Verify student is enrolled in this batch (if it is a batch class)
             $bid = (int)($lc['batch_id'] ?? 0);
             if ($bid > 0) {
-                $enrolled = $conn->query("SELECT id FROM batch_students WHERE batch_id=$bid AND student_id=$sid")->num_rows;
+                $enrolled = $conn->query("SELECT id FROM batch_enrollments WHERE batch_id=$bid AND student_id=$sid AND status='approved'")->num_rows;
                 if (!$enrolled) { echo json_encode(['success' => false, 'msg' => 'You are not enrolled in this class batch']); exit; }
             }
 
             // Ensure attention columns exist and mark live class attendance as Present automatically
             ensureLiveAttendanceAttentionColumns($conn);
             $nowIst = date('Y-m-d H:i:s');
-            $exists = $conn->query("SELECT id, join_time FROM live_attendance WHERE class_id=$class_id AND student_id=$sid")->fetch_assoc();
+            $today  = date('Y-m-d');
+            $exists = $conn->query("SELECT id, join_time FROM attendance WHERE context_type='live_class' AND context_id=$class_id AND user_id=$sid LIMIT 1")->fetch_assoc();
             if (!$exists) {
-                $stmtLa = $conn->prepare("INSERT INTO live_attendance (class_id, student_id, join_time, percentage, attention_state) VALUES (?, ?, ?, 100, 'Present')");
+                $stmtLa = $conn->prepare("INSERT INTO attendance (context_type, context_id, user_id, att_date, status, join_time, percentage, attention_state) VALUES ('live_class', ?, ?, ?, 'present', ?, 100, 'Present')");
                 if ($stmtLa) {
-                    $stmtLa->bind_param('iis', $class_id, $sid, $nowIst);
+                    $stmtLa->bind_param('iiss', $class_id, $sid, $today, $nowIst);
                     $stmtLa->execute();
                     $stmtLa->close();
                 }
             } elseif (!$exists['join_time']) {
-                $conn->query("UPDATE live_attendance SET join_time='$nowIst', percentage=IF(percentage IS NULL OR percentage=0, 100, percentage), attention_state=COALESCE(attention_state, 'Present') WHERE class_id=$class_id AND student_id=$sid");
+                $conn->query("UPDATE attendance SET join_time='$nowIst', status='present', percentage=IF(percentage IS NULL OR percentage=0, 100, percentage), attention_state=COALESCE(attention_state, 'Present') WHERE id={$exists['id']}");
             }
 
             // Also automatically mark today's daily batch attendance as Present if not already marked
             if ($bid > 0) {
-                $today = date('Y-m-d');
-                $attChk = $conn->query("SELECT id FROM attendance WHERE student_id=$sid AND batch_id=$bid AND date='$today' LIMIT 1");
+                $attChk = $conn->query("SELECT id FROM attendance WHERE context_type='batch_daily' AND context_id=$bid AND user_id=$sid AND att_date='$today' LIMIT 1");
                 if ($attChk && $attChk->num_rows === 0) {
                     $autoRemark = 'Auto-marked from Live Class: ' . (string)($lc['title'] ?? 'Live Class');
-                    $stmtAtt = $conn->prepare("INSERT INTO attendance (student_id, batch_id, date, status, marked_by, remarks) VALUES (?, ?, ?, 'present', ?, ?)");
+                    $stmtAtt = $conn->prepare("INSERT INTO attendance (context_type, context_id, user_id, att_date, status, marked_by, remarks) VALUES ('batch_daily', ?, ?, ?, 'present', ?, ?)");
                     if ($stmtAtt) {
-                        $stmtAtt->bind_param('iisis', $sid, $bid, $today, $uid, $autoRemark);
+                        $stmtAtt->bind_param('iisis', $bid, $sid, $today, $uid, $autoRemark);
                         $stmtAtt->execute();
                         $stmtAtt->close();
                     }
                 }
             }
             // Mark live_class notifications as read once student enters the classroom
-            $conn->query("UPDATE notifications SET is_read = 1 WHERE user_id = $uid AND type = 'live_class' AND is_read = 0");
+            $conn->query("UPDATE communications SET is_read = 1 WHERE channel_type='notification' AND target_id = $uid AND sub_type = 'live_class' AND is_read = 0");
         }
 
         // Mark class as live if teacher starts it and notify students + parents
@@ -111,7 +103,7 @@ switch ($action) {
             if ($lc['teacher_id'] == $tid) {
                 $wasNotLive = (($lc['status'] ?? '') !== 'live');
                 $nowIst = date('Y-m-d H:i:s');
-                $conn->query("UPDATE live_classes SET status='live', start_time=IFNULL(start_time,'$nowIst') WHERE id=$class_id");
+                $conn->query("UPDATE sessions SET status='live', start_time=IFNULL(start_time,'$nowIst') WHERE id=$class_id");
                 if ($wasNotLive) {
                     require_once __DIR__ . '/../includes/notification_helper.php';
                     notifyLiveClassEvent($conn, $class_id, 'live');
@@ -127,7 +119,7 @@ switch ($action) {
     // ----------------------------------------------------------------
     case 'leave':
         // Delete from WebRTC peers list immediately
-        $conn->query("DELETE FROM webrtc_peers WHERE class_id=$class_id AND user_id=$uid");
+        $conn->query("DELETE FROM webrtc_signals WHERE session_id=$class_id AND signal_type='peer_ping' AND from_user=$uid");
         
         if ($role === 'student') {
             $sid = getStudentId($conn, $uid);
@@ -135,13 +127,13 @@ switch ($action) {
                 $lc = getClass($conn, $class_id);
                 if ($lc) {
                     // Calculate duration and percentage
-                    $attn = $conn->query("SELECT * FROM live_attendance WHERE class_id=$class_id AND student_id=$sid")->fetch_assoc();
+                    $attn = $conn->query("SELECT * FROM attendance WHERE context_type='live_class' AND context_id=$class_id AND user_id=$sid LIMIT 1")->fetch_assoc();
                     if ($attn && $attn['join_time'] && !$attn['leave_time']) {
                         $nowIst = date('Y-m-d H:i:s');
                         $duration_secs = max(0, time() - strtotime($attn['join_time']));
                         $class_duration_secs = $lc['duration_minutes'] * 60;
                         $pct = $class_duration_secs > 0 ? round(min(100, ($duration_secs / $class_duration_secs) * 100), 2) : 0;
-                        $conn->query("UPDATE live_attendance SET leave_time='$nowIst', duration=$duration_secs, percentage=$pct WHERE class_id=$class_id AND student_id=$sid");
+                        $conn->query("UPDATE attendance SET leave_time='$nowIst', duration=$duration_secs, percentage=$pct WHERE id={$attn['id']}");
                     }
                 }
             }
@@ -154,21 +146,20 @@ switch ($action) {
     // ----------------------------------------------------------------
     case 'end_class':
         // Clean up WebRTC records instantly
-        $conn->query("DELETE FROM webrtc_peers WHERE class_id=$class_id");
-        $conn->query("DELETE FROM webrtc_signals WHERE class_id=$class_id");
+        $conn->query("DELETE FROM webrtc_signals WHERE session_id=$class_id");
 
         $tid = getTeacherId($conn, $uid);
         $lc = getClass($conn, $class_id);
         if ($lc && $lc['teacher_id'] == $tid) {
             $nowIst = date('Y-m-d H:i:s');
-            $conn->query("UPDATE live_classes SET status='ended', end_time='$nowIst' WHERE id=$class_id");
+            $conn->query("UPDATE sessions SET status='ended', end_time='$nowIst' WHERE id=$class_id AND session_type='live_class'");
             // Finalize attendance for any students still in class
-            $remaining = $conn->query("SELECT * FROM live_attendance WHERE class_id=$class_id AND leave_time IS NULL AND join_time IS NOT NULL");
+            $remaining = $conn->query("SELECT * FROM attendance WHERE context_type='live_class' AND context_id=$class_id AND leave_time IS NULL AND join_time IS NOT NULL");
             $class_duration_secs = $lc['duration_minutes'] * 60;
             while ($a = $remaining->fetch_assoc()) {
                 $dur = max(0, time() - strtotime($a['join_time']));
                 $pct = $class_duration_secs > 0 ? round(min(100, ($dur / $class_duration_secs) * 100), 2) : 100;
-                $conn->query("UPDATE live_attendance SET leave_time='$nowIst', duration=$dur, percentage=$pct WHERE id={$a['id']}");
+                $conn->query("UPDATE attendance SET leave_time='$nowIst', duration=$dur, percentage=$pct WHERE id={$a['id']}");
             }
             echo json_encode(['success' => true]);
         } else {
@@ -182,9 +173,15 @@ switch ($action) {
     case 'send_chat':
         $message = trim($_POST['message'] ?? '');
         if (!$message || !$class_id) { echo json_encode(['success' => false]); exit; }
-        $message = $conn->real_escape_string($message);
-        $conn->query("INSERT INTO live_messages (class_id, user_id, message) VALUES ($class_id, $uid, '$message')");
-        echo json_encode(['success' => true, 'id' => $conn->insert_id]);
+        $stmt = $conn->prepare("INSERT INTO communications (channel_type, target_id, sender_id, body) VALUES ('session_chat', ?, ?, ?)");
+        $insId = 0;
+        if ($stmt) {
+            $stmt->bind_param('iis', $class_id, $uid, $message);
+            $stmt->execute();
+            $insId = (int)$conn->insert_id;
+            $stmt->close();
+        }
+        echo json_encode(['success' => true, 'id' => $insId]);
         break;
 
     // ----------------------------------------------------------------
@@ -193,15 +190,17 @@ switch ($action) {
     case 'get_chat':
         $since_id = (int)($_POST['since_id'] ?? $_GET['since_id'] ?? 0);
         $msgs = $conn->query("
-            SELECT lm.id, lm.message, lm.created_at, u.name, u.role
-            FROM live_messages lm
-            JOIN users u ON lm.user_id=u.id
-            WHERE lm.class_id=$class_id AND lm.id > $since_id
+            SELECT lm.id, lm.body AS message, lm.created_at, u.name, u.role
+            FROM communications lm
+            JOIN users u ON lm.sender_id=u.id
+            WHERE lm.channel_type='session_chat' AND lm.target_id=$class_id AND lm.id > $since_id
             ORDER BY lm.id ASC
             LIMIT 50
         ");
         $data = [];
-        while ($m = $msgs->fetch_assoc()) $data[] = $m;
+        if ($msgs) {
+            while ($m = $msgs->fetch_assoc()) $data[] = $m;
+        }
         echo json_encode(['success' => true, 'messages' => $data]);
         break;
 
@@ -213,10 +212,9 @@ switch ($action) {
         // Fetch latest live attention scores per student user_id for this class
         $attnMap = [];
         $attnRes = $conn->query("
-            SELECT s.user_id, la.attention_score, la.attention_state, la.drowsy_alerts, la.absent_alerts
-            FROM live_attendance la
-            JOIN students s ON la.student_id = s.id
-            WHERE la.class_id = $class_id
+            SELECT la.user_id, la.attention_score, la.attention_state, la.drowsy_alerts, la.absent_alerts
+            FROM attendance la
+            WHERE la.context_type='live_class' AND la.context_id = $class_id
         ");
         if ($attnRes) {
             while ($ar = $attnRes->fetch_assoc()) {
@@ -229,18 +227,22 @@ switch ($action) {
             }
         }
 
-        // Use WebRTC peers table for real-time accurate participant list
+        // Use WebRTC peer pings in webrtc_signals for real-time accurate participant list
         $parts = $conn->query("
-            SELECT DISTINCT wp.user_id, wp.user_name AS name, wp.user_role AS role
-            FROM webrtc_peers wp
-            WHERE wp.class_id=$class_id
+            SELECT wp.from_user AS user_id, wp.signal_data
+            FROM webrtc_signals wp
+            WHERE wp.session_id=$class_id AND wp.signal_type='peer_ping'
             ORDER BY wp.last_ping ASC
         ");
         $data = [];
+        $seen = [];
         if ($parts) {
             while ($p = $parts->fetch_assoc()) {
                 $pUid = (int)$p['user_id'];
-                $item = ['user_id' => $pUid, 'name' => $p['name'], 'role' => $p['role']];
+                if (isset($seen[$pUid])) continue;
+                $seen[$pUid] = true;
+                $meta = json_decode($p['signal_data'] ?? '', true) ?: [];
+                $item = ['user_id' => $pUid, 'name' => $meta['user_name'] ?? 'User', 'role' => $meta['user_role'] ?? 'student'];
                 if (isset($attnMap[$pUid])) {
                     $item = array_merge($item, $attnMap[$pUid]);
                 }
@@ -250,11 +252,10 @@ switch ($action) {
         // Fallback: if no WebRTC peers, get from attendance table
         if (empty($data)) {
             $parts = $conn->query("
-                SELECT s.user_id, u.name, u.role
-                FROM live_attendance la
-                JOIN students s ON la.student_id=s.id
-                JOIN users u ON s.user_id=u.id
-                WHERE la.class_id=$class_id AND la.leave_time IS NULL
+                SELECT u.id AS user_id, u.name, u.role
+                FROM attendance la
+                JOIN users u ON la.user_id=u.id
+                WHERE la.context_type='live_class' AND la.context_id=$class_id AND la.leave_time IS NULL
                 ORDER BY la.join_time ASC
             ");
             if ($parts) {
@@ -268,7 +269,7 @@ switch ($action) {
                 }
             }
             // Also add teacher
-            $tc = $conn->query("SELECT t.user_id, u.name FROM live_classes lc JOIN teachers t ON lc.teacher_id=t.id JOIN users u ON t.user_id=u.id WHERE lc.id=$class_id");
+            $tc = $conn->query("SELECT u.id AS user_id, u.name FROM sessions lc JOIN users u ON lc.teacher_id=u.id WHERE lc.id=$class_id");
             if ($tc && $tcp = $tc->fetch_assoc()) {
                 array_unshift($data, ['user_id' => (int)$tcp['user_id'], 'name' => $tcp['name'], 'role' => 'teacher']);
             }
@@ -295,11 +296,12 @@ switch ($action) {
         $drowsy   = max(0, (int)($_POST['drowsy_alerts'] ?? 0));
         $absent   = max(0, (int)($_POST['absent_alerts'] ?? 0));
 
-        $chk = $conn->query("SELECT id FROM live_attendance WHERE class_id=$class_id AND student_id=$sid LIMIT 1");
+        $chk = $conn->query("SELECT id FROM attendance WHERE context_type='live_class' AND context_id=$class_id AND user_id=$sid LIMIT 1");
         if (!$chk || $chk->num_rows === 0) {
-            $conn->query("INSERT INTO live_attendance (class_id, student_id, join_time) VALUES ($class_id, $sid, NOW())");
+            $today = date('Y-m-d');
+            $conn->query("INSERT INTO attendance (context_type, context_id, user_id, att_date, status, join_time) VALUES ('live_class', $class_id, $sid, '$today', 'present', NOW())");
         }
-        $stmt = $conn->prepare("UPDATE live_attendance SET attention_score=?, attention_state=?, drowsy_alerts=?, absent_alerts=?, attention_updated_at=NOW() WHERE class_id=? AND student_id=?");
+        $stmt = $conn->prepare("UPDATE attendance SET attention_score=?, attention_state=?, drowsy_alerts=?, absent_alerts=?, attention_updated_at=NOW() WHERE context_type='live_class' AND context_id=? AND user_id=?");
         if ($stmt && $stmt->bind_param('dsiiii', $attScore, $attState, $drowsy, $absent, $class_id, $sid) && $stmt->execute()) {
             echo json_encode(['success' => true, 'attention_score' => $attScore, 'attention_state' => $attState]);
         } else {
@@ -338,27 +340,37 @@ switch ($action) {
         if (move_uploaded_file($_FILES['recording']['tmp_name'], $filepath)) {
             $size = filesize($filepath);
 
+            $curRow = $conn->query("SELECT recording_url, recordings_json FROM sessions WHERE id=$class_id")->fetch_assoc();
+            $recs = (!empty($curRow['recordings_json'])) ? (json_decode($curRow['recordings_json'], true) ?: []) : [];
+
             // If this is Part 1 of a new recording session, clean up previous recordings from older runs
             if ($part_number === 1) {
-                $oldRecs = $conn->query("SELECT id, file_path FROM recordings WHERE class_id=$class_id");
-                if ($oldRecs && $oldRecs->num_rows > 0) {
-                    while ($old = $oldRecs->fetch_assoc()) {
-                        if ($old['file_path'] !== $db_path) {
-                            $oldFile = __DIR__ . '/../' . $old['file_path'];
-                            if (file_exists($oldFile)) {
-                                @unlink($oldFile);
-                            }
-                        }
+                foreach ($recs as $old) {
+                    if (!empty($old['file_path']) && $old['file_path'] !== $db_path) {
+                        $oldFile = __DIR__ . '/../' . $old['file_path'];
+                        if (file_exists($oldFile)) @unlink($oldFile);
                     }
-                    $conn->query("DELETE FROM recordings WHERE class_id=$class_id");
                 }
+                if (!empty($curRow['recording_url']) && $curRow['recording_url'] !== $db_path) {
+                    $oldPrimary = __DIR__ . '/../' . $curRow['recording_url'];
+                    if (file_exists($oldPrimary)) @unlink($oldPrimary);
+                }
+                $recs = [];
             }
 
-            $conn->query("INSERT INTO recordings (class_id, file_path, file_size) VALUES ($class_id, '$db_path', $size)");
-
-            // Update primary recording_url in live_classes (points to Part 1)
-            if ($part_number === 1) {
-                $conn->query("UPDATE live_classes SET recording_url='$db_path' WHERE id=$class_id");
+            $recs[] = [
+                'id'         => count($recs) + 1,
+                'file_path'  => $db_path,
+                'file_size'  => (int)$size,
+                'created_at' => date('Y-m-d H:i:s'),
+            ];
+            $recsJson = json_encode($recs);
+            $newPrimary = ($part_number === 1) ? $db_path : (string)($curRow['recording_url'] ?: $db_path);
+            $stmtRec = $conn->prepare("UPDATE sessions SET recordings_json=?, recording_url=? WHERE id=?");
+            if ($stmtRec) {
+                $stmtRec->bind_param('ssi', $recsJson, $newPrimary, $class_id);
+                $stmtRec->execute();
+                $stmtRec->close();
             }
 
             echo json_encode([
@@ -403,8 +415,21 @@ switch ($action) {
             rename($temp_path, $final_path);
             $size = filesize($final_path);
 
-            $conn->query("INSERT INTO recordings (class_id, file_path, file_size) VALUES ($class_id, '$db_path', $size)");
-            $conn->query("UPDATE live_classes SET recording_url='$db_path' WHERE id=$class_id");
+            $curRow = $conn->query("SELECT recordings_json FROM sessions WHERE id=$class_id")->fetch_assoc();
+            $recs = (!empty($curRow['recordings_json'])) ? (json_decode($curRow['recordings_json'], true) ?: []) : [];
+            $recs[] = [
+                'id'         => count($recs) + 1,
+                'file_path'  => $db_path,
+                'file_size'  => (int)$size,
+                'created_at' => date('Y-m-d H:i:s'),
+            ];
+            $recsJson = json_encode($recs);
+            $stmtRec = $conn->prepare("UPDATE sessions SET recordings_json=?, recording_url=? WHERE id=?");
+            if ($stmtRec) {
+                $stmtRec->bind_param('ssi', $recsJson, $db_path, $class_id);
+                $stmtRec->execute();
+                $stmtRec->close();
+            }
 
             echo json_encode(['success' => true, 'completed' => true, 'path' => $db_path]);
         } else {
@@ -418,10 +443,17 @@ switch ($action) {
     case 'ask_doubt':
         if ($role !== 'student') { echo json_encode(['success' => false]); exit; }
         $sid = getStudentId($conn, $uid);
-        $question = $conn->real_escape_string(trim($_POST['question'] ?? ''));
+        $question = trim($_POST['question'] ?? '');
         if (!$question || !$sid) { echo json_encode(['success' => false, 'msg' => 'Question required']); exit; }
-        $conn->query("INSERT INTO live_doubts (class_id, student_id, question) VALUES ($class_id, $sid, '$question')");
-        echo json_encode(['success' => true, 'id' => $conn->insert_id]);
+        $stmt = $conn->prepare("INSERT INTO communications (channel_type, target_id, parent_id, sender_id, body) VALUES ('live_doubt', ?, 0, ?, ?)");
+        $insId = 0;
+        if ($stmt) {
+            $stmt->bind_param('iis', $class_id, $sid, $question);
+            $stmt->execute();
+            $insId = (int)$conn->insert_id;
+            $stmt->close();
+        }
+        echo json_encode(['success' => true, 'id' => $insId]);
         break;
 
     // ----------------------------------------------------------------
@@ -429,20 +461,23 @@ switch ($action) {
     // ----------------------------------------------------------------
     case 'get_doubts':
         $doubts = $conn->query("
-            SELECT ld.id, ld.question, ld.created_at, u.name as student_name
-            FROM live_doubts ld
-            JOIN students s ON ld.student_id=s.id
-            JOIN users u ON s.user_id=u.id
-            WHERE ld.class_id=$class_id
+            SELECT ld.id, ld.body AS question, ld.created_at, u.name as student_name
+            FROM communications ld
+            JOIN users u ON ld.sender_id=u.id
+            WHERE ld.channel_type='live_doubt' AND ld.target_id=$class_id AND (ld.parent_id IS NULL OR ld.parent_id=0)
             ORDER BY ld.created_at DESC
         ");
         $data = [];
-        while ($d = $doubts->fetch_assoc()) {
-            // Get replies
-            $replies = $conn->query("SELECT ldr.reply, ldr.created_at, u.name FROM live_doubt_replies ldr JOIN users u ON ldr.user_id=u.id WHERE ldr.doubt_id={$d['id']} ORDER BY ldr.created_at ASC");
-            $d['replies'] = [];
-            while ($r = $replies->fetch_assoc()) $d['replies'][] = $r;
-            $data[] = $d;
+        if ($doubts) {
+            while ($d = $doubts->fetch_assoc()) {
+                // Get replies
+                $replies = $conn->query("SELECT ldr.body AS reply, ldr.created_at, u.name FROM communications ldr JOIN users u ON ldr.sender_id=u.id WHERE ldr.channel_type='live_doubt' AND ldr.parent_id={$d['id']} ORDER BY ldr.created_at ASC");
+                $d['replies'] = [];
+                if ($replies) {
+                    while ($r = $replies->fetch_assoc()) $d['replies'][] = $r;
+                }
+                $data[] = $d;
+            }
         }
         echo json_encode(['success' => true, 'doubts' => $data]);
         break;
@@ -452,9 +487,14 @@ switch ($action) {
     // ----------------------------------------------------------------
     case 'reply_doubt':
         $doubt_id = (int)($_POST['doubt_id'] ?? 0);
-        $reply    = $conn->real_escape_string(trim($_POST['reply'] ?? ''));
+        $reply    = trim($_POST['reply'] ?? '');
         if (!$doubt_id || !$reply) { echo json_encode(['success' => false]); exit; }
-        $conn->query("INSERT INTO live_doubt_replies (doubt_id, user_id, reply) VALUES ($doubt_id, $uid, '$reply')");
+        $stmt = $conn->prepare("INSERT INTO communications (channel_type, target_id, parent_id, sender_id, body) VALUES ('live_doubt', ?, ?, ?, ?)");
+        if ($stmt) {
+            $stmt->bind_param('iiis', $class_id, $doubt_id, $uid, $reply);
+            $stmt->execute();
+            $stmt->close();
+        }
         echo json_encode(['success' => true]);
         break;
 
@@ -464,33 +504,39 @@ switch ($action) {
     case 'webrtc_ping':
         if (!$class_id) { echo json_encode(['success' => false, 'msg' => 'Class ID required']); exit; }
         
-        $name = $conn->real_escape_string($_SESSION['name'] ?? 'User');
-        $role = $conn->real_escape_string($_SESSION['role'] ?? 'student');
+        $peerKey  = $class_id . '_' . $uid;
+        $peerJson = json_encode(['user_name' => $_SESSION['name'] ?? 'User', 'user_role' => $_SESSION['role'] ?? 'student']);
         
         // Register/update active presence
-        $conn->query("
-            INSERT INTO webrtc_peers (class_id, user_id, user_name, user_role, last_ping)
-            VALUES ($class_id, $uid, '$name', '$role', NOW())
-            ON DUPLICATE KEY UPDATE last_ping=NOW(), user_name='$name', user_role='$role'
+        $stmt = $conn->prepare("
+            INSERT INTO webrtc_signals (session_id, from_user, to_user, signal_type, peer_key, signal_data, last_ping)
+            VALUES (?, ?, 0, 'peer_ping', ?, ?, NOW())
+            ON DUPLICATE KEY UPDATE last_ping=NOW(), signal_data=VALUES(signal_data)
         ");
+        if ($stmt) {
+            $stmt->bind_param('iiss', $class_id, $uid, $peerKey, $peerJson);
+            $stmt->execute();
+            $stmt->close();
+        }
         
         // Prune stale peers (no ping in last 12 seconds)
-        $conn->query("DELETE FROM webrtc_peers WHERE last_ping < DATE_SUB(NOW(), INTERVAL 12 SECOND)");
+        $conn->query("DELETE FROM webrtc_signals WHERE signal_type='peer_ping' AND last_ping < DATE_SUB(NOW(), INTERVAL 12 SECOND)");
         
         // Fetch all other active peers in this room
         $peers_res = $conn->query("
-            SELECT user_id, user_name, user_role
-            FROM webrtc_peers
-            WHERE class_id=$class_id AND user_id != $uid
+            SELECT from_user AS user_id, signal_data
+            FROM webrtc_signals
+            WHERE session_id=$class_id AND signal_type='peer_ping' AND from_user != $uid
         ");
         
         $active_peers = [];
         if ($peers_res) {
             while ($row = $peers_res->fetch_assoc()) {
+                $meta = json_decode($row['signal_data'] ?? '', true) ?: [];
                 $active_peers[] = [
-                    'user_id' => (int)$row['user_id'],
-                    'user_name' => $row['user_name'],
-                    'user_role' => $row['user_role']
+                    'user_id'   => (int)$row['user_id'],
+                    'user_name' => $meta['user_name'] ?? 'User',
+                    'user_role' => $meta['user_role'] ?? 'student'
                 ];
             }
         }
@@ -511,13 +557,15 @@ switch ($action) {
             exit;
         }
         
-        $signal_type = $conn->real_escape_string($signal_type);
-        $signal_data = $conn->real_escape_string($signal_data);
-        
-        $conn->query("
-            INSERT INTO webrtc_signals (class_id, from_user, to_user, signal_type, signal_data, is_read)
-            VALUES ($class_id, $uid, $to_user, '$signal_type', '$signal_data', 0)
+        $stmt = $conn->prepare("
+            INSERT INTO webrtc_signals (session_id, from_user, to_user, signal_type, peer_key, signal_data, is_read)
+            VALUES (?, ?, ?, ?, NULL, ?, 0)
         ");
+        if ($stmt) {
+            $stmt->bind_param('iiiss', $class_id, $uid, $to_user, $signal_type, $signal_data);
+            $stmt->execute();
+            $stmt->close();
+        }
         
         echo json_encode(['success' => true]);
         break;
@@ -532,7 +580,7 @@ switch ($action) {
         $signals_res = $conn->query("
             SELECT id, from_user, signal_type, signal_data, created_at
             FROM webrtc_signals
-            WHERE class_id=$class_id AND to_user=$uid AND is_read=0
+            WHERE session_id=$class_id AND to_user=$uid AND signal_type != 'peer_ping' AND is_read=0
             ORDER BY id ASC
         ");
         
@@ -559,7 +607,7 @@ switch ($action) {
         
         // Perform occasional signal cleanup (older than 30 mins)
         if (rand(1, 100) === 50) {
-            $conn->query("DELETE FROM webrtc_signals WHERE created_at < DATE_SUB(NOW(), INTERVAL 30 MINUTE)");
+            $conn->query("DELETE FROM webrtc_signals WHERE signal_type != 'peer_ping' AND created_at < DATE_SUB(NOW(), INTERVAL 30 MINUTE)");
         }
         
         echo json_encode(['success' => true, 'signals' => $signals]);

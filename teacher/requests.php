@@ -2,9 +2,8 @@
 require_once '../includes/header.php';
 requireRole('teacher');
 
-// Get teacher profile
-$teacher = $conn->query("SELECT t.*, u.name, u.email FROM teachers t JOIN users u ON t.user_id=u.id WHERE t.user_id={$_SESSION['user_id']}")->fetch_assoc();
-$tid = $teacher['id'];
+// Get teacher ID
+$tid = (int)$_SESSION['user_id'];
 
 $msg = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -15,32 +14,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Security check: ensure this request is for a batch owned by this teacher
     $check_req = $conn->query("
         SELECT ar.* 
-        FROM admission_requests ar 
+        FROM batch_enrollments ar 
         JOIN batches b ON ar.batch_id = b.id 
-        WHERE ar.id=$req_id AND b.teacher_id=$tid
+        WHERE ar.id=$req_id AND b.batch_type='online_batch' AND b.teacher_id=$tid
     ")->fetch_assoc();
 
     if ($check_req) {
         if ($action === 'approve') {
-            // Add to batch_students if not already
-            $check = $conn->query("SELECT id FROM batch_students WHERE batch_id={$check_req['batch_id']} AND student_id={$check_req['student_id']}");
-            if ($check->num_rows === 0) {
-                $conn->query("INSERT INTO batch_students (batch_id, student_id) VALUES ({$check_req['batch_id']},{$check_req['student_id']})");
-            }
-            $stmt = $conn->prepare("UPDATE admission_requests SET status='approved', admin_remarks=? WHERE id=?");
             $display_remarks = $remarks ?: 'Approved by teacher';
+            $stmt = $conn->prepare("UPDATE batch_enrollments SET status='approved', remarks=?, enrolled_at=COALESCE(enrolled_at, NOW()) WHERE id=?");
             $stmt->bind_param('si', $display_remarks, $req_id);
             $stmt->execute();
             
             // Notify student
-            $stmt2 = $conn->prepare("INSERT INTO notifications (user_id, title, message, type) SELECT s.user_id, 'Enrollment Approved', 'Your request to join a batch has been approved by the teacher!', 'success' FROM students s WHERE s.id=?");
+            $stmt2 = $conn->prepare("INSERT INTO communications (channel_type, sub_type, target_id, title, body) VALUES ('notification', 'success', ?, 'Enrollment Approved', 'Your request to join a batch has been approved by the teacher!')");
             $stmt2->bind_param('i', $check_req['student_id']);
             $stmt2->execute();
             markBatchRequestNotificationsRead($conn, (int)$_SESSION['user_id']);
             
             $msg = '<div class="alert alert-success">Request approved and student enrolled!</div>';
         } elseif ($action === 'reject') {
-            $stmt = $conn->prepare("UPDATE admission_requests SET status='rejected', admin_remarks=? WHERE id=?");
+            $stmt = $conn->prepare("UPDATE batch_enrollments SET status='rejected', remarks=? WHERE id=?");
             $display_remarks = $remarks ?: 'Rejected by teacher';
             $stmt->bind_param('si', $display_remarks, $req_id);
             $stmt->execute();
@@ -56,13 +50,12 @@ $status_f = $_GET['status'] ?? '';
 $where_status = $status_f ? "AND ar.status='" . $conn->real_escape_string($status_f) . "'" : '';
 
 $requests = $conn->query("
-    SELECT ar.*, u.name as student_name, s.roll_number, b.name as batch_name, sub.name as subject_name
-    FROM admission_requests ar
-    JOIN students s ON ar.student_id = s.id
-    JOIN users u ON s.user_id = u.id
+    SELECT ar.*, ar.remarks AS admin_remarks, u.name as student_name, u.roll_number, b.name as batch_name, sub.setting_value as subject_name
+    FROM batch_enrollments ar
+    JOIN users u ON ar.student_id = u.id
     JOIN batches b ON ar.batch_id = b.id
-    LEFT JOIN subjects sub ON b.subject_id = sub.id
-    WHERE b.teacher_id = $tid $where_status
+    LEFT JOIN app_settings sub ON b.subject_id = sub.id AND sub.setting_group = 'subject'
+    WHERE b.teacher_id = $tid AND b.batch_type = 'online_batch' $where_status
     ORDER BY ar.requested_at DESC
 ");
 ?>

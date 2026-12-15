@@ -3,10 +3,9 @@ require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/auth.php';
 requireRole('teacher');
 
-// Get teacher data
-$teacher = $conn->query("SELECT t.id, t.user_id FROM teachers t WHERE t.user_id={$_SESSION['user_id']}")->fetch_assoc();
-$tid = $teacher['id'];
-$uid = $teacher['user_id'];
+// Get teacher ID
+$uid = (int)$_SESSION['user_id'];
+$tid = $uid;
 
 $msg = '';
 if (isset($_GET['success'])) $msg = '<div class="alert alert-success">Notice processed successfully!</div>';
@@ -20,10 +19,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $batch_id = (int)$_POST['batch_id'] ?: null;
         $pinned = isset($_POST['is_pinned']) ? 1 : 0;
         
-        $target = $batch_id ? 'student' : 'student'; 
+        $target = 'student'; 
         
-        $stmt = $conn->prepare("INSERT INTO notices (title, content, target_role, batch_id, created_by, is_pinned) VALUES (?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param('ssisii', $title, $content, $target, $batch_id, $uid, $pinned);
+        $stmt = $conn->prepare("INSERT INTO communications (channel_type, title, body, sub_type, target_id, sender_id, is_pinned) VALUES ('notice', ?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param('sssiii', $title, $content, $target, $batch_id, $uid, $pinned);
         
         if ($stmt->execute()) {
             header("Location: notices.php?success=1");
@@ -31,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($action === 'delete') {
         $nid = (int)$_POST['notice_id'];
-        $stmt = $conn->prepare("DELETE FROM notices WHERE id = ? AND created_by = ?");
+        $stmt = $conn->prepare("DELETE FROM communications WHERE id = ? AND channel_type = 'notice' AND sender_id = ?");
         $stmt->bind_param('ii', $nid, $uid);
         if ($stmt->execute()) {
             header("Location: notices.php?deleted=1");
@@ -41,16 +40,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // Fetch teacher's batches for the dropdown
-$my_batches = $conn->query("SELECT id, name FROM batches WHERE teacher_id = $tid AND status = 'active' ORDER BY name");
+$my_batches = $conn->query("SELECT id, name FROM batches WHERE teacher_id = $tid AND batch_type = 'online_batch' AND status = 'active' ORDER BY name");
 
 // Fetch notices
 $notices = $conn->query("
-    SELECT n.*, b.name as batch_name, u.name as author_name, u.role as author_role
-    FROM notices n
-    LEFT JOIN batches b ON n.batch_id = b.id
-    JOIN users u ON n.created_by = u.id
-    WHERE n.created_by = $uid 
-       OR (n.target_role IN ('all', 'teacher') AND n.batch_id IS NULL)
+    SELECT n.*, n.body AS content, n.sub_type AS target_role, n.target_id AS batch_id, n.sender_id AS created_by, b.name as batch_name, u.name as author_name, u.role as author_role
+    FROM communications n
+    LEFT JOIN batches b ON n.target_id = b.id
+    JOIN users u ON n.sender_id = u.id
+    WHERE n.channel_type = 'notice' AND (n.sender_id = $uid OR (n.sub_type IN ('all', 'teacher') AND n.target_id IS NULL))
     ORDER BY n.is_pinned DESC, n.created_at DESC
 ");
 

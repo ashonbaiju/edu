@@ -6,22 +6,12 @@ requireLogin();
 
 // Fetch notification count
 $notif_count = 0;
-$conn->query("CREATE TABLE IF NOT EXISTS notifications (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    user_id INT NOT NULL,
-    title VARCHAR(200),
-    message TEXT,
-    type VARCHAR(50) DEFAULT 'info',
-    is_read TINYINT(1) DEFAULT 0,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX(user_id)
-) ENGINE=InnoDB");
 require_once __DIR__ . '/notification_helper.php';
 if (($_SESSION['role'] ?? '') === 'teacher') {
     syncPendingBatchRequestNotificationsForTeacher($conn, (int)$_SESSION['user_id']);
     syncPendingPtmNotificationsForTeacher($conn, (int)$_SESSION['user_id']);
 }
-$nsql = $conn->prepare("SELECT COUNT(*) as cnt FROM notifications WHERE user_id = ? AND is_read = 0");
+$nsql = $conn->prepare("SELECT COUNT(*) as cnt FROM communications WHERE channel_type='notification' AND target_id = ? AND is_read = 0");
 if ($nsql) { $nsql->bind_param('i', $_SESSION['user_id']); $nsql->execute(); $nr = $nsql->get_result(); if ($nr) $notif_count = (int)$nr->fetch_assoc()['cnt']; }
 
 $role = $_SESSION['role'];
@@ -38,7 +28,7 @@ function renderNavBadge(array $counts, string $key): string {
 }
 
 if ($role === 'teacher' && $current_page !== 'verify' && $current_page !== 'logout') {
-    $res = $conn->query("SELECT verification_status FROM teachers WHERE user_id = {$_SESSION['user_id']}");
+    $res = $conn->query("SELECT verification_status FROM users WHERE id = {$_SESSION['user_id']}");
     if ($res) {
         $t_check = $res->fetch_assoc();
         if ($t_check && $t_check['verification_status'] !== 'verified') {

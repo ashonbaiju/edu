@@ -2,41 +2,40 @@
 require_once '../includes/header.php';
 requireRole('student');
 
-$student = $conn->query("SELECT s.*, u.name, u.email FROM students s JOIN users u ON s.user_id=u.id WHERE s.user_id={$_SESSION['user_id']}")->fetch_assoc();
-$sid = $student['id'];
+$sid = (int)$_SESSION['user_id'];
+$student = $conn->query("SELECT *, id AS user_id FROM users WHERE id=$sid AND role='student'")->fetch_assoc();
 
 // Stats
-$total_classes = $conn->query("SELECT COUNT(DISTINCT lc.id) as cnt FROM live_classes lc JOIN batches b ON lc.batch_id=b.id JOIN batch_students bs ON bs.batch_id=b.id WHERE bs.student_id=$sid")->fetch_assoc()['cnt'];
-$present = $conn->query("SELECT COUNT(*) as cnt FROM attendance WHERE student_id=$sid AND status='present'")->fetch_assoc()['cnt'];
-$total_att = $conn->query("SELECT COUNT(*) as cnt FROM attendance WHERE student_id=$sid")->fetch_assoc()['cnt'];
+$total_classes = $conn->query("SELECT COUNT(DISTINCT lc.id) as cnt FROM sessions lc JOIN batches b ON lc.batch_id=b.id JOIN batch_enrollments bs ON bs.batch_id=b.id WHERE lc.session_type='live_class' AND bs.student_id=$sid AND bs.status='approved'")->fetch_assoc()['cnt'];
+$present = $conn->query("SELECT COUNT(*) as cnt FROM attendance WHERE context_type='batch_daily' AND user_id=$sid AND status='present'")->fetch_assoc()['cnt'];
+$total_att = $conn->query("SELECT COUNT(*) as cnt FROM attendance WHERE context_type='batch_daily' AND user_id=$sid")->fetch_assoc()['cnt'];
 $att_pct = $total_att > 0 ? round(($present / $total_att) * 100) : 0;
-$pending_assignments = $conn->query("SELECT COUNT(*) as cnt FROM assignments a JOIN batch_students bs ON bs.batch_id=a.batch_id WHERE bs.student_id=$sid AND a.id NOT IN (SELECT assignment_id FROM submissions WHERE student_id=$sid)")->fetch_assoc()['cnt'];
-$unpaid_fees = $conn->query("SELECT COUNT(*) as cnt FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue','partial')")->fetch_assoc()['cnt'];
+$pending_assignments = $conn->query("SELECT COUNT(*) as cnt FROM learning_resources a JOIN batch_enrollments bs ON bs.batch_id=a.batch_id WHERE a.resource_kind='assignment' AND bs.student_id=$sid AND bs.status='approved' AND a.id NOT IN (SELECT assignment_id FROM submissions WHERE student_id=$sid)")->fetch_assoc()['cnt'];
+$unpaid_fees = $conn->query("SELECT COUNT(*) as cnt FROM finance_ledger WHERE entry_type='fee' AND user_id=$sid AND status IN ('unpaid','overdue','partial')")->fetch_assoc()['cnt'];
 
 // My batches
-$my_batches = $conn->query("SELECT b.*, sub.name as subject_name, u.name as teacher_name FROM batch_students bs JOIN batches b ON bs.batch_id=b.id LEFT JOIN subjects sub ON b.subject_id=sub.id LEFT JOIN teachers t ON b.teacher_id=t.id LEFT JOIN users u ON t.user_id=u.id WHERE bs.student_id=$sid AND b.status='active' LIMIT 5");
+$my_batches = $conn->query("SELECT b.*, sub.setting_value as subject_name, u.name as teacher_name FROM batch_enrollments bs JOIN batches b ON bs.batch_id=b.id LEFT JOIN app_settings sub ON b.subject_id=sub.id AND sub.setting_group='subject' LEFT JOIN users u ON b.teacher_id=u.id WHERE bs.student_id=$sid AND bs.status='approved' AND b.batch_type='online_batch' AND b.status='active' LIMIT 5");
 
 // Notices
-$sid = (int)($student['id'] ?? 0);
 $notices = $conn->query("
-    SELECT n.*, b.name as batch_name 
-    FROM notices n 
-    LEFT JOIN batches b ON n.batch_id = b.id
-    WHERE n.target_role IN ('all','student') 
+    SELECT n.*, n.body AS content, n.sub_type AS target_role, n.target_id AS batch_id, b.name as batch_name 
+    FROM communications n 
+    LEFT JOIN batches b ON n.target_id = b.id
+    WHERE n.channel_type = 'notice' AND n.sub_type IN ('all','student') 
       AND (
-          n.batch_id IS NULL 
+          n.target_id IS NULL 
           OR 
-          ($sid > 0 AND n.batch_id IN (SELECT batch_id FROM batch_students WHERE student_id=$sid))
+          ($sid > 0 AND n.target_id IN (SELECT batch_id FROM batch_enrollments WHERE student_id=$sid AND status='approved'))
       )
     ORDER BY n.is_pinned DESC, n.created_at DESC 
     LIMIT 4
 ");
 
 // Upcoming live classes
-$upcoming = $conn->query("SELECT lc.*, b.name as batch_name, u.name as teacher_name FROM live_classes lc JOIN batches b ON lc.batch_id=b.id JOIN batch_students bs ON bs.batch_id=b.id LEFT JOIN teachers t ON lc.teacher_id=t.id LEFT JOIN users u ON t.user_id=u.id WHERE bs.student_id=$sid AND lc.status IN ('scheduled','live') ORDER BY lc.scheduled_at ASC LIMIT 4");
+$upcoming = $conn->query("SELECT lc.*, b.name as batch_name, u.name as teacher_name FROM sessions lc JOIN batches b ON lc.batch_id=b.id JOIN batch_enrollments bs ON bs.batch_id=b.id LEFT JOIN users u ON lc.teacher_id=u.id WHERE lc.session_type='live_class' AND bs.student_id=$sid AND bs.status='approved' AND lc.status IN ('scheduled','live') ORDER BY lc.scheduled_at ASC LIMIT 4");
 
 // Recent results
-$results = $conn->query("SELECT r.*, e.title as exam_title, sub.name as subject_name, e.total_marks FROM results r JOIN exams e ON r.exam_id=e.id LEFT JOIN subjects sub ON e.subject_id=sub.id WHERE r.student_id=$sid ORDER BY r.created_at DESC LIMIT 5");
+$results = $conn->query("SELECT r.*, e.title as exam_title, sub.setting_value as subject_name, COALESCE(NULLIF(r.total_marks, 0), e.total_marks) as total_marks FROM assessment_results r JOIN assessments e ON r.assessment_id=e.id LEFT JOIN app_settings sub ON e.subject_id=sub.id AND sub.setting_group='subject' WHERE e.assessment_type != 'aptitude' AND r.student_id=$sid AND COALESCE(r.is_published, 1) = 1 ORDER BY r.created_at DESC LIMIT 5");
 ?>
 <div class="hero-strip">
     <div>
@@ -146,7 +145,7 @@ $results = $conn->query("SELECT r.*, e.title as exam_title, sub.name as subject_
 <div class="chart-card" style="margin-top:25px;">
     <div class="chart-title">Unpaid & Overdue Fees <a href="<?= BASE_URL ?>student/fees.php" style="font-size:0.8rem;color:var(--primary);text-decoration:none;">Go to Billing</a></div>
     <?php
-    $pending_fees_list = $conn->query("SELECT * FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue','partial') ORDER BY COALESCE(due_date, '9999-12-31') ASC, id DESC LIMIT 5");
+    $pending_fees_list = $conn->query("SELECT *, title_desc AS description FROM finance_ledger WHERE entry_type='fee' AND user_id=$sid AND status IN ('unpaid','overdue','partial') ORDER BY COALESCE(due_date, '9999-12-31') ASC, id DESC LIMIT 5");
     if ($pending_fees_list->num_rows === 0):
     ?>
     <div style="text-align:center;padding:20px;">

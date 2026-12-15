@@ -9,13 +9,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
     if ($action === 'approve') {
         $tid = (int)$_POST['teacher_id'];
-        $conn->query("UPDATE teachers SET approval_status='approved' WHERE id=$tid");
-        $conn->query("UPDATE users SET status='active' WHERE id=(SELECT user_id FROM teachers WHERE id=$tid)");
+        $conn->query("UPDATE users SET approval_status='approved', status='active' WHERE id=$tid AND role='teacher'");
         $msg = '<div class="alert alert-success">Teacher approved!</div>';
     } elseif ($action === 'reject') {
         $tid = (int)$_POST['teacher_id'];
-        $conn->query("UPDATE teachers SET approval_status='rejected' WHERE id=$tid");
-        $conn->query("UPDATE users SET status='inactive' WHERE id=(SELECT user_id FROM teachers WHERE id=$tid)");
+        $conn->query("UPDATE users SET approval_status='rejected', status='inactive' WHERE id=$tid AND role='teacher'");
         $msg = '<div class="alert alert-error">Teacher rejected.</div>';
     } elseif ($action === 'delete') {
         $uid = (int)$_POST['user_id'];
@@ -24,7 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$teachers = $conn->query("SELECT t.id, t.user_id, u.name, u.email, u.avatar, u.status, t.qualification, t.specialization, t.phone, t.experience_years, t.salary, t.approval_status, t.verification_status, t.aadhar_number, t.aadhar_file, t.certificate_file, t.aadhar_status, t.certificate_status, t.rating, t.joined_date FROM teachers t JOIN users u ON t.user_id=u.id ORDER BY t.id DESC");
+$teachers = $conn->query("SELECT id, id AS user_id, name, email, avatar, status, qualification, specialization, phone, experience_years, salary, approval_status, verification_status, aadhar_number, aadhar_file, certificate_file, aadhar_status, certificate_status, rating, joined_date FROM users WHERE role='teacher' ORDER BY id DESC");
 ?>
 <div class="page-header">
     <div><h1>Teacher Management</h1><p>Review profiles and verify each teacher's documents separately</p></div>

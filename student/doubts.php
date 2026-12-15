@@ -1,24 +1,18 @@
 <?php
 require_once '../includes/header.php';
 requireRole('student');
-$uid = $_SESSION['user_id'];
-$student = $conn->query("SELECT s.id FROM students s WHERE s.user_id=$uid")->fetch_assoc();
-if (!$student) {
-    echo '<div class="alert alert-warning">Student profile not found.</div>';
-    require_once '../includes/footer.php'; exit;
-}
-$sid = $student['id'];
+$uid = (int)$_SESSION['user_id'];
+$sid = $uid;
 $msg = '';
 
 // Get teachers from enrolled batches for selection
 $my_teachers = $conn->query("
-    SELECT DISTINCT t.id, u.name as teacher_name, sub.name as subject_name
-    FROM batch_students bs
+    SELECT DISTINCT u.id, u.name as teacher_name, sub.setting_value as subject_name
+    FROM batch_enrollments bs
     JOIN batches b ON bs.batch_id=b.id
-    JOIN teachers t ON b.teacher_id=t.id
-    JOIN users u ON t.user_id=u.id
-    LEFT JOIN subjects sub ON b.subject_id=sub.id
-    WHERE bs.student_id=$sid
+    JOIN users u ON b.teacher_id=u.id
+    LEFT JOIN app_settings sub ON b.subject_id=sub.id AND sub.setting_group='subject'
+    WHERE bs.student_id=$sid AND bs.status='approved'
     ORDER BY u.name
 ");
 
@@ -30,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'ask')
     $teacher_id= (int)($_POST['teacher_id'] ?? 0) ?: null;
 
     if ($title && $desc) {
-        $stmt = $conn->prepare("INSERT INTO doubts (student_id, subject_id, teacher_id, title, description) VALUES (?,?,?,?,?)");
+        $stmt = $conn->prepare("INSERT INTO communications (channel_type, sender_id, subject_id, target_id, title, body, status) VALUES ('doubt',?,?,?,?,?,'open')");
         if ($stmt) {
             $sid_cast = (int)$sid;
             $sub_id_cast = $sub_id ?: null;
@@ -47,16 +41,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'ask')
 }
 
 $doubts = $conn->query("
-    SELECT d.*, sub.name as subject_name, u.name as answered_by_name, tu.name as teacher_name
-    FROM doubts d
-    LEFT JOIN subjects sub ON d.subject_id=sub.id
+    SELECT d.*, d.body AS description, d.reply_text AS answer, d.sender_id AS student_id, d.target_id AS teacher_id,
+           sub.setting_value as subject_name, u.name as answered_by_name, tu.name as teacher_name
+    FROM communications d
+    LEFT JOIN app_settings sub ON d.subject_id=sub.id AND sub.setting_group='subject'
     LEFT JOIN users u ON d.answered_by=u.id
-    LEFT JOIN teachers t ON d.teacher_id=t.id
-    LEFT JOIN users tu ON t.user_id=tu.id
-    WHERE d.student_id=$sid
+    LEFT JOIN users tu ON d.target_id=tu.id
+    WHERE d.channel_type='doubt' AND d.sender_id=$sid
     ORDER BY d.created_at DESC
 ");
-$subjects = $conn->query("SELECT * FROM subjects ORDER BY name");
+$subjects = $conn->query("SELECT id, setting_key AS code, setting_value AS name FROM app_settings WHERE setting_group='subject' ORDER BY setting_value");
 ?>
 <div class="page-header">
     <div><h1>Ask a Doubt</h1><p>Submit academic doubts for teacher review</p></div>

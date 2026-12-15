@@ -9,7 +9,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $cid      = (int)$_POST['complaint_id'];
         $response = trim($_POST['admin_response']);
         $status   = $_POST['status'];
-        $stmt = $conn->prepare("UPDATE complaints SET admin_response=?, status=? WHERE id=?");
+        $stmt = $conn->prepare("UPDATE support_tickets SET admin_response=?, status=? WHERE id=? AND entry_type='complaint'");
         $stmt->bind_param('ssi', $response, $status, $cid);
         $stmt->execute();
         $msg = '<div class="alert alert-success">Response saved!</div>';
@@ -17,14 +17,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $status_f = $_GET['status'] ?? '';
-$where    = $status_f ? "WHERE c.status = '" . $conn->real_escape_string($status_f) . "'" : '';
+$where    = "WHERE c.entry_type='complaint'" . ($status_f ? " AND c.status = '" . $conn->real_escape_string($status_f) . "'" : '');
 
 $complaints = $conn->query("
-    SELECT c.*, u.name as reporter_name, u.role as reporter_role,
+    SELECT c.*, c.body AS description, c.target_user_id AS against_user_id, u.name as reporter_name, u.role as reporter_role,
            ag.name as against_name
-    FROM complaints c
+    FROM support_tickets c
     JOIN users u ON c.user_id = u.id
-    LEFT JOIN users ag ON c.against_user_id = ag.id
+    LEFT JOIN users ag ON c.target_user_id = ag.id
     $where
     ORDER BY c.created_at DESC
 ");
