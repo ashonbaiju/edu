@@ -33,6 +33,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'pay')
 require_once __DIR__ . '/../includes/header.php';
 $msg = '';
 ensureMonthlyFeeRequests($conn);
+syncStudentOverdueFeesAndAlerts($conn, $sid, (int)$uid);
+$feePageStatus = getStudentFeeRestrictionStatus($conn, (int)$uid);
 
 if (isset($_GET['paid_txn'])) {
     $msg = '<div class="alert alert-success"><i class="fa-solid fa-check-circle"></i> Payment successful! TXN ID: <strong>' . htmlspecialchars($_GET['paid_txn']) . '</strong></div>';
@@ -52,6 +54,7 @@ $total_pending = $conn->query("SELECT COALESCE(SUM(amount),0) as t FROM fees WHE
 ?>
 <div class="page-header"><div><h1>Fee Payments</h1><p>View and pay your fees</p></div></div>
 <?= $msg ?>
+<?php echo renderStudentFeeAccessBanner($feePageStatus, false); ?>
 
 <div class="stats-grid stats-grid-3" style="margin-bottom:20px;">
     <div class="stat-card"><div class="stat-card-header"><div class="stat-icon green"><i class="fa-solid fa-check-circle"></i></div></div><div class="stat-value">₹<?= number_format((float)$total_paid, 2) ?></div><div class="stat-label">Total Paid</div></div>

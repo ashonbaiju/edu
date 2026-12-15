@@ -41,6 +41,14 @@ if (!$session_id) {
 $ajax = $_POST['ajax'] ?? '';
 if ($ajax) {
     header('Content-Type: application/json');
+    if ($role === 'student') {
+        require_once __DIR__ . '/includes/fee_revenue_helper.php';
+        $feeStatus = getStudentFeeRestrictionStatus($conn, (int)$uid);
+        if (!empty($feeStatus['is_restricted'])) {
+            echo json_encode(['success' => false, 'restricted' => true, 'msg' => 'Access restricted due to unpaid fee overdue by more than 10 days.']);
+            exit;
+        }
+    }
     $name_esc = $conn->real_escape_string($name);
     $room_id = (int)($_POST['session_id'] ?? $session_id);
 
@@ -171,6 +179,14 @@ if ($ptm_id > 0) {
     $is_teacher = ($role === 'teacher' && $session['teacher_user_id'] == $uid);
     $is_student = ($role === 'student' && $session['student_user_id'] == $uid);
     if (!$is_teacher && !$is_student) die("<script>alert('Not part of this session.');history.back();</script>");
+
+    if ($is_student) {
+        require_once __DIR__ . '/includes/fee_revenue_helper.php';
+        $feeStatus = getStudentFeeRestrictionStatus($conn, (int)$uid);
+        if (!empty($feeStatus['is_restricted'])) {
+            renderStandaloneFeeLockPageAndExit($feeStatus, '1:1 Session Access Restricted', BASE_URL . 'student/book-session.php');
+        }
+    }
 
     $partner_name = htmlspecialchars($is_teacher ? $session['student_name'] : $session['teacher_name']);
     $session_title = htmlspecialchars($session['title'] ?? '1:1 Session');

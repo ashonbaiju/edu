@@ -4,6 +4,7 @@ require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/fee_revenue_helper.php';
 requireRole('admin');
 ensureFeeBillingSchema($conn);
+syncAllOverdueFeeStatuses($conn);
 $msg = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
@@ -492,7 +493,18 @@ if (strtotime($defaultDueYmd) < strtotime(date('Y-m-d'))) {
                             <span style="font-size:12px;color:var(--text-secondary);">Auto-splits on payment</span>
                         <?php endif; ?>
                     </td>
-                    <td><span class="badge-pill <?= $f['status']==='paid'?'badge-success':($f['status']==='overdue'?'badge-danger':'badge-warning') ?>"><?= ucfirst($f['status']) ?></span></td>
+                    <td>
+                        <?php
+                        $fAnchor = !empty($f['due_date']) ? $f['due_date'] : (!empty($f['created_at']) ? date('Y-m-d', strtotime($f['created_at'])) : null);
+                        $fDaysOver = ($f['status'] !== 'paid' && $fAnchor) ? (int)floor((strtotime(date('Y-m-d')) - strtotime($fAnchor)) / 86400) : 0;
+                        ?>
+                        <span class="badge-pill <?= $f['status']==='paid'?'badge-success':($f['status']==='overdue'?'badge-danger':'badge-warning') ?>"><?= ucfirst($f['status']) ?></span>
+                        <?php if ($f['status'] !== 'paid' && $fDaysOver > 10): ?>
+                            <div style="margin-top:4px;font-size:11px;font-weight:700;color:#dc2626;"><i class="fa-solid fa-lock"></i> Access Cut (<?= $fDaysOver ?>d)</div>
+                        <?php elseif ($f['status'] !== 'paid' && $fDaysOver >= 0): ?>
+                            <div style="margin-top:4px;font-size:11px;font-weight:600;color:#b45309;"><i class="fa-solid fa-triangle-exclamation"></i> <?= max(0, 10 - $fDaysOver) ?>d left</div>
+                        <?php endif; ?>
+                    </td>
                     <td>
                         <?php if ($f['status'] !== 'paid'): ?>
                             <form method="POST" style="display:inline-block;">

@@ -6,6 +6,10 @@ $student  = $conn->query("SELECT s.id FROM students s WHERE s.user_id=$sid_user"
 $sid      = $student['id'];
 $msg      = '';
 
+if (!empty($studentFeeStatus['is_restricted'])) {
+    renderStudentFeeLockedPageAndExit($studentFeeStatus, 'Study Materials');
+}
+
 // Increment download count on download action
 if (isset($_GET['download'])) {
     $mid = (int)$_GET['download'];
@@ -51,6 +55,7 @@ $total_dl_res = $conn->query("SELECT SUM(m.download_count) as s FROM study_mater
 $total_dl  = $total_dl_res ? ($total_dl_res->fetch_assoc()['s'] ?? 0) : 0;
 ?>
 <div class="page-header"><div><h1>Study Materials</h1><p>Download notes, PDFs and learning resources</p></div></div>
+<?php if (!empty($studentFeeStatus)) echo renderStudentFeeAccessBanner($studentFeeStatus, false); ?>
 
 <div class="stats-grid stats-grid-3" style="margin-bottom:20px;">
     <div class="stat-card"><div class="stat-card-header"><div class="stat-icon purple"><i class="fa-solid fa-book-open"></i></div></div><div class="stat-value"><?= $total ?></div><div class="stat-label">Available Materials</div></div>

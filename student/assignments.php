@@ -7,11 +7,18 @@ $sid_user = $_SESSION['user_id'];
 $student  = $conn->query("SELECT s.id FROM students s WHERE s.user_id=$sid_user")->fetch_assoc();
 $sid      = $student['id'];
 
+require_once __DIR__ . '/../includes/fee_revenue_helper.php';
+$studentFeePreCheck = getStudentFeeRestrictionStatus($conn, (int)$sid_user);
+
 $msg = '';
 if (isset($_GET['success'])) $msg = '<div class="alert alert-success"><i class="fa-solid fa-check"></i> Assignment submitted!</div>';
 if (isset($_GET['already'])) $msg = '<div class="alert alert-warning">You already submitted this assignment.</div>';
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'submit') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'submit') {
+    if (!empty($studentFeePreCheck['is_restricted'])) {
+        header("Location: assignments.php");
+        exit;
+    }
     $aid = (int)$_POST['assignment_id'];
     $rem = trim($_POST['remarks']);
     $file_path = '';
@@ -68,10 +75,14 @@ $assignments = $conn->query("
 ");
 
 require_once '../includes/header.php';
+if (!empty($studentFeeStatus['is_restricted'])) {
+    renderStudentFeeLockedPageAndExit($studentFeeStatus, 'Assignments');
+}
 ?>
 <div class="page-header">
     <div><h1>Assignments</h1><p>View and submit your assignments</p></div>
 </div>
+<?php if (!empty($studentFeeStatus)) echo renderStudentFeeAccessBanner($studentFeeStatus, false); ?>
 <?= $msg ?>
 
 <div class="table-card">

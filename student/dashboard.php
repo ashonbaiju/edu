@@ -45,6 +45,7 @@ $results = $conn->query("SELECT r.*, e.title as exam_title, sub.name as subject_
     </div>
     <div class="hero-strip-icon"><i class="fa-solid fa-user-graduate"></i></div>
 </div>
+<?php if (!empty($studentFeeStatus)) echo renderStudentFeeAccessBanner($studentFeeStatus, false); ?>
 
 <div class="stats-grid">
     <div class="stat-card" onclick="location.href='classes.php'" style="cursor:pointer;"><div class="stat-card-header"><div class="stat-icon purple"><i class="fa-solid fa-video"></i></div></div><div class="stat-value"><?= $total_classes ?></div><div class="stat-label">Total Classes</div></div>
@@ -74,7 +75,11 @@ $results = $conn->query("SELECT r.*, e.title as exam_title, sub.name as subject_
                 <small style="color:var(--text-secondary);"><?= htmlspecialchars($lc['teacher_name']) ?> &middot; <?= $lc['scheduled_at'] ? date('M d, h:i A', strtotime($lc['scheduled_at'])) : 'TBD' ?></small>
             </div>
             <?php if ($lc['status'] === 'live'): ?>
-            <a href="https://meet.jit.si/<?= $lc['room_id'] ?>" target="_blank" class="btn btn-primary btn-sm">Join</a>
+                <?php if (!empty($studentFeeStatus['is_restricted'])): ?>
+                <a href="<?= BASE_URL ?>student/fees.php" class="btn btn-danger btn-sm" title="Pay overdue fee to unlock live classes"><i class="fa-solid fa-lock"></i> Locked</a>
+                <?php else: ?>
+                <a href="<?= BASE_URL ?>live_class_room.php?class_id=<?= (int)$lc['id'] ?>" class="btn btn-primary btn-sm">Join</a>
+                <?php endif; ?>
             <?php else: ?><span class="badge-pill badge-info">Upcoming</span><?php endif; ?>
         </div>
         <?php endwhile; ?>
@@ -103,8 +108,20 @@ $results = $conn->query("SELECT r.*, e.title as exam_title, sub.name as subject_
 
 <!-- My Batches -->
 <div class="chart-card" style="margin-bottom:25px;">
-    <div class="chart-title">My Enrolled Batches <a href="<?= BASE_URL ?>student/classes.php" style="font-size:0.8rem;color:var(--primary);text-decoration:none;">View All</a></div>
-    <?php if ($my_batches->num_rows === 0): ?>
+    <div class="chart-title">
+        My Enrolled Batches
+        <?php if (!empty($studentFeeStatus['is_restricted'])): ?>
+            <span class="badge-pill badge-danger" style="font-size:0.72rem;"><i class="fa-solid fa-lock"></i> Restricted (Fee Overdue &gt; 10d)</span>
+        <?php else: ?>
+            <a href="<?= BASE_URL ?>student/classes.php" style="font-size:0.8rem;color:var(--primary);text-decoration:none;">View All</a>
+        <?php endif; ?>
+    </div>
+    <?php if (!empty($studentFeeStatus['is_restricted'])): ?>
+    <div style="padding:18px;border-radius:12px;background:rgba(239,68,68,0.06);border:1px dashed rgba(239,68,68,0.4);text-align:center;">
+        <p style="margin:0 0 10px;color:#dc2626;font-weight:700;"><i class="fa-solid fa-lock"></i> Batch access is paused because an unpaid fee is overdue by more than 10 days.</p>
+        <a href="<?= BASE_URL ?>student/fees.php" class="btn btn-primary btn-sm"><i class="fa-solid fa-credit-card"></i> Clear Overdue Fees</a>
+    </div>
+    <?php elseif ($my_batches->num_rows === 0): ?>
     <p class="empty-msg">Not enrolled in any batch. <a href="<?= BASE_URL ?>student/classes.php">Browse batches</a></p>
     <?php else: ?>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:15px;margin-top:5px;">

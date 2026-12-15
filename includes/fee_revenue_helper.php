@@ -161,46 +161,401 @@ function createFeeRecord(mysqli $conn, int $studentId, ?int $batchId, ?int $teac
 }
 
 /**
+ * Returns the grace period (in days) after fee due date before restricting batch & live class access.
+ */
+function getFeeGracePeriodDays(): int
+{
+    return 10;
+}
+
+/**
+ * Syncs past-due unpaid fees to 'overdue' across all students.
+ */
+function syncAllOverdueFeeStatuses(mysqli $conn): void
+{
+    static $syncedAll = false;
+    if ($syncedAll) return;
+    $syncedAll = true;
+    try {
+        $conn->query("
+            UPDATE fees
+            SET status = 'overdue'
+            WHERE status IN ('unpaid', 'partial')
+              AND DATE(COALESCE(due_date, DATE(created_at))) < CURDATE()
+        ");
+    } catch (Throwable $e) {
+    }
+}
+
+/**
+ * Resolves user IDs to notify for a student's fee alert (student + linked parents).
+ */
+function getFeeRecipientUserIds(mysqli $conn, int $studentId, int $knownStudentUid = 0): array
+{
+    $uids = [];
+    if ($knownStudentUid > 0) {
+        $uids[] = $knownStudentUid;
+    } else {
+        $sRow = $conn->query("SELECT user_id FROM students WHERE id = $studentId LIMIT 1")->fetch_assoc();
+        if ($sRow && (int)$sRow['user_id'] > 0) $uids[] = (int)$sRow['user_id'];
+    }
+    try {
+        $psChk = $conn->query("SHOW TABLES LIKE 'parent_students'");
+        if ($psChk && $psChk->num_rows > 0) {
+            $pRes = $conn->query("SELECT DISTINCT parent_id FROM parent_students WHERE student_id = $studentId");
+            if ($pRes) {
+                while ($pr = $pRes->fetch_assoc()) $uids[] = (int)$pr['parent_id'];
+            }
+        }
+    } catch (Throwable $e) {
+    }
+    return array_values(array_unique(array_filter($uids, fn($id) => $id > 0)));
+}
+
+/**
+ * Inserts an idempotent fee alert notification once per fee milestone.
+ */
+function insertFeeMilestoneNotification(mysqli $conn, array $uids, string $title, string $message, string $dedupLikePattern): void
+{
+    if (empty($uids)) return;
+    $chkStmt = $conn->prepare("SELECT id FROM notifications WHERE user_id = ? AND type = 'fee' AND message LIKE ? LIMIT 1");
+    $insStmt = $conn->prepare("INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, 'fee')");
+    if (!$chkStmt || !$insStmt) {
+        if ($chkStmt) $chkStmt->close();
+        if ($insStmt) $insStmt->close();
+        return;
+    }
+    foreach ($uids as $uid) {
+        $chkStmt->bind_param('is', $uid, $dedupLikePattern);
+        $chkStmt->execute();
+        $exists = $chkStmt->get_result()->num_rows > 0;
+        if (!$exists) {
+            $insStmt->bind_param('iss', $uid, $title, $message);
+            $insStmt->execute();
+        }
+    }
+    $chkStmt->close();
+    $insStmt->close();
+}
+
+/**
+ * Promotes overdue fees for a student and issues 10-day warning & >10-day access-restriction alerts.
+ */
+function syncStudentOverdueFeesAndAlerts(mysqli $conn, int $studentId, int $studentUid = 0): void
+{
+    static $syncedStudents = [];
+    if ($studentId <= 0 || isset($syncedStudents[$studentId])) return;
+    $syncedStudents[$studentId] = true;
+
+    try {
+        ensureNotificationsTable($conn);
+        $conn->query("
+            UPDATE fees
+            SET status = 'overdue'
+            WHERE student_id = $studentId
+              AND status IN ('unpaid', 'partial')
+              AND DATE(COALESCE(due_date, DATE(created_at))) < CURDATE()
+        ");
+
+        $graceDays = getFeeGracePeriodDays();
+        $res = $conn->query("
+            SELECT id, amount, description, due_date, created_at,
+                   DATEDIFF(CURDATE(), DATE(COALESCE(due_date, DATE(created_at)))) AS days_past_due
+            FROM fees
+            WHERE student_id = $studentId
+              AND status IN ('unpaid', 'overdue', 'partial')
+              AND DATEDIFF(CURDATE(), DATE(COALESCE(due_date, DATE(created_at)))) >= 0
+            ORDER BY id ASC
+        ");
+        if (!$res || $res->num_rows === 0) return;
+
+        $uids = getFeeRecipientUserIds($conn, $studentId, $studentUid);
+        if (empty($uids)) return;
+
+        while ($f = $res->fetch_assoc()) {
+            $fid         = (int)$f['id'];
+            $daysPastDue = (int)$f['days_past_due'];
+            $desc        = trim((string)($f['description'] ?? 'Monthly Tuition Fee'));
+            $amtFmt      = '₹' . number_format((float)$f['amount'], 2);
+
+            if ($daysPastDue > $graceDays) {
+                $title = 'Fee Overdue: Access Restricted';
+                $msg   = "Fee #{$fid} ({$desc}) - {$amtFmt} is {$daysPastDue} days overdue (>{$graceDays} days). Batch & live class access is restricted until paid.";
+                insertFeeMilestoneNotification($conn, $uids, $title, $msg, "Fee #{$fid} (%restricted until paid%");
+            } else {
+                $daysLeft = max(0, $graceDays - $daysPastDue);
+                $title = $daysLeft === 0
+                    ? 'Urgent Fee Alert: Last Day Before Restriction'
+                    : "Fee Due Alert: {$daysLeft} Day(s) Left";
+                $msg   = "Fee #{$fid} ({$desc}) - {$amtFmt} is overdue by {$daysPastDue} day(s). Pay within {$daysLeft} day(s) (10-day limit) to keep batch & live class access.";
+                insertFeeMilestoneNotification($conn, $uids, $title, $msg, "Fee #{$fid} (%10-day limit%");
+            }
+        }
+    } catch (Throwable $e) {
+    }
+}
+
+/**
+ * Computes full pending/overdue/restriction status for a student.
+ * Restricts batch & live class access once any unpaid fee exceeds 10 days past due.
+ */
+function getStudentFeeRestrictionStatus(mysqli $conn, int $studentUserId, ?int $batchId = null): array
+{
+    static $cache = [];
+    $cacheKey = $studentUserId . ':' . ($batchId === null ? 'all' : (string)$batchId);
+    if (isset($cache[$cacheKey])) return $cache[$cacheKey];
+
+    $graceDays = getFeeGracePeriodDays();
+    $status = [
+        'student_id'           => 0,
+        'grace_days'           => $graceDays,
+        'has_pending'          => false,
+        'in_alert_window'      => false,
+        'is_restricted'        => false,
+        'max_days_overdue'     => 0,
+        'days_remaining'       => $graceDays,
+        'pending_count'        => 0,
+        'pending_total'        => 0.0,
+        'overdue_count'        => 0,
+        'overdue_total'        => 0.0,
+        'blocking_count'       => 0,
+        'blocking_total'       => 0.0,
+        'blocking_fee'         => null,
+        'alert_fee'            => null,
+        'all_batches_blocked'  => false,
+        'restricted_batch_ids' => [],
+    ];
+    if ($studentUserId <= 0) {
+        $cache[$cacheKey] = $status;
+        return $status;
+    }
+
+    try {
+        $sRow = $conn->query("SELECT id FROM students WHERE user_id = $studentUserId LIMIT 1")->fetch_assoc();
+        if (!$sRow) {
+            $cache[$cacheKey] = $status;
+            return $status;
+        }
+        $sid = (int)$sRow['id'];
+        $status['student_id'] = $sid;
+
+        syncStudentOverdueFeesAndAlerts($conn, $sid, $studentUserId);
+
+        $res = $conn->query("
+            SELECT id, batch_id, amount, description, due_date, created_at, status,
+                   DATEDIFF(CURDATE(), DATE(COALESCE(due_date, DATE(created_at)))) AS days_past_due
+            FROM fees
+            WHERE student_id = $sid
+              AND status IN ('unpaid', 'overdue', 'partial')
+            ORDER BY DATEDIFF(CURDATE(), DATE(COALESCE(due_date, DATE(created_at)))) DESC, id ASC
+        ");
+        if (!$res) {
+            $cache[$cacheKey] = $status;
+            return $status;
+        }
+
+        while ($row = $res->fetch_assoc()) {
+            $amt         = (float)$row['amount'];
+            $daysPastDue = (int)$row['days_past_due'];
+            $feeBid      = !empty($row['batch_id']) ? (int)$row['batch_id'] : 0;
+
+            $status['pending_count']++;
+            $status['pending_total'] += $amt;
+            $status['has_pending'] = true;
+
+            if ($daysPastDue >= 0) {
+                $status['overdue_count']++;
+                $status['overdue_total'] += $amt;
+                if ($daysPastDue > $status['max_days_overdue']) {
+                    $status['max_days_overdue'] = $daysPastDue;
+                }
+            }
+
+            if ($daysPastDue > $graceDays) {
+                $status['is_restricted'] = true;
+                $status['blocking_count']++;
+                $status['blocking_total'] += $amt;
+                if ($feeBid > 0) {
+                    $status['restricted_batch_ids'][] = $feeBid;
+                } else {
+                    $status['all_batches_blocked'] = true;
+                }
+                if ($status['blocking_fee'] === null) {
+                    $status['blocking_fee'] = $row;
+                }
+            } elseif ($daysPastDue >= 0) {
+                $status['in_alert_window'] = true;
+                if ($status['alert_fee'] === null) {
+                    $status['alert_fee'] = $row;
+                }
+            }
+        }
+
+        $status['restricted_batch_ids'] = array_values(array_unique($status['restricted_batch_ids']));
+        $status['days_remaining'] = $status['in_alert_window']
+            ? max(0, $graceDays - $status['max_days_overdue'])
+            : ($status['is_restricted'] ? 0 : $graceDays);
+    } catch (Throwable $e) {
+    }
+
+    $cache[$cacheKey] = $status;
+    return $status;
+}
+
+/**
+ * Renders the alert or full lock panel for a student based on their 10-day fee overdue status.
+ */
+function renderStudentFeeAccessBanner(array $feeStatus, bool $blockedMode = false): string
+{
+    if (empty($feeStatus['is_restricted']) && empty($feeStatus['in_alert_window'])) {
+        return '';
+    }
+
+    $isRestricted = !empty($feeStatus['is_restricted']);
+    $focusFee     = $isRestricted ? ($feeStatus['blocking_fee'] ?? null) : ($feeStatus['alert_fee'] ?? null);
+    $feeId        = (int)($focusFee['id'] ?? 0);
+    $desc         = htmlspecialchars((string)($focusFee['description'] ?? 'Monthly Tuition Fee'));
+    $dueRaw       = $focusFee['due_date'] ?? ($focusFee['created_at'] ?? null);
+    $dueLabel     = $dueRaw ? date('M d, Y', strtotime($dueRaw)) : 'Overdue';
+    $daysOverdue  = (int)($focusFee['days_past_due'] ?? $feeStatus['max_days_overdue'] ?? 0);
+    $daysLeft     = (int)($feeStatus['days_remaining'] ?? 0);
+    $payAmt       = (float)($isRestricted ? ($feeStatus['blocking_total'] ?? 0) : ($focusFee['amount'] ?? $feeStatus['overdue_total'] ?? 0));
+    $payHref      = BASE_URL . 'student/fees.php' . ($feeId > 0 ? ('?pay_fee_id=' . $feeId) : '');
+    $allFeesHref  = BASE_URL . 'student/fees.php';
+
+    if ($blockedMode && $isRestricted) {
+        return '
+        <div class="card" style="max-width:680px;margin:28px auto;padding:30px;text-align:center;border:1px solid rgba(239,68,68,0.45);border-top:5px solid #ef4444;background:var(--surface,#fff);box-shadow:var(--neu-md);">
+            <div style="width:68px;height:68px;margin:0 auto 16px;border-radius:50%;background:rgba(239,68,68,0.12);color:#ef4444;display:flex;align-items:center;justify-content:center;font-size:1.9rem;">
+                <i class="fa-solid fa-lock"></i>
+            </div>
+            <h2 style="margin:0 0 8px;color:#dc2626;font-size:1.35rem;">Batch &amp; Live Class Access Restricted</h2>
+            <p style="margin:0 0 14px;color:var(--text-secondary);font-size:0.95rem;line-height:1.6;">
+                Your pending fee <strong>' . $desc . '</strong> (due <strong>' . htmlspecialchars($dueLabel) . '</strong>) is <strong>' . $daysOverdue . ' days overdue</strong>, exceeding the 10-day grace period.
+            </p>
+            <div style="display:inline-flex;gap:18px;flex-wrap:wrap;justify-content:center;padding:12px 20px;border-radius:12px;background:rgba(239,68,68,0.06);border:1px dashed rgba(239,68,68,0.35);margin-bottom:20px;">
+                <div><small style="display:block;color:var(--text-secondary);font-size:0.75rem;">Overdue Amount</small><strong style="font-size:1.15rem;color:#dc2626;">₹' . number_format($payAmt, 2) . '</strong></div>
+                <div><small style="display:block;color:var(--text-secondary);font-size:0.75rem;">Grace Limit</small><strong style="font-size:1.15rem;">10 Days (Exceeded)</strong></div>
+            </div>
+            <p style="margin:0 0 20px;color:var(--text-secondary);font-size:0.86rem;">
+                Access to enrolled batches, live classes, recordings, study materials, assignments, and exams will be restored immediately after payment.
+            </p>
+            <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
+                <a href="' . htmlspecialchars($payHref, ENT_QUOTES, 'UTF-8') . '" class="btn btn-primary" style="padding:11px 22px;font-weight:700;">
+                    <i class="fa-solid fa-credit-card"></i> Pay ₹' . number_format((float)($focusFee['amount'] ?? $payAmt), 2) . ' Now
+                </a>
+                <a href="' . htmlspecialchars($allFeesHref, ENT_QUOTES, 'UTF-8') . '" class="btn btn-outline">
+                    <i class="fa-solid fa-file-invoice-dollar"></i> View All Fees
+                </a>
+            </div>
+        </div>';
+    }
+
+    $accent  = $isRestricted ? '#ef4444' : '#f59e0b';
+    $bg      = $isRestricted ? 'rgba(239,68,68,0.08)' : 'rgba(245,158,11,0.10)';
+    $title   = $isRestricted
+        ? 'Access Restricted: Fee Overdue (' . $daysOverdue . ' Days Past Due)'
+        : ($daysLeft === 0 ? 'Final Day Fee Alert: Pay Today to Keep Class Access' : 'Fee Due Alert: ' . $daysLeft . ' Day(s) Left Before Access Restriction');
+    $msgBody = $isRestricted
+        ? 'Your fee <strong>' . $desc . '</strong> (₹' . number_format($payAmt, 2) . ', due ' . htmlspecialchars($dueLabel) . ') is unpaid for over 10 days. Batch &amp; live class access is cut off until paid.'
+        : 'Your fee <strong>' . $desc . '</strong> (₹' . number_format($payAmt, 2) . ', due ' . htmlspecialchars($dueLabel) . ') is overdue by <strong>' . $daysOverdue . ' day(s)</strong>. Please pay within 10 days (' . $daysLeft . ' day(s) remaining) or batch &amp; live class access will be restricted.';
+
+    return '
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:14px 18px;margin-bottom:20px;border-radius:14px;background:' . $bg . ';border:1px solid ' . $accent . ';border-left:5px solid ' . $accent . ';">
+        <div style="display:flex;align-items:flex-start;gap:12px;flex:1;min-width:240px;">
+            <div style="width:38px;height:38px;border-radius:10px;background:' . ($isRestricted ? 'rgba(239,68,68,0.16)' : 'rgba(245,158,11,0.2)') . ';color:' . ($isRestricted ? '#dc2626' : '#b45309') . ';display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex-shrink:0;">
+                <i class="fa-solid ' . ($isRestricted ? 'fa-ban' : 'fa-triangle-exclamation') . '"></i>
+            </div>
+            <div>
+                <div style="font-weight:800;font-size:0.95rem;color:' . ($isRestricted ? '#dc2626' : '#b45309') . ';margin-bottom:3px;">' . $title . '</div>
+                <div style="font-size:0.84rem;color:var(--text-primary);line-height:1.45;">' . $msgBody . '</div>
+            </div>
+        </div>
+        <a href="' . htmlspecialchars($payHref, ENT_QUOTES, 'UTF-8') . '" class="btn btn-primary btn-sm" style="font-weight:700;white-space:nowrap;">
+            <i class="fa-solid fa-credit-card"></i> Pay Now
+        </a>
+    </div>';
+}
+
+/**
+ * Guards a full student page when batch & live class access is restricted (>10 days overdue).
+ */
+function renderStudentFeeLockedPageAndExit(array $feeStatus, string $pageHeading = 'Access Restricted'): void
+{
+    echo '<div class="page-header"><div><h1>' . htmlspecialchars($pageHeading) . '</h1><p>Pending fee clearance required</p></div></div>';
+    echo renderStudentFeeAccessBanner($feeStatus, true);
+    require_once __DIR__ . '/footer.php';
+    exit;
+}
+
+/**
+ * Renders a self-contained HTML lock screen for standalone classroom/session entry points.
+ */
+function renderStandaloneFeeLockPageAndExit(array $feeStatus, string $title = 'Class Access Restricted', ?string $backHref = null): void
+{
+    $focusFee    = $feeStatus['blocking_fee'] ?? null;
+    $feeId       = (int)($focusFee['id'] ?? 0);
+    $desc        = htmlspecialchars((string)($focusFee['description'] ?? 'Monthly Tuition Fee'));
+    $daysOverdue = (int)($focusFee['days_past_due'] ?? $feeStatus['max_days_overdue'] ?? 0);
+    $payAmt      = (float)($feeStatus['blocking_total'] ?? 0);
+    $payHref     = BASE_URL . 'student/fees.php' . ($feeId > 0 ? ('?pay_fee_id=' . $feeId) : '');
+    $backUrl     = $backHref ?: (BASE_URL . 'student/live-class.php');
+    $theme       = htmlspecialchars($_COOKIE['edusys-theme'] ?? 'light');
+
+    echo '<!DOCTYPE html><html lang="en" data-theme="' . $theme . '"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">';
+    echo '<title>' . htmlspecialchars($title) . ' — EduSys</title>';
+    echo '<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">';
+    echo '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">';
+    echo '<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Inter,sans-serif;background:#eef0f5;color:#1e293b;}[data-theme="dark"] body{background:#111111;color:#f8fafc;}.lock-card{max-width:540px;width:100%;background:#ffffff;border-radius:18px;padding:34px 28px;text-align:center;box-shadow:0 20px 45px rgba(15,23,42,0.14);border-top:5px solid #ef4444;}[data-theme="dark"] .lock-card{background:#18181b;border:1px solid #2a2a30;border-top:5px solid #ef4444;}.lock-icon{width:68px;height:68px;margin:0 auto 16px;border-radius:50%;background:rgba(239,68,68,0.12);color:#ef4444;display:flex;align-items:center;justify-content:center;font-size:1.85rem;}.lock-amt{display:inline-block;padding:10px 18px;border-radius:12px;background:rgba(239,68,68,0.08);color:#dc2626;font-weight:800;font-size:1.15rem;margin:14px 0 18px;}.lock-actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;}.btn{display:inline-flex;align-items:center;gap:8px;padding:11px 20px;border-radius:10px;font-weight:700;font-size:0.92rem;text-decoration:none;}.btn-pay{background:#6c63ff;color:#fff;}.btn-back{background:transparent;color:inherit;border:1px solid #cbd5e1;}</style></head><body>';
+    echo '<div class="lock-card"><div class="lock-icon"><i class="fa-solid fa-lock"></i></div>';
+    echo '<h2 style="margin:0 0 10px;color:#dc2626;">' . htmlspecialchars($title) . '</h2>';
+    echo '<p style="margin:0;line-height:1.6;opacity:0.85;">Your fee <strong>' . $desc . '</strong> is <strong>' . $daysOverdue . ' days overdue</strong> (exceeds the 10-day grace limit).</p>';
+    echo '<div class="lock-amt">Overdue Due: ₹' . number_format($payAmt, 2) . '</div>';
+    echo '<p style="margin:0 0 22px;font-size:0.9rem;opacity:0.78;">Live class &amp; batch access will unlock automatically right after you clear the pending fee.</p>';
+    echo '<div class="lock-actions"><a href="' . htmlspecialchars($payHref, ENT_QUOTES, 'UTF-8') . '" class="btn btn-pay"><i class="fa-solid fa-credit-card"></i> Pay Now</a>';
+    echo '<a href="' . htmlspecialchars($backUrl, ENT_QUOTES, 'UTF-8') . '" class="btn btn-back"><i class="fa-solid fa-arrow-left"></i> Go Back</a></div></div></body></html>';
+    exit;
+}
+
+/**
  * Returns pending/due fee summary for the logged-in student (used for popup reminders).
  */
 function getStudentPendingFeeSummary(mysqli $conn, int $studentUserId): array
 {
-    $empty = ['student_id' => 0, 'pending_count' => 0, 'pending_total' => 0.0, 'max_id' => 0, 'latest' => null];
-    if ($studentUserId <= 0) return $empty;
+    $status = getStudentFeeRestrictionStatus($conn, $studentUserId);
+    $sid = (int)($status['student_id'] ?? 0);
+    if ($sid <= 0 || empty($status['has_pending'])) {
+        return ['student_id' => $sid, 'pending_count' => 0, 'pending_total' => 0.0, 'max_id' => 0, 'latest' => null];
+    }
 
     try {
-        $sRow = $conn->query("SELECT id FROM students WHERE user_id = $studentUserId LIMIT 1")->fetch_assoc();
-        if (!$sRow) return $empty;
-        $sid = (int)$sRow['id'];
-
         $agg = $conn->query("
             SELECT COUNT(*) AS cnt, COALESCE(SUM(amount), 0) AS total, COALESCE(MAX(id), 0) AS max_id
             FROM fees
             WHERE student_id = $sid AND status IN ('unpaid', 'overdue', 'partial')
         ")->fetch_assoc();
 
-        $cnt = (int)($agg['cnt'] ?? 0);
-        if ($cnt <= 0) {
-            return ['student_id' => $sid, 'pending_count' => 0, 'pending_total' => 0.0, 'max_id' => 0, 'latest' => null];
-        }
-
         $latest = $conn->query("
-            SELECT id, amount, description, due_date, status
+            SELECT id, amount, description, due_date, status,
+                   DATEDIFF(CURDATE(), DATE(COALESCE(due_date, DATE(created_at)))) AS days_past_due
             FROM fees
             WHERE student_id = $sid AND status IN ('unpaid', 'overdue', 'partial')
-            ORDER BY id DESC
+            ORDER BY DATEDIFF(CURDATE(), DATE(COALESCE(due_date, DATE(created_at)))) DESC, id DESC
             LIMIT 1
         ")->fetch_assoc();
 
         return [
-            'student_id'    => $sid,
-            'pending_count' => $cnt,
-            'pending_total' => (float)($agg['total'] ?? 0),
-            'max_id'        => (int)($agg['max_id'] ?? 0),
-            'latest'        => $latest,
+            'student_id'      => $sid,
+            'pending_count'   => (int)($agg['cnt'] ?? 0),
+            'pending_total'   => (float)($agg['total'] ?? 0),
+            'max_id'          => (int)($agg['max_id'] ?? 0),
+            'latest'          => $latest,
+            'is_restricted'   => !empty($status['is_restricted']),
+            'in_alert_window' => !empty($status['in_alert_window']),
+            'days_remaining'  => (int)($status['days_remaining'] ?? 10),
         ];
     } catch (Throwable $e) {
-        return $empty;
+        return ['student_id' => 0, 'pending_count' => 0, 'pending_total' => 0.0, 'max_id' => 0, 'latest' => null];
     }
 }
 
@@ -533,6 +888,21 @@ function processFeePaymentSplit(mysqli $conn, int $feeId, int $payerUid = 0, str
         }
         if ($salStmt) $salStmt->close();
         if ($notStmt) $notStmt->close();
+    }
+
+    // Clear unread fee alert notifications for this fee once paid
+    try {
+        $stUid = (int)($fee['student_uid'] ?? 0);
+        if ($stUid > 0) {
+            $likePat = 'Fee #' . $feeId . ' %';
+            $clr = $conn->prepare("UPDATE notifications SET is_read = 1 WHERE user_id = ? AND type = 'fee' AND is_read = 0 AND message LIKE ?");
+            if ($clr) {
+                $clr->bind_param('is', $stUid, $likePat);
+                $clr->execute();
+                $clr->close();
+            }
+        }
+    } catch (Throwable $e) {
     }
 
     return [

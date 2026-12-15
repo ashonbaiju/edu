@@ -11,8 +11,13 @@ if (($role ?? '') === 'student' && isset($conn) && isset($_SESSION['user_id'])) 
     $feeSummary = getStudentPendingFeeSummary($conn, (int)$_SESSION['user_id']);
     if ($feeSummary['pending_count'] > 0 && !empty($feeSummary['latest'])) {
         $lf = $feeSummary['latest'];
-        $popupKey = 'edusys_fee_popup_' . (int)$feeSummary['student_id'] . '_' . (int)$feeSummary['max_id'] . '_' . (int)$feeSummary['pending_count'];
-        $isOverdue = ($lf['status'] ?? '') === 'overdue';
+        $isRestricted = !empty($feeSummary['is_restricted']);
+        $inAlertWindow = !empty($feeSummary['in_alert_window']);
+        $daysLeft = (int)($feeSummary['days_remaining'] ?? 10);
+        $daysOverdue = (int)($lf['days_past_due'] ?? 0);
+        $popupStateTag = $isRestricted ? 'restricted' : ($inAlertWindow ? ('alert_' . $daysLeft) : 'pending');
+        $popupKey = 'edusys_fee_popup_' . (int)$feeSummary['student_id'] . '_' . (int)$feeSummary['max_id'] . '_' . (int)$feeSummary['pending_count'] . '_' . $popupStateTag;
+        $isOverdue = $isRestricted || (($lf['status'] ?? '') === 'overdue') || $daysOverdue > 0;
         $dueStr = !empty($lf['due_date']) ? date('M d, Y', strtotime($lf['due_date'])) : 'Pay soon';
         $latestDesc = trim((string)($lf['description'] ?? 'Monthly Tuition Fee'));
         $latestId = (int)$lf['id'];
@@ -28,11 +33,11 @@ if (($role ?? '') === 'student' && isset($conn) && isset($_SESSION['user_id'])) 
     </button>
     <div style="display:flex;align-items:flex-start;gap:12px;padding-right:24px;">
         <div style="width:38px;height:38px;border-radius:10px;flex-shrink:0;background:<?= $isOverdue ? 'rgba(239,68,68,0.12)' : 'rgba(245,158,11,0.14)' ?>;color:<?= $isOverdue ? '#ef4444' : '#d97706' ?>;display:flex;align-items:center;justify-content:center;font-size:1.05rem;">
-            <i class="fa-solid fa-file-invoice-dollar"></i>
+            <i class="fa-solid <?= $isRestricted ? 'fa-lock' : 'fa-file-invoice-dollar' ?>"></i>
         </div>
         <div style="flex:1;min-width:0;">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
-                <strong style="font-size:0.92rem;"><?= $isOverdue ? 'Fee Overdue' : 'Fee Pending' ?></strong>
+                <strong style="font-size:0.92rem;"><?= $isRestricted ? 'Access Restricted' : ($isOverdue ? 'Fee Overdue' : 'Fee Pending') ?></strong>
                 <span style="font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:<?= $isOverdue ? 'rgba(239,68,68,0.14)' : 'rgba(245,158,11,0.18)' ?>;color:<?= $isOverdue ? '#dc2626' : '#b45309' ?>;">
                     <?= (int)$feeSummary['pending_count'] ?> Due
                 </span>
@@ -46,6 +51,15 @@ if (($role ?? '') === 'student' && isset($conn) && isset($_SESSION['user_id'])) 
             <div style="font-size:0.75rem;color:var(--text-secondary,#64748b);margin-top:2px;">
                 <i class="fa-regular fa-calendar"></i> Due: <?= htmlspecialchars($dueStr) ?>
             </div>
+            <?php if ($isRestricted): ?>
+            <div style="font-size:0.74rem;color:#dc2626;font-weight:600;margin-top:4px;">
+                Overdue &gt;10 days — batch &amp; live class access locked until paid.
+            </div>
+            <?php elseif ($inAlertWindow): ?>
+            <div style="font-size:0.74rem;color:#b45309;font-weight:600;margin-top:4px;">
+                <?= $daysLeft === 0 ? 'Final day! Pay today to avoid class restriction.' : ($daysLeft . ' day(s) left before batch &amp; live class restriction.') ?>
+            </div>
+            <?php endif; ?>
             <?php if ((int)$feeSummary['pending_count'] > 1): ?>
             <div style="font-size:0.74rem;color:var(--text-secondary,#64748b);margin-top:4px;padding-top:4px;border-top:1px dashed var(--border-color,#e2e8f0);">
                 All <?= (int)$feeSummary['pending_count'] ?> pending fees total: <strong>₹<?= number_format((float)$feeSummary['pending_total'], 2) ?></strong>

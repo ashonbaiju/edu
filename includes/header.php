@@ -17,9 +17,13 @@ $conn->query("CREATE TABLE IF NOT EXISTS notifications (
     INDEX(user_id)
 ) ENGINE=InnoDB");
 require_once __DIR__ . '/notification_helper.php';
+$studentFeeStatus = null;
 if (($_SESSION['role'] ?? '') === 'teacher') {
     syncPendingBatchRequestNotificationsForTeacher($conn, (int)$_SESSION['user_id']);
     syncPendingPtmNotificationsForTeacher($conn, (int)$_SESSION['user_id']);
+} elseif (($_SESSION['role'] ?? '') === 'student') {
+    require_once __DIR__ . '/fee_revenue_helper.php';
+    $studentFeeStatus = getStudentFeeRestrictionStatus($conn, (int)$_SESSION['user_id']);
 }
 $nsql = $conn->prepare("SELECT COUNT(*) as cnt FROM notifications WHERE user_id = ? AND is_read = 0");
 if ($nsql) { $nsql->bind_param('i', $_SESSION['user_id']); $nsql->execute(); $nr = $nsql->get_result(); if ($nr) $notif_count = (int)$nr->fetch_assoc()['cnt']; }

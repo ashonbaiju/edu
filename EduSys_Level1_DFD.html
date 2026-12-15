@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EduSys – Level 1 Data Flow Diagram</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Segoe UI", Inter, Arial, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 18px 20px 36px;
+    }
+
+    .toolbar {
+      width: 1440px;
+      margin: 0 auto 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 10px 16px;
+    }
+
+    .hint {
+      font-size: 12px;
+      font-weight: 600;
+      color: #334155;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn-print {
+      background: #1e293b;
+      color: #fff;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-print.secondary {
+      background: #0f766e;
+    }
+
+    .btn-print:hover {
+      opacity: 0.9;
+    }
+
+    .sheet-page {
+      width: 1440px;
+      min-width: 1440px;
+      margin: 0 auto 24px;
+      background: #ffffff;
+      padding: 14px 16px 20px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+    }
+
+    /* Single-line Heading */
+    .title-box {
+      margin: 0 auto 12px;
+      padding: 2px 0;
+      text-align: center;
+    }
+
+    .title-box h1 {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      color: #0f172a;
+    }
+
+    /* Stage */
+    .stage {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 36px;
+    }
+
+    .stage.has-top-stub {
+      padding-top: 48px;
+    }
+
+    .stage.has-bot-stub {
+      padding-bottom: 48px;
+    }
+
+    svg.wires {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      overflow: visible;
+      z-index: 1;
+    }
+
+    .labels-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .edge-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: #ffffff;
+      padding: 1px 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #111827;
+      white-space: nowrap;
+      line-height: 1.25;
+      border-radius: 3px;
+    }
+
+    .stub-badge {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: #eff6ff;
+      border: 1.5px solid #1d4ed8;
+      color: #1e3a8a;
+      padding: 3px 9px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      border-radius: 14px;
+      line-height: 1.2;
+    }
+
+    /* Each Process Band */
+    .band {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: 165px 1fr 174px 1fr 335px;
+      align-items: center;
+      padding: 6px 10px;
+      border: none;
+      background: transparent;
+    }
+
+    .col-entities {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .col-process {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .col-stores {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* External Entity Boxes (all >= 12px) */
+    .entity {
+      height: 46px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      border: 1.6px solid #334155;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.15;
+    }
+
+    .entity small {
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0.88;
+    }
+
+    .entity.user {
+      background: #e8dcf8;
+      border-color: #6d28d9;
+      color: #1e1b4b;
+    }
+
+    .entity.provider {
+      background: #dff2e1;
+      border-color: #2e7d32;
+      color: #14532d;
+    }
+
+    .entity.admin {
+      background: #fef3c7;
+      border-color: #b45309;
+      color: #78350f;
+    }
+
+    /* Yourdon-DeMarco Divided Process Circle (all >= 12px) */
+    .process {
+      width: 170px;
+      height: 170px;
+      border-radius: 50%;
+      background: #dbeafe;
+      border: 2px solid #1e3a8a;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      text-align: center;
+    }
+
+    .process .p-num {
+      padding: 12px 0 5px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #1e3a8a;
+      border-bottom: 1.6px solid #1e3a8a;
+    }
+
+    .process .p-name {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 12px 12px;
+      font-size: 12.5px;
+      font-weight: 800;
+      line-height: 1.25;
+      color: #0f172a;
+    }
+
+    /* Yourdon-DeMarco Open-Ended Data Store Bars (all >= 12px) */
+    .store {
+      min-height: 44px;
+      background: #ffffff;
+      border-top: 1.7px solid #1e293b;
+      border-bottom: 1.7px solid #1e293b;
+      border-left: 1.7px solid #1e293b;
+      border-right: none;
+      display: flex;
+      align-items: center;
+    }
+
+    .store.ref {
+      background: #f1f5f9;
+      border-left: 5px double #475569;
+      border-top-color: #475569;
+      border-bottom-color: #475569;
+    }
+
+    .store .s-id {
+      width: 48px;
+      align-self: stretch;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 800;
+      background: #e2e8f0;
+      border-right: 1.5px solid #1e293b;
+      flex-shrink: 0;
+    }
+
+    .store.ref .s-id {
+      background: #e2e8f0;
+      color: #334155;
+      border-right-color: #475569;
+    }
+
+    .store .s-name {
+      padding: 4px 10px;
+      font-size: 12.5px;
+      font-weight: 700;
+      line-height: 1.22;
+    }
+
+    .store .s-name small {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+      color: #475569;
+      margin-top: 1px;
+    }
+
+    @media print {
+      @page {
+        size: A3 landscape;
+        margin: 6mm;
+      }
+
+      body {
+        background: #ffffff;
+        padding: 0;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      .sheet-page {
+        width: 1440px;
+        min-width: 1440px;
+        margin: 0 auto;
+        padding: 4px 6px;
+        border: none;
+        border-radius: 0;
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      #page-2 {
+        break-before: page;
+        page-break-before: always;
+      }
+
+      body.print-only-1 #page-2 {
+        display: none !important;
+      }
+
+      body.print-only-2 #page-1 {
+        display: none !important;
+      }
+
+      body.print-only-2 #page-2 {
+        break-before: auto;
+        page-break-before: auto;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="toolbar no-print">
+    <div class="hint">All text &ge; 12px at 1:1 A3 Landscape scale &bull; Split across 2 crisp PDF pages</div>
+    <div class="btn-group">
+      <button class="btn-print" onclick="printPages('all')">Download 2-Page PDF (1.0 &ndash; 6.0)</button>
+      <button class="btn-print secondary" onclick="printPages('1')">Download Part 1 PDF (1.0 &ndash; 3.0)</button>
+      <button class="btn-print secondary" onclick="printPages('2')">Download Part 2 PDF (4.0 &ndash; 6.0)</button>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- PAGE 1: PROCESSES 1.0, 2.0, 3.0                           -->
+  <!-- ========================================================= -->
+  <div class="sheet-page" id="page-1">
+    <div class="title-box">
+      <h1>EDUSYS – LEVEL 1 DATA FLOW DIAGRAM</h1>
+    </div>
+
+    <div class="stage has-bot-stub" id="stage-1">
+      <svg class="wires" id="wires-1">
+        <defs>
+          <marker id="arr-end-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#111827" />
+          </marker>
+          <marker id="arr-start-1" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+            <path d="M 10 1 L 0 5 L 10 9 z" fill="#111827" />
+          </marker>
+          <marker id="p2p-end-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8" />
+          </marker>
+          <marker id="p2p-start-1" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 10 1 L 0 5 L 10 9 z" fill="#1d4ed8" />
+          </marker>
+        </defs>
+      </svg>
+      <div class="labels-layer" id="labels-1"></div>
+
+      <!-- ==================== BAND 1: LOGIN & KYC ==================== -->
+      <div class="band">
+        <div class="col-entities">
+          <div class="entity user" id="B1_S">Student<small>(User)</small></div>
+          <div class="entity provider" id="B1_T">Teacher<small>(Educator)</small></div>
+          <div class="entity admin" id="B1_A">Admin</div>
+          <div class="entity user" id="B1_Pa">Parent<small>(User)</small></div>
+        </div>
+        <div></div>
+        <div class="col-process">
+          <div class="process" id="P1">
+            <div class="p-num">1.0</div>
+            <div class="p-name">Login &amp; KYC<br>Verification</div>
+          </div>
+        </div>
+        <div></div>
+        <div class="col-stores">
+          <div class="store" id="D1">
+            <div class="s-id">D1</div>
+            <div class="s-name">users<small>Accounts, Roles, Location &amp; KYC</small></div>
+          </div>
+          <div class="store" id="D2">
+            <div class="s-id">D2</div>
+            <div class="s-name">parent_students<small>Parent–Child Links</small></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== BAND 2: ACADEMICS & ENROLLMENTS ==================== -->
+      <div class="band">
+        <div class="col-entities">
+          <div class="entity user" id="B2_S">Student<small>(User)</small></div>
+          <div class="entity provider" id="B2_T">Teacher<small>(Educator)</small></div>
+          <div class="entity admin" id="B2_A">Admin</div>
+          <div class="entity user" id="B2_Pa">Parent<small>(User)</small></div>
+        </div>
+        <div></div>
+        <div class="col-process">
+          <div class="process" id="P2">
+            <div class="p-num">2.0</div>
+            <div class="p-name">Academics &amp;<br>Enrollments</div>
+          </div>
+        </div>
+        <div></div>
+        <div class="col-stores">
+          <div class="store" id="D3">
+            <div class="s-id">D3</div>
+            <div class="s-name">batches<small>Online, Offline, Packages &amp; Subjects</small></div>
+          </div>
+          <div class="store" id="D4">
+            <div class="s-id">D4</div>
+            <div class="s-name">batch_enrollments<small>Approved &amp; Pending Requests</small></div>
+          </div>
+          <div class="store" id="D7">
+            <div class="s-id">D7</div>
+            <div class="s-name">attendance<small>Daily, Teacher &amp; Exam Attendance</small></div>
+          </div>
+          <div class="store" id="D8">
+            <div class="s-id">D8</div>
+            <div class="s-name">learning_resources<small>Study Materials &amp; Assignments</small></div>
+          </div>
+          <div class="store" id="D9">
+            <div class="s-id">D9</div>
+            <div class="s-name">submissions<small>Uploads, Marks &amp; Feedback</small></div>
+          </div>
+          <div class="store" id="D10">
+            <div class="s-id">D10</div>
+            <div class="s-name">assessments<small>Exams &amp; Aptitude Questions</small></div>
+          </div>
+          <div class="store" id="D11">
+            <div class="s-id">D11</div>
+            <div class="s-name">assessment_results<small>Attempts, Grades &amp; Aptitude</small></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== BAND 3: LIVE SESSION & PTM ==================== -->
+      <div class="band">
+        <div class="col-entities">
+          <div class="entity provider" id="B3_T">Teacher<small>(Educator)</small></div>
+          <div class="entity user" id="B3_S">Student<small>(User)</small></div>
+          <div class="entity user" id="B3_Pa">Parent<small>(User)</small></div>
+          <div class="entity admin" id="B3_A">Admin</div>
+        </div>
+        <div></div>
+        <div class="col-process">
+          <div class="process" id="P3">
+            <div class="p-num">3.0</div>
+            <div class="p-name">Live Session &amp;<br>PTM / 1:1</div>
+          </div>
+        </div>
+        <div></div>
+        <div class="col-stores">
+          <div class="store" id="D5">
+            <div class="s-id">D5</div>
+            <div class="s-name">sessions<small>Live, Schedule, 1:1, PTM, Recordings</small></div>
+          </div>
+          <div class="store" id="D6">
+            <div class="s-id">D6</div>
+            <div class="s-name">webrtc_signals<small>Peers, Offers, Answers &amp; ICE</small></div>
+          </div>
+          <div class="store ref" id="D7_r3">
+            <div class="s-id">D7*</div>
+            <div class="s-name">attendance<small>Ref: Live Duration &amp; Attention Score</small></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- PAGE 2: PROCESSES 4.0, 5.0, 6.0                           -->
+  <!-- ========================================================= -->
+  <div class="sheet-page" id="page-2">
+    <div class="title-box">
+      <h1>EDUSYS – LEVEL 1 DATA FLOW DIAGRAM</h1>
+    </div>
+
+    <div class="stage has-top-stub" id="stage-2">
+      <svg class="wires" id="wires-2">
+        <defs>
+          <marker id="arr-end-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#111827" />
+          </marker>
+          <marker id="arr-start-2" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+            <path d="M 10 1 L 0 5 L 10 9 z" fill="#111827" />
+          </marker>
+          <marker id="p2p-end-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8" />
+          </marker>
+          <marker id="p2p-start-2" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 10 1 L 0 5 L 10 9 z" fill="#1d4ed8" />
+          </marker>
+        </defs>
+      </svg>
+      <div class="labels-layer" id="labels-2"></div>
+
+      <!-- ==================== BAND 4: COMMUNICATION & SUPPORT ==================== -->
+      <div class="band">
+        <div class="col-entities">
+          <div class="entity user" id="B4_S">Student<small>(User)</small></div>
+          <div class="entity provider" id="B4_T">Teacher<small>(Educator)</small></div>
+          <div class="entity admin" id="B4_A">Admin</div>
+          <div class="entity user" id="B4_Pa">Parent<small>(User)</small></div>
+        </div>
+        <div></div>
+        <div class="col-process">
+          <div class="process" id="P4">
+            <div class="p-num">4.0</div>
+            <div class="p-name">Communication<br>&amp; Support</div>
+          </div>
+        </div>
+        <div></div>
+        <div class="col-stores">
+          <div class="store" id="D12">
+            <div class="s-id">D12</div>
+            <div class="s-name">communications<small>Chat, Doubts, Forum, Notices, Notifs</small></div>
+          </div>
+          <div class="store" id="D13">
+            <div class="s-id">D13</div>
+            <div class="s-name">support_tickets<small>Complaints, Helpdesk &amp; Feedback</small></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== BAND 5: PAYMENT & PAYROLL ==================== -->
+      <div class="band">
+        <div class="col-entities">
+          <div class="entity admin" id="B5_A">Admin</div>
+          <div class="entity user" id="B5_S">Student<small>(User)</small></div>
+          <div class="entity user" id="B5_Pa">Parent<small>(User)</small></div>
+          <div class="entity provider" id="B5_T">Teacher<small>(Educator)</small></div>
+        </div>
+        <div></div>
+        <div class="col-process">
+          <div class="process" id="P5">
+            <div class="p-num">5.0</div>
+            <div class="p-name">Payment &amp;<br>Payroll</div>
+          </div>
+        </div>
+        <div></div>
+        <div class="col-stores">
+          <div class="store" id="D14">
+            <div class="s-id">D14</div>
+            <div class="s-name">finance_ledger<small>Fees, 70/30 Split, Salary &amp; Payouts</small></div>
+          </div>
+          <div class="store ref" id="D15_r5">
+            <div class="s-id">D15*</div>
+            <div class="s-name">app_settings<small>Ref: Monthly Auto-Billing Rules</small></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== BAND 6: AI / ML ANALYTICS ==================== -->
+      <div class="band">
+        <div class="col-entities">
+          <div class="entity user" id="B6_S">Student<small>(User)</small></div>
+          <div class="entity provider" id="B6_T">Teacher<small>(Educator)</small></div>
+          <div class="entity admin" id="B6_A">Admin</div>
+          <div class="entity user" id="B6_Pa">Parent<small>(User)</small></div>
+        </div>
+        <div></div>
+        <div class="col-process">
+          <div class="process" id="P6">
+            <div class="p-num">6.0</div>
+            <div class="p-name">AI / ML<br>Analytics</div>
+          </div>
+        </div>
+        <div></div>
+        <div class="col-stores">
+          <div class="store" id="D15">
+            <div class="s-id">D15</div>
+            <div class="s-name">app_settings<small>AI Provider, Model &amp; Prompt Config</small></div>
+          </div>
+          <div class="store ref" id="D1_r6">
+            <div class="s-id">D1*</div>
+            <div class="s-name">users<small>Ref: Student Profile &amp; ML Cache Write</small></div>
+          </div>
+          <div class="store ref" id="D7_r6">
+            <div class="s-id">D7*</div>
+            <div class="s-name">attendance<small>Ref: Attendance &amp; Attention Features</small></div>
+          </div>
+          <div class="store ref" id="D9_r6">
+            <div class="s-id">D9*</div>
+            <div class="s-name">submissions<small>Ref: Assignment Marks Feature</small></div>
+          </div>
+          <div class="store ref" id="D11_r6">
+            <div class="s-id">D11*</div>
+            <div class="s-name">assessment_results<small>Ref: Exam Score Feature</small></div>
+          </div>
+          <div class="store ref" id="D12_r6">
+            <div class="s-id">D12*</div>
+            <div class="s-name">communications<small>Ref: EduBot AI Chat Logs</small></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PAGE1_EDGES = [
+      // ---- BAND 1: 1.0 LOGIN & KYC ----
+      { side: 'L', from: 'B1_S', to: 'P1', dir: 'in', dyEnd: -10, dyProc: -72, idx: 0, label: 'Student Login / Reg Details' },
+      { side: 'L', from: 'B1_S', to: 'P1', dir: 'out', dyEnd: 10, dyProc: -64, idx: 1, label: 'Session Confirmation' },
+      { side: 'L', from: 'B1_T', to: 'P1', dir: 'in', dyEnd: -10, dyProc: -36, idx: 2, label: 'Teacher Auth & KYC Docs' },
+      { side: 'L', from: 'B1_T', to: 'P1', dir: 'out', dyEnd: 10, dyProc: -16, idx: 3, label: 'KYC Gate & Confirmation' },
+      { side: 'L', from: 'B1_A', to: 'P1', dir: 'in', dyEnd: -10, dyProc: 16, idx: 4, label: 'Admin Auth & KYC Approval' },
+      { side: 'L', from: 'B1_A', to: 'P1', dir: 'out', dyEnd: 10, dyProc: 36, idx: 5, label: 'Verification Queue' },
+      { side: 'L', from: 'B1_Pa', to: 'P1', dir: 'in', dyEnd: -10, dyProc: 64, idx: 6, label: 'Parent & Child Credentials' },
+      { side: 'L', from: 'B1_Pa', to: 'P1', dir: 'out', dyEnd: 10, dyProc: 72, idx: 7, label: 'Linked Child Confirmation' },
+      { side: 'R', from: 'P1', to: 'D1', dir: 'both', dyProc: -26, dyEnd: 0, idx: 0, label: 'User, Role & KYC Data' },
+      { side: 'R', from: 'P1', to: 'D2', dir: 'both', dyProc: 26, dyEnd: 0, idx: 1, label: 'Parent-Student Links' },
+
+      // ---- BAND 2: 2.0 ACADEMICS & ENROLLMENTS ----
+      { side: 'L', from: 'B2_S', to: 'P2', dir: 'in', dyEnd: -10, dyProc: -72, idx: 0, label: 'Join Req, Submissions & Exam Answers' },
+      { side: 'L', from: 'B2_S', to: 'P2', dir: 'out', dyEnd: 10, dyProc: -64, idx: 1, label: 'Batches, Materials, Marks & Results' },
+      { side: 'L', from: 'B2_T', to: 'P2', dir: 'in', dyEnd: -10, dyProc: -36, idx: 2, label: 'Batches, Tasks, Exams & Grades' },
+      { side: 'L', from: 'B2_T', to: 'P2', dir: 'out', dyEnd: 10, dyProc: -16, idx: 3, label: 'Requests, Submissions & Attempts' },
+      { side: 'L', from: 'B2_A', to: 'P2', dir: 'in', dyEnd: -10, dyProc: 16, idx: 4, label: 'Batch Setup & Teacher Attendance' },
+      { side: 'L', from: 'B2_A', to: 'P2', dir: 'out', dyEnd: 10, dyProc: 36, idx: 5, label: 'Enrollment & Exam Reports' },
+      { side: 'L', from: 'B2_Pa', to: 'P2', dir: 'out', dyEnd: 0, dyProc: 70, idx: 6, label: 'Child Attendance, Tasks & Results' },
+      { side: 'R', from: 'P2', to: 'D3', dir: 'both', dyProc: -70, dyEnd: 0, idx: 0, fan: 0, label: 'Batch & Package Details' },
+      { side: 'R', from: 'P2', to: 'D4', dir: 'both', dyProc: -61, dyEnd: 0, idx: 1, fan: 1, label: 'Enrollment & Join Requests' },
+      { side: 'R', from: 'P2', to: 'D7', dir: 'both', dyProc: -52, dyEnd: 0, idx: 2, fan: 0, label: 'Attendance Records' },
+      { side: 'R', from: 'P2', to: 'D8', dir: 'both', dyProc: 0, dyEnd: 0, idx: 3, fan: 0, label: 'Materials & Assignments' },
+      { side: 'R', from: 'P2', to: 'D9', dir: 'both', dyProc: 52, dyEnd: 0, idx: 4, fan: 0, label: 'Submissions & Marks' },
+      { side: 'R', from: 'P2', to: 'D10', dir: 'both', dyProc: 61, dyEnd: 0, idx: 5, fan: 1, label: 'Exam & Aptitude Questions' },
+      { side: 'R', from: 'P2', to: 'D11', dir: 'both', dyProc: 70, dyEnd: 0, idx: 6, fan: 0, label: 'Exam & Aptitude Results' },
+
+      // ---- BAND 3: 3.0 LIVE SESSION & PTM / 1:1 ----
+      { side: 'L', from: 'B3_T', to: 'P3', dir: 'in', dyEnd: 0, dyProc: -68, idx: 0, label: 'Schedule/Start Class, PTM & Recordings' },
+      { side: 'L', from: 'B3_S', to: 'P3', dir: 'in', dyEnd: -10, dyProc: -36, idx: 2, label: 'Join Room, 1:1 Booking & Attention' },
+      { side: 'L', from: 'B3_S', to: 'P3', dir: 'out', dyEnd: 10, dyProc: -16, idx: 3, label: 'Live Stream & Class Recordings' },
+      { side: 'L', from: 'B3_Pa', to: 'P3', dir: 'in', dyEnd: -10, dyProc: 16, idx: 4, label: 'PTM Request & Call Signals' },
+      { side: 'L', from: 'B3_Pa', to: 'P3', dir: 'out', dyEnd: 10, dyProc: 36, idx: 5, label: 'PTM Status & Child Recordings' },
+      { side: 'L', from: 'B3_A', to: 'P3', dir: 'out', dyEnd: 0, dyProc: 70, idx: 6, label: 'Live Class & Recording Reports' },
+      { side: 'R', from: 'P3', to: 'D5', dir: 'both', dyProc: -52, dyEnd: 0, idx: 0, label: 'Session Schedule & Recordings' },
+      { side: 'R', from: 'P3', to: 'D6', dir: 'both', dyProc: 0, dyEnd: 0, idx: 1, label: 'WebRTC Peers & Signals' },
+      { side: 'R', from: 'P3', to: 'D7_r3', dir: 'in', dyProc: 52, dyEnd: 0, idx: 2, label: 'Live & Attention Sync' },
+    ];
+
+    const PAGE2_EDGES = [
+      // ---- BAND 4: 4.0 COMMUNICATION & SUPPORT ----
+      { side: 'L', from: 'B4_S', to: 'P4', dir: 'both', dyEnd: -10, dyProc: -72, idx: 0, label: 'Chat, Doubts & Forum Posts' },
+      { side: 'L', from: 'B4_S', to: 'P4', dir: 'in', dyEnd: 10, dyProc: -64, idx: 1, label: 'Complaints, Tickets & Feedback' },
+      { side: 'L', from: 'B4_T', to: 'P4', dir: 'both', dyEnd: -10, dyProc: -36, idx: 2, label: 'Chat, Doubt Replies & Notices' },
+      { side: 'L', from: 'B4_T', to: 'P4', dir: 'in', dyEnd: 10, dyProc: -16, idx: 3, label: 'Complaints & Feedback' },
+      { side: 'L', from: 'B4_A', to: 'P4', dir: 'in', dyEnd: -10, dyProc: 16, idx: 4, label: 'Notices & Ticket Responses' },
+      { side: 'L', from: 'B4_A', to: 'P4', dir: 'out', dyEnd: 10, dyProc: 36, idx: 5, label: 'Complaints, Tickets & Reviews' },
+      { side: 'L', from: 'B4_Pa', to: 'P4', dir: 'both', dyEnd: 0, dyProc: 70, idx: 6, label: 'Teacher Chat, Alerts & Complaints' },
+      { side: 'R', from: 'P4', to: 'D12', dir: 'both', dyProc: -26, dyEnd: 0, idx: 0, label: 'Messages, Notices & Alerts' },
+      { side: 'R', from: 'P4', to: 'D13', dir: 'both', dyProc: 26, dyEnd: 0, idx: 1, label: 'Tickets, Complaints & Ratings' },
+
+      // ---- BAND 5: 5.0 PAYMENT & PAYROLL ----
+      { side: 'L', from: 'B5_A', to: 'P5', dir: 'in', dyEnd: -10, dyProc: -72, idx: 0, label: 'Fee Campaigns & Salary Approvals' },
+      { side: 'L', from: 'B5_A', to: 'P5', dir: 'out', dyEnd: 10, dyProc: -64, idx: 1, label: '30% Admin Share & Fee Reports' },
+      { side: 'L', from: 'B5_S', to: 'P5', dir: 'in', dyEnd: -10, dyProc: -36, idx: 2, label: 'Fee Payment Details' },
+      { side: 'L', from: 'B5_S', to: 'P5', dir: 'out', dyEnd: 10, dyProc: -16, idx: 3, label: 'Fee Dues & Invoices' },
+      { side: 'L', from: 'B5_Pa', to: 'P5', dir: 'in', dyEnd: -10, dyProc: 16, idx: 4, label: 'Child Fee Payment' },
+      { side: 'L', from: 'B5_Pa', to: 'P5', dir: 'out', dyEnd: 10, dyProc: 36, idx: 5, label: 'Pending Fees & Receipts' },
+      { side: 'L', from: 'B5_T', to: 'P5', dir: 'in', dyEnd: -10, dyProc: 64, idx: 6, label: 'Advance & Payout Requests' },
+      { side: 'L', from: 'B5_T', to: 'P5', dir: 'out', dyEnd: 10, dyProc: 72, idx: 7, label: '70% Salary Credits & History' },
+      { side: 'R', from: 'P5', to: 'D14', dir: 'both', dyProc: -26, dyEnd: 0, idx: 0, label: 'Fees, 70/30 Split & Salary Data' },
+      { side: 'R', from: 'P5', to: 'D15_r5', dir: 'both', dyProc: 26, dyEnd: 0, idx: 1, label: 'Auto-Billing Settings' },
+
+      // ---- BAND 6: 6.0 AI / ML ANALYTICS ----
+      { side: 'L', from: 'B6_S', to: 'P6', dir: 'both', dyEnd: 0, dyProc: -70, idx: 0, label: 'EduBot Chat & ML Insights' },
+      { side: 'L', from: 'B6_T', to: 'P6', dir: 'both', dyEnd: 0, dyProc: -26, idx: 1, label: 'OCR Analysis & ML Reports' },
+      { side: 'L', from: 'B6_A', to: 'P6', dir: 'in', dyEnd: -10, dyProc: 16, idx: 2, label: 'AI Provider Config' },
+      { side: 'L', from: 'B6_A', to: 'P6', dir: 'out', dyEnd: 10, dyProc: 36, idx: 3, label: 'AI Chat Logs & Risk Predictions' },
+      { side: 'L', from: 'B6_Pa', to: 'P6', dir: 'out', dyEnd: 0, dyProc: 70, idx: 4, label: 'Child AI Performance Insights' },
+      { side: 'R', from: 'P6', to: 'D15', dir: 'both', dyProc: -68, dyEnd: 0, idx: 0, fan: 0, label: 'AI Config & Prompts' },
+      { side: 'R', from: 'P6', to: 'D1_r6', dir: 'both', dyProc: -52, dyEnd: 0, idx: 1, fan: 1, label: 'Student Profile & ML Cache' },
+      { side: 'R', from: 'P6', to: 'D7_r6', dir: 'out', dyProc: -26, dyEnd: 0, idx: 2, fan: 0, label: 'Attendance & Attention %' },
+      { side: 'R', from: 'P6', to: 'D9_r6', dir: 'out', dyProc: 26, dyEnd: 0, idx: 3, fan: 0, label: 'Assignment Marks' },
+      { side: 'R', from: 'P6', to: 'D11_r6', dir: 'out', dyProc: 52, dyEnd: 0, idx: 4, fan: 1, label: 'Exam Score %' },
+      { side: 'R', from: 'P6', to: 'D12_r6', dir: 'in', dyProc: 68, dyEnd: 0, idx: 5, fan: 0, label: 'EduBot Chat Logs' },
+    ];
+
+    function circlePointLocal(box, dy, rightSide) {
+      const cx = box.left + box.width / 2;
+      const cy = box.top + box.height / 2;
+      const r = box.width / 2;
+      const clamped = Math.max(-r * 0.85, Math.min(r * 0.85, dy));
+      const dx = Math.sqrt(Math.max(0, r * r - clamped * clamped));
+      return { x: rightSide ? cx + dx : cx - dx, y: cy + clamped };
+    }
+
+    function drawStage(stageId, wiresId, labelsId, suffix, edges, p2pFn) {
+      const stage = document.getElementById(stageId);
+      const svg = document.getElementById(wiresId);
+      const labels = document.getElementById(labelsId);
+      if (!stage || !svg || !labels) return;
+
+      svg.querySelectorAll('path.wire').forEach(p => p.remove());
+      labels.innerHTML = '';
+
+      const sRect = stage.getBoundingClientRect();
+      if (sRect.width === 0) return;
+      const scale = (stage.offsetWidth > 0) ? (sRect.width / stage.offsetWidth) : 1;
+      const stW = stage.offsetWidth || (sRect.width / scale);
+      const stH = stage.offsetHeight || (sRect.height / scale);
+      svg.setAttribute('viewBox', `0 0 ${stW} ${stH}`);
+
+      function boxOf(id) {
+        const el = document.getElementById(id);
+        if (!el) return null;
+        const rc = el.getBoundingClientRect();
+        return {
+          left: (rc.left - sRect.left) / scale,
+          right: (rc.right - sRect.left) / scale,
+          top: (rc.top - sRect.top) / scale,
+          bottom: (rc.bottom - sRect.top) / scale,
+          width: rc.width / scale,
+          height: rc.height / scale,
+          cx: (rc.left - sRect.left + rc.width / 2) / scale,
+          cy: (rc.top - sRect.top + rc.height / 2) / scale,
+          r: (rc.width / 2) / scale
+        };
+      }
+
+      edges.forEach(edge => {
+        const rA = boxOf(edge.from);
+        const rB = boxOf(edge.to);
+        if (!rA || !rB) return;
+
+        let x1, y1, x2, y2, elbowX, labelX, labelY;
+
+        if (edge.side === 'L') {
+          x1 = rA.right;
+          y1 = rA.top + rA.height / 2 + edge.dyEnd;
+          const maxStraight = rB.r * 0.78;
+          const targetDy = (Math.abs(y1 - rB.cy) <= maxStraight) ? (y1 - rB.cy) : edge.dyProc;
+          const pt = circlePointLocal(rB, targetDy, false);
+          x2 = pt.x;
+          y2 = pt.y;
+          elbowX = rB.left - 18 - (edge.idx % 2) * 8;
+          labelX = (x1 + Math.min(elbowX, rB.left - 34)) / 2;
+          labelY = y1;
+        } else {
+          const maxStraight = rA.r * 0.78;
+          y2 = rB.top + rB.height / 2 + edge.dyEnd;
+          const targetDy = (Math.abs(y2 - rA.cy) <= maxStraight) ? (y2 - rA.cy) : edge.dyProc;
+          const pt = circlePointLocal(rA, targetDy, true);
+          x1 = pt.x;
+          y1 = pt.y;
+          x2 = rB.left;
+          const fanOffset = (typeof edge.fan === 'number') ? edge.fan : 0;
+          elbowX = rA.right + 18 + fanOffset * 12;
+          labelX = (Math.max(elbowX, rA.right + 42) + x2) / 2;
+          labelY = y2;
+        }
+
+        const d = Math.abs(y1 - y2) < 1.5
+          ? `M ${x1} ${y1} L ${x2} ${y1}`
+          : `M ${x1} ${y1} L ${elbowX} ${y1} L ${elbowX} ${y2} L ${x2} ${y2}`;
+
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('class', 'wire');
+        path.setAttribute('d', d);
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', '#111827');
+        path.setAttribute('stroke-width', '1.3');
+        if (edge.dir === 'in' || edge.dir === 'both') path.setAttribute('marker-end', `url(#arr-end-${suffix})`);
+        if (edge.dir === 'out' || edge.dir === 'both') path.setAttribute('marker-start', `url(#arr-start-${suffix})`);
+        svg.appendChild(path);
+
+        const lbl = document.createElement('div');
+        lbl.className = 'edge-label';
+        lbl.textContent = edge.label;
+        lbl.style.left = `${labelX}px`;
+        lbl.style.top = `${labelY}px`;
+        labels.appendChild(lbl);
+      });
+
+      function addP2P(d, dir, lx, ly, label, isStub) {
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('class', 'wire');
+        path.setAttribute('d', d);
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', '#1d4ed8');
+        path.setAttribute('stroke-width', '1.75');
+        if (dir === 'in' || dir === 'both') path.setAttribute('marker-end', `url(#p2p-end-${suffix})`);
+        if (dir === 'both') path.setAttribute('marker-start', `url(#p2p-start-${suffix})`);
+        svg.appendChild(path);
+
+        const lbl = document.createElement('div');
+        lbl.className = isStub ? 'stub-badge' : 'edge-label';
+        if (!isStub) {
+          lbl.style.color = '#1e3a8a';
+          lbl.style.border = '1px solid #bfdbfe';
+          lbl.style.background = '#eff6ff';
+        }
+        lbl.textContent = label;
+        lbl.style.left = `${lx}px`;
+        lbl.style.top = `${ly}px`;
+        labels.appendChild(lbl);
+      }
+
+      p2pFn(boxOf, addP2P, stH);
+    }
+
+    function drawAllDFDs() {
+      // Page 1 direct process-to-process connections (1.0 -> 2.0, 1.0 -> 3.0, 2.0 <-> 3.0, and 3.0 -> 4.0 continuation)
+      drawStage('stage-1', 'wires-1', 'labels-1', '1', PAGE1_EDGES, (boxOf, addP2P) => {
+        const P1 = boxOf('P1'), P2 = boxOf('P2'), P3 = boxOf('P3');
+        if (!P1 || !P2 || !P3) return;
+
+        // 1.0 -> 2.0 (center spine)
+        addP2P(`M ${P1.cx} ${P1.bottom} L ${P1.cx} ${P2.top}`, 'in', P1.cx, (P1.bottom + P2.top) / 2, 'Verified Role & KYC Status', false);
+
+        // 2.0 <-> 3.0 (center spine)
+        addP2P(`M ${P2.cx} ${P2.bottom} L ${P2.cx} ${P3.top}`, 'both', P2.cx, (P2.bottom + P3.top) / 2, 'Batch Rosters ⇄ Attendance Sync', false);
+
+        // 1.0 -> 3.0 (left shoulder rail)
+        const rail13 = P2.left - 62;
+        const p1L = circlePointLocal(P1, 36, false);
+        const p3L = circlePointLocal(P3, -44, false);
+        addP2P(`M ${p1L.x} ${p1L.y} L ${rail13} ${p1L.y} L ${rail13} ${p3L.y} L ${p3L.x} ${p3L.y}`, 'in', rail13 - 26, (P1.bottom + P2.top) / 2, 'Host KYC & Session', false);
+
+        // Continuous vertical flow continuing straight down to Page 2 (3.0 -> 4.0)
+        const botEnd = P3.bottom + 42;
+        addP2P(`M ${P3.cx} ${P3.bottom} L ${P3.cx} ${botEnd}`, 'in', P3.cx, (P3.bottom + botEnd) / 2, 'Live Doubts & PTM Alerts (→ 4.0)', false);
+      });
+
+      // Page 2 direct process-to-process connections (3.0 -> 4.0 continuation, 5.0 -> 4.0, 5.0 <-> 6.0, 6.0 -> 4.0)
+      drawStage('stage-2', 'wires-2', 'labels-2', '2', PAGE2_EDGES, (boxOf, addP2P) => {
+        const P4 = boxOf('P4'), P5 = boxOf('P5'), P6 = boxOf('P6');
+        if (!P4 || !P5 || !P6) return;
+
+        // Continuous vertical flow entering from Page 1 (3.0 -> 4.0)
+        const topStart = Math.max(4, P4.top - 42);
+        addP2P(`M ${P4.cx} ${topStart} L ${P4.cx} ${P4.top}`, 'in', P4.cx, (topStart + P4.top) / 2, 'Live Doubts & PTM Alerts (3.0 →)', false);
+
+        // 5.0 -> 4.0 (center spine)
+        addP2P(`M ${P5.cx} ${P5.top} L ${P5.cx} ${P4.bottom}`, 'in', P5.cx, (P4.bottom + P5.top) / 2, 'Fee Due, Receipt & Payout Alerts', false);
+
+        // 5.0 <-> 6.0 (center spine)
+        addP2P(`M ${P5.cx} ${P5.bottom} L ${P5.cx} ${P6.top}`, 'both', P5.cx, (P5.bottom + P6.top) / 2, 'Fee Status ⇄ EduBot AI Context', false);
+
+        // 6.0 -> 4.0 (left shoulder rail)
+        const railL = P6.left - 72;
+        const p6L = circlePointLocal(P6, -36, false);
+        const p4L = circlePointLocal(P4, 48, false);
+        addP2P(`M ${p6L.x} ${p6L.y} L ${railL} ${p6L.y} L ${railL} ${p4L.y} L ${p4L.x} ${p4L.y}`, 'in', railL - 36, (P4.bottom + P5.top) / 2, 'High-Risk ML Alerts', false);
+      });
+    }
+
+    function printPages(mode) {
+      document.body.classList.remove('print-only-1', 'print-only-2');
+      if (mode === '1') document.body.classList.add('print-only-1');
+      if (mode === '2') document.body.classList.add('print-only-2');
+      drawAllDFDs();
+      window.print();
+      setTimeout(() => {
+        document.body.classList.remove('print-only-1', 'print-only-2');
+        drawAllDFDs();
+      }, 300);
+    }
+
+    window.addEventListener('load', drawAllDFDs);
+    window.addEventListener('resize', drawAllDFDs);
+    window.addEventListener('beforeprint', drawAllDFDs);
+    if (window.matchMedia) {
+      window.matchMedia('print').addEventListener('change', drawAllDFDs);
+    }
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawAllDFDs);
+  </script>
+</body>
+
+</html>

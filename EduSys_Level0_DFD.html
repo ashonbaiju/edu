@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EduSys – Level 0 Data Flow Diagram</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Segoe UI", Inter, Arial, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 20px 24px 36px;
+    }
+
+    .toolbar {
+      width: 1440px;
+      margin: 0 auto 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 10px 16px;
+    }
+
+    .hint {
+      font-size: 12px;
+      font-weight: 600;
+      color: #334155;
+    }
+
+    .btn-print {
+      background: #1e293b;
+      color: #fff;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-print:hover {
+      opacity: 0.9;
+    }
+
+    .sheet-page {
+      width: 1440px;
+      min-width: 1440px;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 24px 20px 36px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+    }
+
+    /* Single-line Heading */
+    .title-box {
+      margin: 0 auto 36px;
+      padding: 2px 0;
+      text-align: center;
+    }
+
+    .title-box h1 {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      color: #0f172a;
+    }
+
+    /* Stage */
+    .stage {
+      position: relative;
+      padding: 16px 0;
+    }
+
+    svg.wires {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      overflow: visible;
+      z-index: 1;
+    }
+
+    .labels-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .edge-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: #ffffff;
+      padding: 2px 7px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #111827;
+      white-space: nowrap;
+      line-height: 1.25;
+      border-radius: 3px;
+    }
+
+    /* Symmetric Level 0 Context Grid */
+    .band {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: 185px 1fr 226px 1fr 185px;
+      align-items: center;
+      padding: 10px 12px;
+    }
+
+    .col-entities {
+      display: flex;
+      flex-direction: column;
+      gap: 36px;
+      margin-top: 22px;
+    }
+
+    .col-process {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    /* External Entity Boxes (>= 12px) */
+    .entity {
+      height: 56px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1.8px solid #334155;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      font-size: 13.5px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    .entity small {
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0.88;
+    }
+
+    .entity.user {
+      background: #e8dcf8;
+      border-color: #6d28d9;
+      color: #1e1b4b;
+    }
+
+    .entity.provider {
+      background: #dff2e1;
+      border-color: #2e7d32;
+      color: #14532d;
+    }
+
+    .entity.admin {
+      background: #fef3c7;
+      border-color: #b45309;
+      color: #78350f;
+    }
+
+    /* Central 0.0 System Process Circle */
+    .process {
+      width: 222px;
+      height: 222px;
+      border-radius: 50%;
+      background: #dbeafe;
+      border: 2.2px solid #1e3a8a;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      text-align: center;
+    }
+
+    .process .p-num {
+      padding: 13px 0 6px;
+      font-size: 14px;
+      font-weight: 800;
+      color: #1e3a8a;
+      border-bottom: 1.8px solid #1e3a8a;
+    }
+
+    .process .p-name {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 16px 16px;
+      font-size: 14px;
+      font-weight: 800;
+      line-height: 1.3;
+      color: #0f172a;
+    }
+
+    @media print {
+      @page {
+        size: A3 landscape;
+        margin: 8mm;
+      }
+
+      body {
+        background: #ffffff;
+        padding: 0;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      .sheet-page {
+        width: 1440px;
+        min-width: 1440px;
+        margin: 0 auto;
+        padding: 12px 10px;
+        border: none;
+        border-radius: 0;
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="toolbar no-print">
+    <div class="hint">Level 0 Context Diagram &bull; Matching Level 1 Style (&ge; 12px at 1:1 A3 Landscape scale)</div>
+    <button class="btn-print" onclick="drawLevel0DFD(); window.print();">Print / Save as PDF</button>
+  </div>
+
+  <div class="sheet-page">
+    <div class="title-box">
+      <h1>EDUSYS – LEVEL 0 DATA FLOW DIAGRAM</h1>
+    </div>
+
+    <div class="stage" id="stage-0">
+      <svg class="wires" id="wires-0">
+        <defs>
+          <marker id="arr-end" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#111827" />
+          </marker>
+          <marker id="arr-start" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 10 1 L 0 5 L 10 9 z" fill="#111827" />
+          </marker>
+        </defs>
+      </svg>
+      <div class="labels-layer" id="labels-0"></div>
+
+      <div class="band">
+        <!-- Left External Entities -->
+        <div class="col-entities">
+          <div class="entity user" id="E_STUDENT">Student<small>(User)</small></div>
+          <div class="entity provider" id="E_TEACHER">Teacher<small>(Educator)</small></div>
+        </div>
+
+        <div></div>
+
+        <!-- Central System Process 0.0 -->
+        <div class="col-process">
+          <div class="process" id="P0">
+            <div class="p-num">0.0</div>
+            <div class="p-name">EduSys Smart Tuition<br>&amp; Learning Management<br>System</div>
+          </div>
+        </div>
+
+        <div></div>
+
+        <!-- Right External Entities -->
+        <div class="col-entities">
+          <div class="entity admin" id="E_ADMIN">Admin</div>
+          <div class="entity user" id="E_PARENT">Parent<small>(User)</small></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const LEVEL0_EDGES = [
+      // Student <-> 0.0 (Left Upper)
+      { side: 'L', entity: 'E_STUDENT', proc: 'P0', dir: 'in', dyEnd: -13, label: 'Login, Batch Join, Submissions, Exams & Fee Pay' },
+      { side: 'L', entity: 'E_STUDENT', proc: 'P0', dir: 'out', dyEnd: 13, label: 'Session Confirm, Live Class, Marks, Invoices & ML Insights' },
+
+      // Teacher <-> 0.0 (Left Lower)
+      { side: 'L', entity: 'E_TEACHER', proc: 'P0', dir: 'in', dyEnd: -13, label: 'KYC Docs, Batches, Tasks, Live Stream & Payout Req' },
+      { side: 'L', entity: 'E_TEACHER', proc: 'P0', dir: 'out', dyEnd: 13, label: 'KYC Status, Submissions, OCR Reports & Salary' },
+
+      // Admin <-> 0.0 (Right Upper)
+      { side: 'R', entity: 'E_ADMIN', proc: 'P0', dir: 'in', dyEnd: -13, label: 'KYC Approval, Batch/Fee Rules, Notices & AI Config' },
+      { side: 'R', entity: 'E_ADMIN', proc: 'P0', dir: 'out', dyEnd: 13, label: 'Enrollments, Finance Reports, Tickets & ML Risk' },
+
+      // Parent <-> 0.0 (Right Lower)
+      { side: 'R', entity: 'E_PARENT', proc: 'P0', dir: 'in', dyEnd: -13, label: 'Login, Child Link, PTM Req, Complaints & Fee Pay' },
+      { side: 'R', entity: 'E_PARENT', proc: 'P0', dir: 'out', dyEnd: 13, label: 'Attendance, Scores, AI Insights & Fee Receipts' },
+    ];
+
+    function circleEdgeX(procBox, yLine, rightSide) {
+      const dy = yLine - procBox.cy;
+      const clamped = Math.max(-procBox.r * 0.85, Math.min(procBox.r * 0.85, dy));
+      const dx = Math.sqrt(Math.max(0, procBox.r * procBox.r - clamped * clamped));
+      return { x: rightSide ? procBox.cx + dx : procBox.cx - dx, y: procBox.cy + clamped };
+    }
+
+    function drawLevel0DFD() {
+      const stage = document.getElementById('stage-0');
+      const svg = document.getElementById('wires-0');
+      const labels = document.getElementById('labels-0');
+      if (!stage || !svg || !labels) return;
+
+      svg.querySelectorAll('path.wire').forEach(p => p.remove());
+      labels.innerHTML = '';
+
+      const sRect = stage.getBoundingClientRect();
+      if (sRect.width === 0) return;
+      const scale = (stage.offsetWidth > 0) ? (sRect.width / stage.offsetWidth) : 1;
+      const stW = stage.offsetWidth || (sRect.width / scale);
+      const stH = stage.offsetHeight || (sRect.height / scale);
+      svg.setAttribute('viewBox', `0 0 ${stW} ${stH}`);
+
+      function boxOf(id) {
+        const el = document.getElementById(id);
+        if (!el) return null;
+        const rc = el.getBoundingClientRect();
+        return {
+          left: (rc.left - sRect.left) / scale,
+          right: (rc.right - sRect.left) / scale,
+          top: (rc.top - sRect.top) / scale,
+          bottom: (rc.bottom - sRect.top) / scale,
+          width: rc.width / scale,
+          height: rc.height / scale,
+          cx: (rc.left - sRect.left + rc.width / 2) / scale,
+          cy: (rc.top - sRect.top + rc.height / 2) / scale,
+          r: (rc.width / 2) / scale
+        };
+      }
+
+      const procBox = boxOf('P0');
+      if (!procBox) return;
+
+      LEVEL0_EDGES.forEach(edge => {
+        const entBox = boxOf(edge.entity);
+        if (!entBox) return;
+
+        const yLine = entBox.cy + edge.dyEnd;
+        const isLeft = edge.side === 'L';
+        const pt = circleEdgeX(procBox, yLine, !isLeft);
+
+        let x1, x2, labelX;
+        if (isLeft) {
+          x1 = entBox.right;
+          x2 = pt.x;
+          labelX = (x1 + procBox.left) / 2;
+        } else {
+          x1 = entBox.left;
+          x2 = pt.x;
+          labelX = (procBox.right + x1) / 2;
+        }
+
+        // Draw straight horizontal wire in exact flow direction (in: Entity -> 0.0, out: 0.0 -> Entity)
+        const d = edge.dir === 'in'
+          ? `M ${x1} ${yLine} L ${x2} ${pt.y}`
+          : `M ${x2} ${pt.y} L ${x1} ${yLine}`;
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('class', 'wire');
+        path.setAttribute('d', d);
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', '#111827');
+        path.setAttribute('stroke-width', '1.4');
+        path.setAttribute('marker-end', 'url(#arr-end)');
+        svg.appendChild(path);
+
+        const lbl = document.createElement('div');
+        lbl.className = 'edge-label';
+        lbl.textContent = edge.label;
+        lbl.style.left = `${labelX}px`;
+        lbl.style.top = `${yLine}px`;
+        labels.appendChild(lbl);
+      });
+    }
+
+    window.addEventListener('load', drawLevel0DFD);
+    window.addEventListener('resize', drawLevel0DFD);
+    window.addEventListener('beforeprint', drawLevel0DFD);
+    if (window.matchMedia) {
+      window.matchMedia('print').addEventListener('change', drawLevel0DFD);
+    }
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawLevel0DFD);
+  </script>
+</body>
+
+</html>

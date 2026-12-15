@@ -8,6 +8,10 @@ $sid = $student['id'];
 
 $msg = '';
 
+if (!empty($studentFeeStatus['is_restricted'])) {
+    renderStudentFeeLockedPageAndExit($studentFeeStatus, '1:1 Session Booking');
+}
+
 // Ensure session_bookings table exists
 $conn->query("
     CREATE TABLE IF NOT EXISTS `session_bookings` (
@@ -81,6 +85,7 @@ $bookings = $conn->query("
 </div>
 
 <?= $msg ?>
+<?php if (!empty($studentFeeStatus)) echo renderStudentFeeAccessBanner($studentFeeStatus, false); ?>
 
 <div class="table-card">
     <div class="table-header"><h3>My Sessions</h3></div>

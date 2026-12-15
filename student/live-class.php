@@ -10,6 +10,10 @@ $uid = $_SESSION['user_id'];
 $sid = $conn->query("SELECT id FROM students WHERE user_id=$uid")->fetch_assoc()['id'] ?? 0;
 $msg = '';
 
+if (!empty($studentFeeStatus['is_restricted'])) {
+    renderStudentFeeLockedPageAndExit($studentFeeStatus, 'Live Classes');
+}
+
 // Tab
 $tab = $_GET['tab'] ?? 'upcoming';
 
@@ -59,6 +63,7 @@ $past_classes = $conn->query("
 </div>
 
 <?= $msg ?>
+<?php if (!empty($studentFeeStatus)) echo renderStudentFeeAccessBanner($studentFeeStatus, false); ?>
 
 <!-- Tabs -->
 <div style="display:flex;gap:10px;margin-bottom:20px;">

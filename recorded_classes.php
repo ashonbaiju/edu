@@ -10,6 +10,10 @@ $uid  = $_SESSION['user_id'];
 $role = $_SESSION['role'];
 $filter_class = (int)($_GET['class_id'] ?? 0);
 
+if ($role === 'student' && !empty($studentFeeStatus['is_restricted'])) {
+    renderStudentFeeLockedPageAndExit($studentFeeStatus, 'Recorded Classes');
+}
+
 if ($role === 'teacher') {
     $tid = $conn->query("SELECT id FROM teachers WHERE user_id=$uid")->fetch_assoc()['id'] ?? 0;
     $sql = "
@@ -93,6 +97,7 @@ if ($recordings && $recordings->num_rows > 0) {
 <div class="page-header">
     <div><h1>Recorded Classes</h1><p>Watch recorded live sessions from your classes</p></div>
 </div>
+<?php if ($role === 'student' && !empty($studentFeeStatus)) echo renderStudentFeeAccessBanner($studentFeeStatus, false); ?>
 
 <?php if (empty($classes)): ?>
 <div class="table-card" style="text-align:center;padding:50px;">

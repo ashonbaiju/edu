@@ -53,6 +53,12 @@ if ($role === 'student') {
             die("<script>alert('You are not enrolled in this class batch.');history.back();</script>");
         }
     }
+
+    require_once __DIR__ . '/includes/fee_revenue_helper.php';
+    $feeStatus = getStudentFeeRestrictionStatus($conn, (int)$uid, $bid > 0 ? $bid : null);
+    if (!empty($feeStatus['is_restricted'])) {
+        renderStandaloneFeeLockPageAndExit($feeStatus, 'Live Class Access Restricted', BASE_URL . 'student/live-class.php');
+    }
 }
 
 // Teachers can only run their own classes

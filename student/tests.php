@@ -6,6 +6,10 @@ $student = $conn->query("SELECT s.id FROM students s WHERE s.user_id=$uid")->fet
 $sid     = $student['id'];
 $msg     = '';
 
+if (!empty($studentFeeStatus['is_restricted'])) {
+    renderStudentFeeLockedPageAndExit($studentFeeStatus, 'Exams');
+}
+
 // Ensure exam readiness & question type columns exist
 ensureExamSchema($conn);
 
@@ -119,6 +123,7 @@ $tests = $conn->query("
 ");
 ?>
 <div class="page-header"><div><h1>Exams</h1><p>Take online exams and track your performance</p></div></div>
+<?php if (!empty($studentFeeStatus)) echo renderStudentFeeAccessBanner($studentFeeStatus, false); ?>
 <?= $msg ?>
 
 <?php if ($view_exam):

@@ -1,0 +1,1167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EduSys – Level 2 Data Flow Diagrams</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI", Inter, Arial, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 16px 20px 36px;
+    }
+
+    .toolbar {
+      width: 1440px;
+      margin: 0 auto 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 10px 16px;
+    }
+    .hint { font-size: 12px; font-weight: 600; color: #334155; }
+    .btn-group { display: flex; gap: 6px; flex-wrap: wrap; }
+    .btn-print {
+      background: #1e293b; color: #fff; border: none;
+      padding: 7px 12px; border-radius: 6px;
+      font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .btn-print.secondary { background: #0f766e; }
+    .btn-print:hover { opacity: 0.9; }
+
+    .sheet-page {
+      width: 1440px;
+      min-width: 1440px;
+      margin: 0 auto 24px;
+      background: #ffffff;
+      padding: 12px 16px 16px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+    }
+
+    .title-box {
+      margin: 0 auto 8px;
+      padding: 2px 0;
+      text-align: center;
+    }
+    .title-box h1 {
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: 0.45px;
+      color: #0f172a;
+      white-space: nowrap;
+    }
+
+    /* 3-Column Shared Layout: Left Entities | Center Processes | Right Data Stores */
+    .stage {
+      position: relative;
+      display: grid;
+      grid-template-columns: 148px 1fr 148px 1fr 272px;
+      align-items: stretch;
+      width: 100%;
+      min-height: 780px;
+    }
+
+    .stage.dense-5 {
+      min-height: 890px;
+      grid-template-columns: 148px 1fr 134px 1fr 272px;
+    }
+    .stage.dense-6 {
+      min-height: 960px;
+      grid-template-columns: 148px 1fr 120px 1fr 272px;
+    }
+
+    svg.wires {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      overflow: visible;
+      z-index: 1;
+    }
+
+    .labels-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    /* Left Shared Entities Column */
+    .col-entities {
+      grid-column: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-around;
+      align-items: stretch;
+      padding: 14px 0;
+      z-index: 2;
+    }
+
+    .entity {
+      width: 148px;
+      min-height: 86px;
+      border: 2px solid;
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 14px;
+      line-height: 1.2;
+      text-align: center;
+      padding: 6px 8px;
+      background: #ffffff;
+    }
+    .stage.dense-5 .entity,
+    .stage.dense-6 .entity {
+      min-height: 104px;
+    }
+    .entity small {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+      margin-top: 2px;
+    }
+    .entity.user     { background: #e8dcf8; border-color: #5b21b6; color: #3b0764; }
+    .entity.parent   { background: #e0f2fe; border-color: #0369a1; color: #0c4a6e; }
+    .entity.provider { background: #dff2e1; border-color: #166534; color: #052e16; }
+    .entity.admin    { background: #fef3c7; border-color: #b45309; color: #451a03; }
+
+    /* Center Stacked Process Circles */
+    .col-processes {
+      grid-column: 3;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      gap: 42px;
+      padding: 10px 0;
+      z-index: 3;
+    }
+    .stage.dense-5 .col-processes { gap: 40px; padding: 10px 0; }
+    .stage.dense-6 .col-processes { gap: 42px; padding: 10px 0; }
+
+    .process {
+      width: 148px;
+      height: 148px;
+      border-radius: 50%;
+      background: #dbeafe;
+      border: 2.2px solid #1e3a8a;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 36px 10px 10px;
+      color: #0f172a;
+    }
+    .stage.dense-5 .process {
+      width: 134px;
+      height: 134px;
+      padding: 32px 8px 8px;
+    }
+    .stage.dense-6 .process {
+      width: 120px;
+      height: 120px;
+      padding: 29px 6px 6px;
+    }
+
+    .process::before {
+      content: "";
+      position: absolute;
+      left: 11%;
+      right: 11%;
+      top: 32px;
+      border-top: 1.7px solid #1e3a8a;
+    }
+    .stage.dense-5 .process::before { top: 29px; }
+    .stage.dense-6 .process::before { top: 26px; }
+
+    .process .p-num {
+      position: absolute;
+      top: 8px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 13px;
+      font-weight: 800;
+      color: #1e3a8a;
+    }
+    .stage.dense-6 .process .p-num { top: 5px; }
+
+    .process .p-name {
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.22;
+      color: #0f172a;
+    }
+    .stage.dense-6 .process .p-name { font-size: 12px; }
+
+    /* Right Shared Data Stores Column */
+    .col-stores {
+      grid-column: 5;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-around;
+      align-items: stretch;
+      padding: 18px 0;
+      z-index: 2;
+    }
+    .stage.dense-5 .col-stores { padding: 8px 0; gap: 10px; }
+
+    .store {
+      width: 100%;
+      min-height: 54px;
+      border-top: 2.2px solid #334155;
+      border-bottom: 2.2px solid #334155;
+      background: #f8fafc;
+      display: grid;
+      grid-template-columns: 52px 1fr;
+      align-items: stretch;
+    }
+    .stage.dense-5 .store { min-height: 46px; }
+
+    .store .s-id {
+      border-right: 1.7px solid #334155;
+      background: #e2e8f0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 13px;
+      color: #0f172a;
+    }
+    .store .s-name {
+      padding: 5px 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.2;
+    }
+    .store .s-name small {
+      font-size: 12px;
+      font-weight: 500;
+      color: #475569;
+      margin-top: 2px;
+    }
+
+    .edge-label {
+      position: absolute;
+      background: #ffffff;
+      padding: 0 5px;
+      border-radius: 3px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #0f172a;
+      white-space: nowrap;
+      transform: translate(-50%, -50%);
+      line-height: 1.15;
+    }
+
+    @media print {
+      @page { size: A3 landscape; margin: 6mm; }
+      html, body { background: #ffffff !important; padding: 0 !important; margin: 0 !important; }
+      .toolbar { display: none !important; }
+      .sheet-page {
+        width: 100%;
+        min-width: 1440px;
+        margin: 0 !important;
+        padding: 4px 8px 6px !important;
+        border: none !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      .sheet-page + .sheet-page { break-before: page; page-break-before: always; }
+      body.print-only-1 .sheet-page:not(#page-1),
+      body.print-only-2 .sheet-page:not(#page-2),
+      body.print-only-3 .sheet-page:not(#page-3),
+      body.print-only-4 .sheet-page:not(#page-4),
+      body.print-only-5 .sheet-page:not(#page-5),
+      body.print-only-6 .sheet-page:not(#page-6) { display: none !important; }
+      body.print-only-1 .sheet-page,
+      body.print-only-2 .sheet-page,
+      body.print-only-3 .sheet-page,
+      body.print-only-4 .sheet-page,
+      body.print-only-5 .sheet-page,
+      body.print-only-6 .sheet-page { break-before: auto !important; page-break-before: auto !important; }
+      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="hint">EduSys Level 2 DFD (Separate Incoming &amp; Outgoing Flows, Shared Entities &amp; Data Stores): Choose Landscape + Background graphics (A3, 100% scale).</div>
+    <div class="btn-group">
+      <button class="btn-print" onclick="printLevel2('all')">Download All 6 Pages PDF</button>
+      <button class="btn-print secondary" onclick="printLevel2('1')">1.0 Auth &amp; KYC</button>
+      <button class="btn-print secondary" onclick="printLevel2('2')">2.0 Academics</button>
+      <button class="btn-print secondary" onclick="printLevel2('3')">3.0 Live &amp; PTM</button>
+      <button class="btn-print secondary" onclick="printLevel2('4')">4.0 Comm &amp; Support</button>
+      <button class="btn-print secondary" onclick="printLevel2('5')">5.0 Fees &amp; Gate</button>
+      <button class="btn-print secondary" onclick="printLevel2('6')">6.0 AI &amp; OCR</button>
+    </div>
+  </div>
+
+  <!-- PAGE 1: PROCESS 1.0 -->
+  <div class="sheet-page" id="page-1">
+    <div class="title-box">
+      <h1>EDUSYS – LEVEL 2 DATA FLOW DIAGRAM (PROCESS 1.0: AUTHENTICATION, LINKING &amp; KYC)</h1>
+    </div>
+    <div class="stage" id="stage-1">
+      <svg class="wires" id="wires-1"></svg>
+      <div class="labels-layer" id="labels-1"></div>
+      <div class="col-entities">
+        <div class="entity user" id="P1_S">Student<small>(User)</small></div>
+        <div class="entity provider" id="P1_T">Teacher<small>(Educator)</small></div>
+        <div class="entity admin" id="P1_A">Admin</div>
+        <div class="entity parent" id="P1_Pa">Parent<small>(User)</small></div>
+      </div>
+      <div class="col-processes">
+        <div class="process" id="P1_1"><div class="p-num">1.1</div><div class="p-name">Login</div></div>
+        <div class="process" id="P1_2"><div class="p-num">1.2</div><div class="p-name">Register</div></div>
+        <div class="process" id="P1_3"><div class="p-num">1.3</div><div class="p-name">Linking</div></div>
+        <div class="process" id="P1_4"><div class="p-num">1.4</div><div class="p-name">Teacher KYC</div></div>
+      </div>
+      <div class="col-stores">
+        <div class="store" id="P1_D1"><div class="s-id">D1</div><div class="s-name">users<small>Accounts, Role, KYC &amp; Auth</small></div></div>
+        <div class="store" id="P1_D2"><div class="s-id">D2</div><div class="s-name">parent_students<small>Linked Child Mapping</small></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE 2: PROCESS 2.0 -->
+  <div class="sheet-page" id="page-2">
+    <div class="title-box">
+      <h1>EDUSYS – LEVEL 2 DATA FLOW DIAGRAM (PROCESS 2.0: ACADEMICS &amp; ENROLLMENTS)</h1>
+    </div>
+    <div class="stage dense-5" id="stage-2">
+      <svg class="wires" id="wires-2"></svg>
+      <div class="labels-layer" id="labels-2"></div>
+      <div class="col-entities">
+        <div class="entity user" id="P2_S">Student<small>(User)</small></div>
+        <div class="entity provider" id="P2_T">Teacher<small>(Educator)</small></div>
+        <div class="entity admin" id="P2_A">Admin</div>
+        <div class="entity parent" id="P2_Pa">Parent<small>(User)</small></div>
+      </div>
+      <div class="col-processes">
+        <div class="process" id="P2_1"><div class="p-num">2.1</div><div class="p-name">Batch Setup</div></div>
+        <div class="process" id="P2_2"><div class="p-num">2.2</div><div class="p-name">Enrollment</div></div>
+        <div class="process" id="P2_3"><div class="p-num">2.3</div><div class="p-name">Attendance</div></div>
+        <div class="process" id="P2_4"><div class="p-num">2.4</div><div class="p-name">Materials &amp; Tasks</div></div>
+        <div class="process" id="P2_5"><div class="p-num">2.5</div><div class="p-name">Exams &amp; Aptitude</div></div>
+      </div>
+      <div class="col-stores">
+        <div class="store" id="P2_D3"><div class="s-id">D3</div><div class="s-name">batches<small>Schedules, GPS &amp; Packages</small></div></div>
+        <div class="store" id="P2_D4"><div class="s-id">D4</div><div class="s-name">batch_enrollments<small>Roster &amp; Admission Queue</small></div></div>
+        <div class="store" id="P2_D7"><div class="s-id">D7</div><div class="s-name">attendance<small>Student &amp; Teacher Daily Logs</small></div></div>
+        <div class="store" id="P2_D8"><div class="s-id">D8</div><div class="s-name">learning_resources<small>Study PDFs &amp; Assignments</small></div></div>
+        <div class="store" id="P2_D9"><div class="s-id">D9</div><div class="s-name">submissions<small>Uploads, OCR Score &amp; Marks</small></div></div>
+        <div class="store" id="P2_D10"><div class="s-id">D10</div><div class="s-name">assessments<small>Online Exams &amp; Aptitude Bank</small></div></div>
+        <div class="store" id="P2_D11"><div class="s-id">D11</div><div class="s-name">assessment_results<small>Attempts, Grades &amp; Reports</small></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE 3: PROCESS 3.0 -->
+  <div class="sheet-page" id="page-3">
+    <div class="title-box">
+      <h1>EDUSYS – LEVEL 2 DATA FLOW DIAGRAM (PROCESS 3.0: LIVE SESSIONS &amp; PTM / 1:1)</h1>
+    </div>
+    <div class="stage" id="stage-3">
+      <svg class="wires" id="wires-3"></svg>
+      <div class="labels-layer" id="labels-3"></div>
+      <div class="col-entities">
+        <div class="entity user" id="P3_S">Student<small>(User)</small></div>
+        <div class="entity provider" id="P3_T">Teacher<small>(Educator)</small></div>
+        <div class="entity admin" id="P3_A">Admin</div>
+        <div class="entity parent" id="P3_Pa">Parent<small>(User)</small></div>
+      </div>
+      <div class="col-processes">
+        <div class="process" id="P3_1"><div class="p-num">3.1</div><div class="p-name">Class Setup</div></div>
+        <div class="process" id="P3_2"><div class="p-num">3.2</div><div class="p-name">WebRTC Stream</div></div>
+        <div class="process" id="P3_3"><div class="p-num">3.3</div><div class="p-name">Focus Tracking</div></div>
+        <div class="process" id="P3_4"><div class="p-num">3.4</div><div class="p-name">1:1 &amp; PTM Calls</div></div>
+      </div>
+      <div class="col-stores">
+        <div class="store" id="P3_D5"><div class="s-id">D5</div><div class="s-name">sessions<small>Schedules, Live &amp; Recordings</small></div></div>
+        <div class="store" id="P3_D6"><div class="s-id">D6</div><div class="s-name">webrtc_signals<small>Peers, SDP Offers &amp; ICE</small></div></div>
+        <div class="store" id="P3_D7"><div class="s-id">D7</div><div class="s-name">attendance<small>Join/Leave &amp; Focus Telemetry</small></div></div>
+        <div class="store" id="P3_D12"><div class="s-id">D12</div><div class="s-name">communications<small>Class Start &amp; Room Chat</small></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE 4: PROCESS 4.0 -->
+  <div class="sheet-page" id="page-4">
+    <div class="title-box">
+      <h1>EDUSYS – LEVEL 2 DATA FLOW DIAGRAM (PROCESS 4.0: COMMUNICATION &amp; SUPPORT)</h1>
+    </div>
+    <div class="stage dense-6" id="stage-4">
+      <svg class="wires" id="wires-4"></svg>
+      <div class="labels-layer" id="labels-4"></div>
+      <div class="col-entities">
+        <div class="entity user" id="P4_S">Student<small>(User)</small></div>
+        <div class="entity provider" id="P4_T">Teacher<small>(Educator)</small></div>
+        <div class="entity admin" id="P4_A">Admin</div>
+        <div class="entity parent" id="P4_Pa">Parent<small>(User)</small></div>
+      </div>
+      <div class="col-processes">
+        <div class="process" id="P4_1"><div class="p-num">4.1</div><div class="p-name">Message</div></div>
+        <div class="process" id="P4_2"><div class="p-num">4.2</div><div class="p-name">Notice</div></div>
+        <div class="process" id="P4_3"><div class="p-num">4.3</div><div class="p-name">Community</div></div>
+        <div class="process" id="P4_4"><div class="p-num">4.4</div><div class="p-name">Complaint</div></div>
+        <div class="process" id="P4_5"><div class="p-num">4.5</div><div class="p-name">Feedback</div></div>
+        <div class="process" id="P4_6"><div class="p-num">4.6</div><div class="p-name">Helpdesk</div></div>
+      </div>
+      <div class="col-stores">
+        <div class="store" id="P4_D12"><div class="s-id">D12</div><div class="s-name">communications<small>Chats, Notices, Forum &amp; Alerts</small></div></div>
+        <div class="store" id="P4_D13"><div class="s-id">D13</div><div class="s-name">support_tickets<small>Complaints, Feedback &amp; Tickets</small></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE 5: PROCESS 5.0 -->
+  <div class="sheet-page" id="page-5">
+    <div class="title-box">
+      <h1>EDUSYS – LEVEL 2 DATA FLOW DIAGRAM (PROCESS 5.0: FEES, 10-DAY GATE &amp; PAYROLL)</h1>
+    </div>
+    <div class="stage" id="stage-5">
+      <svg class="wires" id="wires-5"></svg>
+      <div class="labels-layer" id="labels-5"></div>
+      <div class="col-entities">
+        <div class="entity user" id="P5_S">Student<small>(User)</small></div>
+        <div class="entity provider" id="P5_T">Teacher<small>(Educator)</small></div>
+        <div class="entity admin" id="P5_A">Admin</div>
+        <div class="entity parent" id="P5_Pa">Parent<small>(User)</small></div>
+      </div>
+      <div class="col-processes">
+        <div class="process" id="P5_1"><div class="p-num">5.1</div><div class="p-name">Fee Billing</div></div>
+        <div class="process" id="P5_2"><div class="p-num">5.2</div><div class="p-name">10-Day Gate</div></div>
+        <div class="process" id="P5_3"><div class="p-num">5.3</div><div class="p-name">Fee Payment &amp; Bill</div></div>
+        <div class="process" id="P5_4"><div class="p-num">5.4</div><div class="p-name">Teacher Salary</div></div>
+      </div>
+      <div class="col-stores">
+        <div class="store" id="P5_D15"><div class="s-id">D15</div><div class="s-name">app_settings<small>Auto-Monthly Fee &amp; Due Day</small></div></div>
+        <div class="store" id="P5_D14"><div class="s-id">D14</div><div class="s-name">finance_ledger<small>Fees, 10d Flag &amp; 70/30 Split</small></div></div>
+        <div class="store" id="P5_D12"><div class="s-id">D12</div><div class="s-name">communications<small>10d Warning, Lock &amp; Credit Alert</small></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE 6: PROCESS 6.0 -->
+  <div class="sheet-page" id="page-6">
+    <div class="title-box">
+      <h1>EDUSYS – LEVEL 2 DATA FLOW DIAGRAM (PROCESS 6.0: AI, OCR &amp; ML ANALYTICS)</h1>
+    </div>
+    <div class="stage" id="stage-6">
+      <svg class="wires" id="wires-6"></svg>
+      <div class="labels-layer" id="labels-6"></div>
+      <div class="col-entities">
+        <div class="entity user" id="P6_S">Student<small>(User)</small></div>
+        <div class="entity provider" id="P6_T">Teacher<small>(Educator)</small></div>
+        <div class="entity admin" id="P6_A">Admin</div>
+        <div class="entity parent" id="P6_Pa">Parent<small>(User)</small></div>
+      </div>
+      <div class="col-processes">
+        <div class="process" id="P6_1"><div class="p-num">6.1</div><div class="p-name">Role-Aware EduBot</div></div>
+        <div class="process" id="P6_2"><div class="p-num">6.2</div><div class="p-name">In-Browser OCR</div></div>
+        <div class="process" id="P6_3"><div class="p-num">6.3</div><div class="p-name">XGBoost Prediction</div></div>
+      </div>
+      <div class="col-stores">
+        <div class="store" id="P6_D15"><div class="s-id">D15</div><div class="s-name">app_settings<small>LLM Provider, Keys &amp; Prompts</small></div></div>
+        <div class="store" id="P6_D12"><div class="s-id">D12</div><div class="s-name">communications<small>EduBot AI Chat Telemetry</small></div></div>
+        <div class="store" id="P6_D9"><div class="s-id">D9</div><div class="s-name">submissions<small>OCR Text &amp; Rubric Score</small></div></div>
+        <div class="store" id="P6_D7"><div class="s-id">D7</div><div class="s-name">attendance<small>Attendance &amp; Attention Input</small></div></div>
+        <div class="store" id="P6_D11"><div class="s-id">D11</div><div class="s-name">assessment_results<small>Exam &amp; Aptitude Features</small></div></div>
+        <div class="store" id="P6_D1"><div class="s-id">D1</div><div class="s-name">users<small>KYC OCR &amp; Risk Prediction</small></div></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PAGES = [
+      {
+        suffix: '1',
+        entities: ['P1_S', 'P1_T', 'P1_A', 'P1_Pa'],
+        procs: ['P1_1', 'P1_2', 'P1_3', 'P1_4'],
+        stores: ['P1_D1', 'P1_D2'],
+        leftEdges: [
+          { ent: 'P1_S',  proc: 'P1_1', dir: 'in',  label: 'Student Login / Reset' },
+          { ent: 'P1_S',  proc: 'P1_1', dir: 'out', label: 'Student Role Session' },
+          { ent: 'P1_T',  proc: 'P1_1', dir: 'in',  label: 'Teacher Login Details' },
+          { ent: 'P1_T',  proc: 'P1_1', dir: 'out', label: 'Teacher Role Session' },
+          { ent: 'P1_A',  proc: 'P1_1', dir: 'in',  label: 'Admin Login Details' },
+          { ent: 'P1_A',  proc: 'P1_1', dir: 'out', label: 'Admin Session' },
+          { ent: 'P1_Pa', proc: 'P1_1', dir: 'in',  label: 'Parent Login Details' },
+          { ent: 'P1_Pa', proc: 'P1_1', dir: 'out', label: 'Active Child Session' },
+
+          { ent: 'P1_S',  proc: 'P1_2', dir: 'in',  label: 'Student Signup Details' },
+          { ent: 'P1_S',  proc: 'P1_2', dir: 'out', label: 'Roll No & Confirmation' },
+          { ent: 'P1_T',  proc: 'P1_2', dir: 'in',  label: 'Teacher Signup Details' },
+          { ent: 'P1_T',  proc: 'P1_2', dir: 'out', label: 'Pending KYC Status' },
+          { ent: 'P1_A',  proc: 'P1_2', dir: 'in',  label: 'Manage User Accounts' },
+          { ent: 'P1_Pa', proc: 'P1_2', dir: 'in',  label: 'Parent Signup Details' },
+          { ent: 'P1_Pa', proc: 'P1_2', dir: 'out', label: 'Parent Account Status' },
+
+          { ent: 'P1_S',  proc: 'P1_3', dir: 'in',  label: 'Confirm Child Link' },
+          { ent: 'P1_S',  proc: 'P1_3', dir: 'out', label: 'Linked Parent Status' },
+          { ent: 'P1_A',  proc: 'P1_3', dir: 'out', label: 'Parent–Child Link Audit' },
+          { ent: 'P1_Pa', proc: 'P1_3', dir: 'in',  label: 'Child Roll No & Request' },
+          { ent: 'P1_Pa', proc: 'P1_3', dir: 'out', label: 'Linked Child Status' },
+
+          { ent: 'P1_T',  proc: 'P1_4', dir: 'in',  label: 'Upload Aadhaar & PAN' },
+          { ent: 'P1_T',  proc: 'P1_4', dir: 'out', label: 'OCR & KYC Verdict' },
+          { ent: 'P1_A',  proc: 'P1_4', dir: 'in',  label: 'KYC Approval / Re-Scan' },
+          { ent: 'P1_A',  proc: 'P1_4', dir: 'out', label: 'Pending KYC Queue' }
+        ],
+        rightEdges: [
+          { proc: 'P1_1', store: 'P1_D1', dir: 'both', label: 'Verify Hash & Role' },
+          { proc: 'P1_1', store: 'P1_D2', dir: 'out',  label: 'Fetch Active Child' },
+          { proc: 'P1_2', store: 'P1_D1', dir: 'in',   label: 'Insert New User' },
+          { proc: 'P1_2', store: 'P1_D2', dir: 'in',   label: 'Init Parent Row' },
+          { proc: 'P1_3', store: 'P1_D1', dir: 'out',  label: 'Lookup Student Roll' },
+          { proc: 'P1_3', store: 'P1_D2', dir: 'both', label: 'Save Linked Child IDs' },
+          { proc: 'P1_4', store: 'P1_D1', dir: 'both', label: 'Save OCR Match & KYC Flag' }
+        ],
+        p2p: [
+          { from: 'P1_2', to: 'P1_1', dir: 'in', label: 'Registered Login' },
+          { from: 'P1_2', to: 'P1_3', dir: 'in', label: 'Parent Account Data' },
+          { from: 'P1_1', to: 'P1_4', dir: 'in', railSide: 'L', offset: 16, gapAfter: 'P1_3', label: 'Teacher Auth' }
+        ]
+      },
+      {
+        suffix: '2',
+        entities: ['P2_S', 'P2_T', 'P2_A', 'P2_Pa'],
+        procs: ['P2_1', 'P2_2', 'P2_3', 'P2_4', 'P2_5'],
+        stores: ['P2_D3', 'P2_D4', 'P2_D7', 'P2_D8', 'P2_D9', 'P2_D10', 'P2_D11'],
+        leftEdges: [
+          { ent: 'P2_S',  proc: 'P2_1', dir: 'out', label: 'Available Batch Slots' },
+          { ent: 'P2_T',  proc: 'P2_1', dir: 'in',  label: 'Set Schedules & Packages' },
+          { ent: 'P2_T',  proc: 'P2_1', dir: 'out', label: 'Assigned Batch List' },
+          { ent: 'P2_A',  proc: 'P2_1', dir: 'in',  label: 'Batch & GPS Setup' },
+          { ent: 'P2_A',  proc: 'P2_1', dir: 'out', label: 'Institute Batch View' },
+          { ent: 'P2_Pa', proc: 'P2_1', dir: 'out', label: 'Child Timetable' },
+
+          { ent: 'P2_S',  proc: 'P2_2', dir: 'in',  label: 'Batch Join Request' },
+          { ent: 'P2_S',  proc: 'P2_2', dir: 'out', label: 'Admission Confirmation' },
+          { ent: 'P2_T',  proc: 'P2_2', dir: 'in',  label: 'Approve Batch Join' },
+          { ent: 'P2_T',  proc: 'P2_2', dir: 'out', label: 'Pending Join Queue' },
+          { ent: 'P2_A',  proc: 'P2_2', dir: 'in',  label: 'Admission Decisions' },
+          { ent: 'P2_A',  proc: 'P2_2', dir: 'out', label: 'Active Batch Roster' },
+          { ent: 'P2_Pa', proc: 'P2_2', dir: 'out', label: 'Child Enrolled Batches' },
+
+          { ent: 'P2_S',  proc: 'P2_3', dir: 'out', label: 'Daily Attendance & %' },
+          { ent: 'P2_T',  proc: 'P2_3', dir: 'in',  label: 'Mark Student Attendance' },
+          { ent: 'P2_A',  proc: 'P2_3', dir: 'in',  label: 'Mark Teacher Attendance' },
+          { ent: 'P2_Pa', proc: 'P2_3', dir: 'out', label: 'Child Attendance Report' },
+
+          { ent: 'P2_S',  proc: 'P2_4', dir: 'in',  label: 'Upload Homework File' },
+          { ent: 'P2_S',  proc: 'P2_4', dir: 'out', label: 'Study PDFs & Marks' },
+          { ent: 'P2_T',  proc: 'P2_4', dir: 'in',  label: 'Post Tasks & OCR Grade' },
+          { ent: 'P2_T',  proc: 'P2_4', dir: 'out', label: 'Student Submissions' },
+          { ent: 'P2_Pa', proc: 'P2_4', dir: 'out', label: 'Child Task Progress' },
+
+          { ent: 'P2_S',  proc: 'P2_5', dir: 'in',  label: 'Submit Exam / Aptitude' },
+          { ent: 'P2_S',  proc: 'P2_5', dir: 'out', label: 'Published Scores & Grades' },
+          { ent: 'P2_T',  proc: 'P2_5', dir: 'in',  label: 'Create MCQs & Grades' },
+          { ent: 'P2_T',  proc: 'P2_5', dir: 'out', label: 'Student Exam Attempts' },
+          { ent: 'P2_A',  proc: 'P2_5', dir: 'out', label: 'Aptitude Analytics' },
+          { ent: 'P2_Pa', proc: 'P2_5', dir: 'out', label: 'Child Score Card' }
+        ],
+        rightEdges: [
+          { proc: 'P2_1', store: 'P2_D3',  dir: 'both', label: 'Batches, GPS & Packages' },
+          { proc: 'P2_2', store: 'P2_D3',  dir: 'out',  label: 'Verify Active Batch' },
+          { proc: 'P2_2', store: 'P2_D4',  dir: 'both', label: 'Enrollment & Requests' },
+          { proc: 'P2_3', store: 'P2_D7',  dir: 'both', label: 'Present / Absent Logs' },
+          { proc: 'P2_4', store: 'P2_D8',  dir: 'both', label: 'Study Files & Prompts' },
+          { proc: 'P2_4', store: 'P2_D9',  dir: 'both', label: 'Submissions & Marks' },
+          { proc: 'P2_5', store: 'P2_D10', dir: 'both', label: 'Questions & Aptitude Bank' },
+          { proc: 'P2_5', store: 'P2_D11', dir: 'both', label: 'Scores & Evaluations' }
+        ],
+        p2p: [
+          { from: 'P2_1', to: 'P2_2', dir: 'in', label: 'Active Batches' },
+          { from: 'P2_2', to: 'P2_3', dir: 'in', label: 'Enrolled Roster' },
+          { from: 'P2_3', to: 'P2_4', dir: 'in', label: 'Active Students' },
+          { from: 'P2_4', to: 'P2_5', dir: 'in', label: 'Task Progress' }
+        ]
+      },
+      {
+        suffix: '3',
+        entities: ['P3_S', 'P3_T', 'P3_A', 'P3_Pa'],
+        procs: ['P3_1', 'P3_2', 'P3_3', 'P3_4'],
+        stores: ['P3_D5', 'P3_D6', 'P3_D7', 'P3_D12'],
+        leftEdges: [
+          { ent: 'P3_S',  proc: 'P3_1', dir: 'out', label: 'Schedules & Replays' },
+          { ent: 'P3_T',  proc: 'P3_1', dir: 'in',  label: 'Schedule Class & Upload' },
+          { ent: 'P3_A',  proc: 'P3_1', dir: 'out', label: 'Live & Video Reports' },
+          { ent: 'P3_Pa', proc: 'P3_1', dir: 'out', label: 'Child Live Replays' },
+
+          { ent: 'P3_S',  proc: 'P3_2', dir: 'in',  label: 'Room Chat & Join Signal' },
+          { ent: 'P3_S',  proc: 'P3_2', dir: 'out', label: 'Live AV Video Stream' },
+          { ent: 'P3_T',  proc: 'P3_2', dir: 'in',  label: 'Host Live AV & Replies' },
+          { ent: 'P3_T',  proc: 'P3_2', dir: 'out', label: 'Live Student Doubts' },
+
+          { ent: 'P3_S',  proc: 'P3_3', dir: 'in',  label: 'Webcam Attention Feed' },
+          { ent: 'P3_T',  proc: 'P3_3', dir: 'out', label: 'Focus Score Report' },
+          { ent: 'P3_A',  proc: 'P3_3', dir: 'out', label: 'Session Attendance' },
+
+          { ent: 'P3_S',  proc: 'P3_4', dir: 'in',  label: '1:1 Booking Request' },
+          { ent: 'P3_S',  proc: 'P3_4', dir: 'out', label: 'Private Live Room' },
+          { ent: 'P3_T',  proc: 'P3_4', dir: 'in',  label: 'Approve 1:1 & Host PTM' },
+          { ent: 'P3_T',  proc: 'P3_4', dir: 'out', label: 'Student 1:1 Requests' },
+          { ent: 'P3_Pa', proc: 'P3_4', dir: 'in',  label: 'Join PTM Request' },
+          { ent: 'P3_Pa', proc: 'P3_4', dir: 'out', label: 'Live PTM Video' }
+        ],
+        rightEdges: [
+          { proc: 'P3_1', store: 'P3_D5',  dir: 'both', label: 'Room Setup & Recordings' },
+          { proc: 'P3_1', store: 'P3_D12', dir: 'in',   label: 'Class Start Alert' },
+          { proc: 'P3_2', store: 'P3_D6',  dir: 'both', label: 'Peers, SDP Offers & ICE' },
+          { proc: 'P3_2', store: 'P3_D12', dir: 'both', label: 'Live Room Chat' },
+          { proc: 'P3_3', store: 'P3_D7',  dir: 'both', label: 'Join, Leave & Focus %' },
+          { proc: 'P3_4', store: 'P3_D5',  dir: 'both', label: '1:1 & PTM Room Status' },
+          { proc: 'P3_4', store: 'P3_D6',  dir: 'both', label: 'P2P Signaling' }
+        ],
+        p2p: [
+          { from: 'P3_1', to: 'P3_2', dir: 'in', label: 'Live Room State' },
+          { from: 'P3_2', to: 'P3_3', dir: 'in', label: 'Join Telemetry' },
+          { from: 'P3_2', to: 'P3_4', dir: 'in', railSide: 'L', offset: 16, gapAfter: 'P3_3', label: 'WebRTC Engine' }
+        ]
+      },
+      {
+        suffix: '4',
+        entities: ['P4_S', 'P4_T', 'P4_A', 'P4_Pa'],
+        procs: ['P4_1', 'P4_2', 'P4_3', 'P4_4', 'P4_5', 'P4_6'],
+        stores: ['P4_D12', 'P4_D13'],
+        leftEdges: [
+          { ent: 'P4_S',  proc: 'P4_1', dir: 'in',  label: 'Send 1:1 Message' },
+          { ent: 'P4_S',  proc: 'P4_1', dir: 'out', label: 'Student Inbox & Badges' },
+          { ent: 'P4_T',  proc: 'P4_1', dir: 'in',  label: 'Send Class Message' },
+          { ent: 'P4_T',  proc: 'P4_1', dir: 'out', label: 'Teacher Inbox Feed' },
+          { ent: 'P4_A',  proc: 'P4_1', dir: 'in',  label: 'Send Direct Message' },
+          { ent: 'P4_A',  proc: 'P4_1', dir: 'out', label: 'Admin Inbox Feed' },
+          { ent: 'P4_Pa', proc: 'P4_1', dir: 'in',  label: 'Message Teacher' },
+          { ent: 'P4_Pa', proc: 'P4_1', dir: 'out', label: 'Teacher Chat Replies' },
+
+          { ent: 'P4_S',  proc: 'P4_2', dir: 'out', label: 'Unread Notice Feed' },
+          { ent: 'P4_T',  proc: 'P4_2', dir: 'in',  label: 'Post Batch Notice' },
+          { ent: 'P4_A',  proc: 'P4_2', dir: 'in',  label: 'Publish Role Notice' },
+          { ent: 'P4_Pa', proc: 'P4_2', dir: 'out', label: 'Child Notice Alerts' },
+
+          { ent: 'P4_S',  proc: 'P4_3', dir: 'in',  label: 'Post Doubt / Forum' },
+          { ent: 'P4_S',  proc: 'P4_3', dir: 'out', label: 'Solutions & Forum Feed' },
+          { ent: 'P4_T',  proc: 'P4_3', dir: 'in',  label: 'Post Doubt Solutions' },
+          { ent: 'P4_T',  proc: 'P4_3', dir: 'out', label: 'Batch Doubt Queue' },
+
+          { ent: 'P4_S',  proc: 'P4_4', dir: 'in',  label: 'Raise Complaint' },
+          { ent: 'P4_S',  proc: 'P4_4', dir: 'out', label: 'Complaint Status' },
+          { ent: 'P4_T',  proc: 'P4_4', dir: 'in',  label: 'Submit Issue' },
+          { ent: 'P4_T',  proc: 'P4_4', dir: 'out', label: 'Issue Resolution' },
+          { ent: 'P4_A',  proc: 'P4_4', dir: 'in',  label: 'Send Complaint Reply' },
+          { ent: 'P4_A',  proc: 'P4_4', dir: 'out', label: 'Complaint Queue' },
+          { ent: 'P4_Pa', proc: 'P4_4', dir: 'in',  label: 'File Parent Complaint' },
+          { ent: 'P4_Pa', proc: 'P4_4', dir: 'out', label: 'Admin Reply Feed' },
+
+          { ent: 'P4_S',  proc: 'P4_5', dir: 'in',  label: 'Course Ratings & Review' },
+          { ent: 'P4_T',  proc: 'P4_5', dir: 'out', label: 'Feedback Summary' },
+          { ent: 'P4_A',  proc: 'P4_5', dir: 'out', label: 'All Feedback Logs' },
+          { ent: 'P4_Pa', proc: 'P4_5', dir: 'in',  label: 'Submit Parent Feedback' },
+
+          { ent: 'P4_S',  proc: 'P4_6', dir: 'in',  label: 'Create Support Ticket' },
+          { ent: 'P4_S',  proc: 'P4_6', dir: 'out', label: 'Ticket Reply & Status' },
+          { ent: 'P4_T',  proc: 'P4_6', dir: 'in',  label: 'Raise Helpdesk Query' },
+          { ent: 'P4_T',  proc: 'P4_6', dir: 'out', label: 'Ticket Resolution' },
+          { ent: 'P4_A',  proc: 'P4_6', dir: 'in',  label: 'Resolve Support Ticket' },
+          { ent: 'P4_A',  proc: 'P4_6', dir: 'out', label: 'Open Ticket Queue' },
+          { ent: 'P4_Pa', proc: 'P4_6', dir: 'out', label: 'Ticket Status Alert' }
+        ],
+        rightEdges: [
+          { proc: 'P4_1', store: 'P4_D12', dir: 'both', label: '1:1 Messages & Read Flags' },
+          { proc: 'P4_2', store: 'P4_D12', dir: 'both', label: 'Targeted Notices & Bell' },
+          { proc: 'P4_3', store: 'P4_D12', dir: 'both', label: 'Doubts & Forum Replies' },
+          { proc: 'P4_4', store: 'P4_D12', dir: 'in',   label: 'Complaint Reply Notice' },
+          { proc: 'P4_4', store: 'P4_D13', dir: 'both', label: 'Complaint Logs & Replies' },
+          { proc: 'P4_5', store: 'P4_D13', dir: 'both', label: 'Ratings & Feedback Data' },
+          { proc: 'P4_6', store: 'P4_D12', dir: 'in',   label: 'Ticket Update Alert' },
+          { proc: 'P4_6', store: 'P4_D13', dir: 'both', label: 'Support Ticket Queue' }
+        ],
+        p2p: [
+          { from: 'P4_1', to: 'P4_2', dir: 'both', label: 'Bell Sync' },
+          { from: 'P4_3', to: 'P4_4', dir: 'in',   label: 'Escalate Issue' },
+          { from: 'P4_4', to: 'P4_6', dir: 'both', railSide: 'L', offset: 14, gapAfter: 'P4_5', label: 'Ticket Escalation' }
+        ]
+      },
+      {
+        suffix: '5',
+        entities: ['P5_S', 'P5_T', 'P5_A', 'P5_Pa'],
+        procs: ['P5_1', 'P5_2', 'P5_3', 'P5_4'],
+        stores: ['P5_D15', 'P5_D14', 'P5_D12'],
+        leftEdges: [
+          { ent: 'P5_S',  proc: 'P5_1', dir: 'out', label: 'New Fee Collection Alert' },
+          { ent: 'P5_A',  proc: 'P5_1', dir: 'in',  label: 'Auto-Bill & Bulk Campaign' },
+          { ent: 'P5_A',  proc: 'P5_1', dir: 'out', label: 'Campaign Target & Count' },
+          { ent: 'P5_Pa', proc: 'P5_1', dir: 'out', label: 'Child Fee Due Notice' },
+
+          { ent: 'P5_S',  proc: 'P5_2', dir: 'out', label: '10-Day Alert & Class Lock' },
+          { ent: 'P5_A',  proc: 'P5_2', dir: 'out', label: 'Overdue Cutoff Report' },
+          { ent: 'P5_Pa', proc: 'P5_2', dir: 'out', label: 'Child Overdue Lock Notice' },
+
+          { ent: 'P5_S',  proc: 'P5_3', dir: 'in',  label: 'Fee Payment (UPI/Card)' },
+          { ent: 'P5_S',  proc: 'P5_3', dir: 'out', label: '1-Page Monochrome Bill' },
+          { ent: 'P5_A',  proc: 'P5_3', dir: 'in',  label: 'Mark Fee Paid / Undo' },
+          { ent: 'P5_A',  proc: 'P5_3', dir: 'out', label: '30% Admin Revenue' },
+          { ent: 'P5_Pa', proc: 'P5_3', dir: 'in',  label: 'Pay Child Fee Online' },
+          { ent: 'P5_Pa', proc: 'P5_3', dir: 'out', label: '1-Page Child A4 Bill' },
+
+          { ent: 'P5_T',  proc: 'P5_4', dir: 'in',  label: 'Submit Payout Request' },
+          { ent: 'P5_T',  proc: 'P5_4', dir: 'out', label: '70% Salary Credits' },
+          { ent: 'P5_A',  proc: 'P5_4', dir: 'in',  label: 'Approve Salary Paid' },
+          { ent: 'P5_A',  proc: 'P5_4', dir: 'out', label: 'Pending Payout Queue' }
+        ],
+        rightEdges: [
+          { proc: 'P5_1', store: 'P5_D15', dir: 'both', label: 'Monthly Fee & Due Day' },
+          { proc: 'P5_1', store: 'P5_D14', dir: 'in',   label: 'Insert Monthly Invoices' },
+          { proc: 'P5_2', store: 'P5_D14', dir: 'both', label: 'Promote >10d Overdue Flag' },
+          { proc: 'P5_2', store: 'P5_D12', dir: 'in',   label: '10d Warning & Lock Alert' },
+          { proc: 'P5_3', store: 'P5_D14', dir: 'both', label: 'Paid TXN, Time & 70/30 Split' },
+          { proc: 'P5_4', store: 'P5_D14', dir: 'both', label: 'Teacher Salary & Payouts' },
+          { proc: 'P5_4', store: 'P5_D12', dir: 'in',   label: 'Salary Credited Alert' }
+        ],
+        p2p: [
+          { from: 'P5_1', to: 'P5_2', dir: 'in',   label: 'Unpaid Fee Schedule' },
+          { from: 'P5_2', to: 'P5_3', dir: 'both', label: 'Fee Paid → Unlock Class' },
+          { from: 'P5_3', to: 'P5_4', dir: 'in',   label: 'Credit 70% Share' }
+        ]
+      },
+      {
+        suffix: '6',
+        entities: ['P6_S', 'P6_T', 'P6_A', 'P6_Pa'],
+        procs: ['P6_1', 'P6_2', 'P6_3'],
+        stores: ['P6_D15', 'P6_D12', 'P6_D9', 'P6_D7', 'P6_D11', 'P6_D1'],
+        leftEdges: [
+          { ent: 'P6_S',  proc: 'P6_1', dir: 'in',  label: 'Ask Study Question' },
+          { ent: 'P6_S',  proc: 'P6_1', dir: 'out', label: 'AI Study Reply' },
+          { ent: 'P6_T',  proc: 'P6_1', dir: 'in',  label: 'Ask Teaching Query' },
+          { ent: 'P6_T',  proc: 'P6_1', dir: 'out', label: 'AI Assistant Help' },
+          { ent: 'P6_A',  proc: 'P6_1', dir: 'in',  label: 'Configure LLM & Prompts' },
+          { ent: 'P6_A',  proc: 'P6_1', dir: 'out', label: 'AI Chat Telemetry' },
+          { ent: 'P6_Pa', proc: 'P6_1', dir: 'in',  label: 'Ask Parent Question' },
+          { ent: 'P6_Pa', proc: 'P6_1', dir: 'out', label: 'AI Guidance Reply' },
+
+          { ent: 'P6_T',  proc: 'P6_2', dir: 'in',  label: 'Scan Files & KYC Docs' },
+          { ent: 'P6_T',  proc: 'P6_2', dir: 'out', label: 'OCR Text & Rubric Score' },
+          { ent: 'P6_A',  proc: 'P6_2', dir: 'in',  label: 'Run KYC Doc Check' },
+          { ent: 'P6_A',  proc: 'P6_2', dir: 'out', label: 'OCR Match Confidence' },
+
+          { ent: 'P6_S',  proc: 'P6_3', dir: 'out', label: 'Predicted Score & Risk' },
+          { ent: 'P6_T',  proc: 'P6_3', dir: 'out', label: 'Batch Risk Breakdown' },
+          { ent: 'P6_A',  proc: 'P6_3', dir: 'out', label: 'Student Risk Analytics' },
+          { ent: 'P6_Pa', proc: 'P6_3', dir: 'out', label: 'Child Score Forecast' }
+        ],
+        rightEdges: [
+          { proc: 'P6_1', store: 'P6_D15', dir: 'both', label: 'Provider, Keys & Prompts' },
+          { proc: 'P6_1', store: 'P6_D12', dir: 'in',   label: 'Save AI Chat Telemetry' },
+          { proc: 'P6_2', store: 'P6_D9',  dir: 'both', label: 'Extracted Text & Score' },
+          { proc: 'P6_2', store: 'P6_D1',  dir: 'both', label: 'Teacher KYC OCR Match' },
+          { proc: 'P6_3', store: 'P6_D7',  dir: 'out',  label: 'Attendance & Attention %' },
+          { proc: 'P6_3', store: 'P6_D11', dir: 'out',  label: 'Exam & Aptitude Features' },
+          { proc: 'P6_3', store: 'P6_D1',  dir: 'in',   label: 'Store Score & Risk Tier' }
+        ],
+        p2p: [
+          { from: 'P6_1', to: 'P6_2', dir: 'in', label: 'Active LLM Rubric' },
+          { from: 'P6_2', to: 'P6_3', dir: 'in', label: 'OCR Score Input' }
+        ]
+      }
+    ];
+
+    const ENTITY_COLORS = {
+      _S:  '#6d28d9',
+      _T:  '#15803d',
+      _A:  '#b45309',
+      _Pa: '#0369a1'
+    };
+
+    const STORE_COLORS = ['#0f766e', '#1d4ed8', '#334155', '#7c2d12', '#4338ca', '#15803d', '#0369a1'];
+
+    function circlePointLocal(box, dy, rightSide) {
+      const clamp = Math.max(-box.r * 0.85, Math.min(box.r * 0.85, dy));
+      const dx = Math.sqrt(Math.max(0, box.r * box.r - clamp * clamp));
+      return { x: rightSide ? box.cx + dx : box.cx - dx, y: box.cy + clamp };
+    }
+
+    function spreadOffsets(count, span) {
+      if (count <= 1) return [0];
+      const out = [];
+      for (let i = 0; i < count; i++) {
+        out.push(-span / 2 + (span * i) / (count - 1));
+      }
+      return out;
+    }
+
+    function ensureMarkers(svg, suffix, palette) {
+      let defs = svg.querySelector('defs');
+      if (!defs) {
+        defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+        svg.appendChild(defs);
+      }
+      defs.innerHTML = '';
+      Object.entries(palette).forEach(([key, col]) => {
+        const mEnd = document.createElementNS('http://www.w3.org/2000/svg', 'marker');
+        mEnd.setAttribute('id', `end-${suffix}-${key}`);
+        mEnd.setAttribute('viewBox', '0 0 10 10');
+        mEnd.setAttribute('refX', '9');
+        mEnd.setAttribute('refY', '5');
+        mEnd.setAttribute('markerWidth', '6.2');
+        mEnd.setAttribute('markerHeight', '6.2');
+        mEnd.setAttribute('orient', 'auto');
+        mEnd.innerHTML = `<path d="M 0 1.2 L 10 5 L 0 8.8 z" fill="${col}" />`;
+        defs.appendChild(mEnd);
+
+        const mStart = document.createElementNS('http://www.w3.org/2000/svg', 'marker');
+        mStart.setAttribute('id', `start-${suffix}-${key}`);
+        mStart.setAttribute('viewBox', '0 0 10 10');
+        mStart.setAttribute('refX', '1');
+        mStart.setAttribute('refY', '5');
+        mStart.setAttribute('markerWidth', '6.2');
+        mStart.setAttribute('markerHeight', '6.2');
+        mStart.setAttribute('orient', 'auto');
+        mStart.innerHTML = `<path d="M 10 1.2 L 0 5 L 10 8.8 z" fill="${col}" />`;
+        defs.appendChild(mStart);
+      });
+    }
+
+    function drawStageCfg(cfg) {
+      const suffix = cfg.suffix;
+      const stage = document.getElementById(`stage-${suffix}`);
+      const svg = document.getElementById(`wires-${suffix}`);
+      const labels = document.getElementById(`labels-${suffix}`);
+      if (!stage || !svg || !labels) return;
+
+      svg.querySelectorAll('path.wire').forEach(p => p.remove());
+      labels.innerHTML = '';
+
+      const sRect = stage.getBoundingClientRect();
+      if (sRect.width === 0) return;
+      const scale = (stage.offsetWidth > 0) ? (sRect.width / stage.offsetWidth) : 1;
+      const stW = stage.offsetWidth || (sRect.width / scale);
+      const stH = stage.offsetHeight || (sRect.height / scale);
+      svg.setAttribute('viewBox', `0 0 ${stW} ${stH}`);
+
+      function boxOf(id) {
+        const el = document.getElementById(id);
+        if (!el) return null;
+        const rc = el.getBoundingClientRect();
+        return {
+          left: (rc.left - sRect.left) / scale,
+          right: (rc.right - sRect.left) / scale,
+          top: (rc.top - sRect.top) / scale,
+          bottom: (rc.bottom - sRect.top) / scale,
+          width: rc.width / scale,
+          height: rc.height / scale,
+          cx: (rc.left - sRect.left + rc.width / 2) / scale,
+          cy: (rc.top - sRect.top + rc.height / 2) / scale,
+          r: (rc.width / 2) / scale
+        };
+      }
+
+      const boxes = {};
+      [...cfg.entities, ...cfg.procs, ...cfg.stores].forEach(id => { boxes[id] = boxOf(id); });
+
+      const palette = {
+        S: ENTITY_COLORS._S,
+        T: ENTITY_COLORS._T,
+        A: ENTITY_COLORS._A,
+        Pa: ENTITY_COLORS._Pa,
+        p2p: '#1d4ed8'
+      };
+      cfg.stores.forEach((stId, idx) => {
+        palette[`st${idx}`] = STORE_COLORS[idx % STORE_COLORS.length];
+      });
+      ensureMarkers(svg, suffix, palette);
+
+      function colorKeyForEntity(id) {
+        if (id.endsWith('_Pa')) return 'Pa';
+        if (id.endsWith('_S'))  return 'S';
+        if (id.endsWith('_T'))  return 'T';
+        if (id.endsWith('_A'))  return 'A';
+        return 'p2p';
+      }
+
+      const procBox0 = boxes[cfg.procs[0]];
+      const entBox0 = boxes[cfg.entities[0]];
+      const storeBox0 = boxes[cfg.stores[0]];
+      if (!procBox0 || !entBox0 || !storeBox0) return;
+
+      const procPitch = cfg.procs.length > 1
+        ? (boxes[cfg.procs[1]].cy - boxes[cfg.procs[0]].cy)
+        : 220;
+
+      // ---------- LEFT CORRIDOR: ENTITIES <-> PROCESSES (Separate IN and OUT lines) ----------
+      const leftByEnt = {};
+      const leftByProc = {};
+      cfg.leftEdges.forEach((e, idx) => {
+        e._idx = idx;
+        (leftByEnt[e.ent] ||= []).push(e);
+        (leftByProc[e.proc] ||= []).push(e);
+      });
+
+      const entOrder = {};
+      cfg.entities.forEach((id, i) => { entOrder[id] = i; });
+      const procOrder = {};
+      cfg.procs.forEach((id, i) => { procOrder[id] = i; });
+
+      // Label row Ys & Circle arc Ys per process
+      Object.entries(leftByProc).forEach(([procId, list]) => {
+        list.sort((a, b) => {
+          const ea = entOrder[a.ent], eb = entOrder[b.ent];
+          if (ea !== eb) return ea - eb;
+          return (a.dir === 'in' ? 0 : 1) - (b.dir === 'in' ? 0 : 1);
+        });
+        const pb = boxes[procId];
+        const maxLabelSpan = Math.min(procPitch - 24, (list.length - 1) * 20);
+        const labelSpan = Math.max(24, maxLabelSpan);
+        const labelOffs = spreadOffsets(list.length, labelSpan);
+        const arcSpan = Math.min(pb.r * 1.56, labelSpan);
+        const arcOffs = spreadOffsets(list.length, arcSpan);
+        list.forEach((e, i) => {
+          e._yLabel = pb.cy + labelOffs[i];
+          e._dyProcL = arcOffs[i];
+          e._procSlot = i;
+          e._procCount = list.length;
+        });
+      });
+
+      // Exit Ys along each shared Entity box (sorted by target label Y)
+      Object.entries(leftByEnt).forEach(([entId, list]) => {
+        list.sort((a, b) => a._yLabel - b._yLabel);
+        const eb = boxes[entId];
+        const span = Math.min(eb.height - 14, Math.max(20, (list.length - 1) * 9.5));
+        const offs = spreadOffsets(list.length, span);
+        list.forEach((e, i) => { e._yEnt = eb.cy + offs[i]; });
+      });
+
+      // Zone L1 [entRight + 14 .. labelZoneLeft]
+      const labelWidthReserve = 212;
+      const lZoneStart = entBox0.right + 14;
+      const lZoneEnd = procBox0.left - labelWidthReserve - 24;
+      const lOrdered = [...cfg.leftEdges].sort((a, b) => {
+        const ea = entOrder[a.ent], eb = entOrder[b.ent];
+        if (ea !== eb) return ea - eb;
+        return a._yLabel - b._yLabel;
+      });
+      const lBusStep = (lZoneEnd - lZoneStart) / Math.max(1, lOrdered.length - 1);
+      lOrdered.forEach((e, i) => {
+        e._busXL = lZoneStart + i * lBusStep;
+      });
+
+      const lLabelCenter = (lZoneEnd + procBox0.left - 24) / 2;
+
+      cfg.leftEdges.forEach(e => {
+        const bEnt = boxes[e.ent];
+        const bProc = boxes[e.proc];
+        const ptP = circlePointLocal(bProc, e._dyProcL, false);
+        const x1 = bEnt.right, y1 = e._yEnt;
+        const yL = e._yLabel;
+        const x2 = ptP.x, y2 = ptP.y;
+        const bx = e._busXL;
+        const cKey = colorKeyForEntity(e.ent);
+        const col = palette[cKey];
+
+        // Small jog zone [procLeft - 20 .. ptP.x] cleanly to the RIGHT of all labels
+        const jogX = bProc.left - 8 - ((e._procSlot % 4) * 3.5);
+        const needsJog = Math.abs(yL - y2) > 1.2;
+
+        let d = `M ${x1} ${y1} L ${bx} ${y1} L ${bx} ${yL}`;
+        if (needsJog) {
+          d += ` L ${jogX} ${yL} L ${jogX} ${y2} L ${x2} ${y2}`;
+        } else {
+          d += ` L ${x2} ${yL}`;
+        }
+
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('class', 'wire');
+        path.setAttribute('d', d);
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', col);
+        path.setAttribute('stroke-width', '1.35');
+        path.setAttribute('stroke-linejoin', 'round');
+        if (e.dir === 'in' || e.dir === 'both') path.setAttribute('marker-end', `url(#end-${suffix}-${cKey})`);
+        if (e.dir === 'out' || e.dir === 'both') path.setAttribute('marker-start', `url(#start-${suffix}-${cKey})`);
+        svg.appendChild(path);
+
+        const lbl = document.createElement('div');
+        lbl.className = 'edge-label';
+        lbl.style.color = col;
+        lbl.textContent = e.label;
+        lbl.style.left = `${lLabelCenter}px`;
+        lbl.style.top = `${yL}px`;
+        labels.appendChild(lbl);
+      });
+
+      // ---------- RIGHT CORRIDOR: PROCESSES <-> DATA STORES ----------
+      const rightByProc = {};
+      const rightByStore = {};
+      const storeOrder = {};
+      cfg.stores.forEach((id, i) => { storeOrder[id] = i; });
+
+      cfg.rightEdges.forEach((e, idx) => {
+        e._idx = idx;
+        (rightByProc[e.proc] ||= []).push(e);
+        (rightByStore[e.store] ||= []).push(e);
+      });
+
+      Object.entries(rightByProc).forEach(([procId, list]) => {
+        list.sort((a, b) => storeOrder[a.store] - storeOrder[b.store]);
+        const pb = boxes[procId];
+        const span = Math.min(pb.r * 1.32, Math.max(26, (list.length - 1) * 32));
+        const offs = spreadOffsets(list.length, span);
+        list.forEach((e, i) => { e._dyProcR = offs[i]; });
+      });
+
+      Object.entries(rightByStore).forEach(([stId, list]) => {
+        list.sort((a, b) => procOrder[a.proc] - procOrder[b.proc]);
+        const sb = boxes[stId];
+        const span = Math.min(sb.height * 0.68, Math.max(14, (list.length - 1) * 11));
+        const offs = spreadOffsets(list.length, span);
+        list.forEach((e, i) => { e._yStore = sb.cy + offs[i]; });
+      });
+
+      const rZoneStart = procBox0.right + 235;
+      const rZoneEnd = storeBox0.left - 18;
+      const rOrdered = [...cfg.rightEdges].sort((a, b) => {
+        const sa = storeOrder[a.store], sb = storeOrder[b.store];
+        if (sa !== sb) return sa - sb;
+        return procOrder[a.proc] - procOrder[b.proc];
+      });
+      const rBusStep = (rZoneEnd - rZoneStart) / Math.max(1, rOrdered.length - 1);
+      rOrdered.forEach((e, i) => {
+        e._busXR = rZoneStart + i * rBusStep;
+      });
+
+      const rLabelCenter = (procBox0.right + 14 + rZoneStart) / 2;
+
+      cfg.rightEdges.forEach(e => {
+        const bProc = boxes[e.proc];
+        const bSt = boxes[e.store];
+        const ptP = circlePointLocal(bProc, e._dyProcR, true);
+        const x1 = ptP.x, y1 = ptP.y;
+        const x2 = bSt.left, y2 = e._yStore;
+        const bx = e._busXR;
+        const stIdx = storeOrder[e.store];
+        const cKey = `st${stIdx}`;
+        const col = palette[cKey];
+
+        const d = Math.abs(y1 - y2) < 1.5
+          ? `M ${x1} ${y1} L ${x2} ${y1}`
+          : `M ${x1} ${y1} L ${bx} ${y1} L ${bx} ${y2} L ${x2} ${y2}`;
+
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('class', 'wire');
+        path.setAttribute('d', d);
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', col);
+        path.setAttribute('stroke-width', '1.45');
+        path.setAttribute('stroke-linejoin', 'round');
+        if (e.dir === 'in' || e.dir === 'both') path.setAttribute('marker-end', `url(#end-${suffix}-${cKey})`);
+        if (e.dir === 'out' || e.dir === 'both') path.setAttribute('marker-start', `url(#start-${suffix}-${cKey})`);
+        svg.appendChild(path);
+
+        const lbl = document.createElement('div');
+        lbl.className = 'edge-label';
+        lbl.style.color = col;
+        lbl.textContent = e.label;
+        lbl.style.left = `${rLabelCenter}px`;
+        lbl.style.top = `${y1}px`;
+        labels.appendChild(lbl);
+      });
+
+      // ---------- CENTER PROCESS-TO-PROCESS ARROWS ----------
+      (cfg.p2p || []).forEach(p => {
+        const bA = boxes[p.from], bB = boxes[p.to];
+        if (!bA || !bB) return;
+        let d, lx, ly;
+        if (p.railSide === 'L') {
+          const rx = bA.left - (p.offset || 16);
+          const pA = circlePointLocal(bA, bA.cy < bB.cy ? 46 : -46, false);
+          const pB = circlePointLocal(bB, bA.cy < bB.cy ? -46 : 46, false);
+          d = `M ${pA.x} ${pA.y} L ${rx} ${pA.y} L ${rx} ${pB.y} L ${pB.x} ${pB.y}`;
+          lx = rx;
+          if (p.gapAfter && boxes[p.gapAfter]) {
+            const gTop = boxes[p.gapAfter].bottom;
+            const gIdx = cfg.procs.indexOf(p.gapAfter);
+            const nextId = cfg.procs[gIdx + 1];
+            const gBot = nextId ? boxes[nextId].top : gTop + 28;
+            ly = (gTop + gBot) / 2;
+          } else {
+            ly = (pA.y + pB.y) / 2;
+          }
+        } else {
+          const goingDown = bA.cy < bB.cy;
+          const yStart = goingDown ? bA.bottom : bA.top;
+          const yEnd = goingDown ? bB.top : bB.bottom;
+          d = `M ${bA.cx} ${yStart} L ${bA.cx} ${yEnd}`;
+          lx = bA.cx;
+          ly = (yStart + yEnd) / 2;
+        }
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('class', 'wire');
+        path.setAttribute('d', d);
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', palette.p2p);
+        path.setAttribute('stroke-width', '1.8');
+        if (p.dir === 'in' || p.dir === 'both') path.setAttribute('marker-end', `url(#end-${suffix}-p2p)`);
+        if (p.dir === 'both') path.setAttribute('marker-start', `url(#start-${suffix}-p2p)`);
+        svg.appendChild(path);
+
+        const lbl = document.createElement('div');
+        lbl.className = 'edge-label';
+        lbl.style.color = '#1e3a8a';
+        lbl.style.border = '1px solid #bfdbfe';
+        lbl.style.background = '#eff6ff';
+        lbl.textContent = p.label;
+        lbl.style.left = `${lx}px`;
+        lbl.style.top = `${ly}px`;
+        labels.appendChild(lbl);
+      });
+    }
+
+    function drawAllLevel2() {
+      PAGES.forEach(drawStageCfg);
+    }
+
+    function printLevel2(mode) {
+      document.body.classList.remove('print-only-1','print-only-2','print-only-3','print-only-4','print-only-5','print-only-6');
+      if (mode !== 'all') document.body.classList.add(`print-only-${mode}`);
+      drawAllLevel2();
+      window.print();
+      setTimeout(() => {
+        document.body.classList.remove('print-only-1','print-only-2','print-only-3','print-only-4','print-only-5','print-only-6');
+        drawAllLevel2();
+      }, 300);
+    }
+
+    window.addEventListener('load', drawAllLevel2);
+    window.addEventListener('resize', drawAllLevel2);
+    window.addEventListener('beforeprint', drawAllLevel2);
+    if (window.matchMedia) {
+      window.matchMedia('print').addEventListener('change', drawAllLevel2);
+    }
+  </script>
+</body>
+</html>

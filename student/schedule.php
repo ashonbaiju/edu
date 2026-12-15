@@ -14,6 +14,10 @@ $sid = (int)$student['id'];
 $msg = '';
 $tab = $_GET['tab'] ?? 'schedule';
 
+if (!empty($studentFeeStatus['is_restricted'])) {
+    renderStudentFeeLockedPageAndExit($studentFeeStatus, 'My Class Schedule');
+}
+
 if (isset($_GET['msg'])) {
     if ($_GET['msg'] === 'requested') $msg = '<div class="alert alert-success">Enrollment request submitted! The teacher will review it.</div>';
     elseif ($_GET['msg'] === 'enrolled') $msg = '<div class="alert alert-warning">You are already enrolled in this batch.</div>';
@@ -100,6 +104,7 @@ $all_batches = $conn->query("
     </div>
 </div>
 <?= $msg ?>
+<?php if (!empty($studentFeeStatus)) echo renderStudentFeeAccessBanner($studentFeeStatus, false); ?>
 
 <!-- Tabs -->
 <div style="display:flex;gap:10px;margin-bottom:20px;">

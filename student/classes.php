@@ -6,7 +6,11 @@ $student = $conn->query("SELECT s.id FROM students s WHERE s.user_id=$uid")->fet
 $sid     = $student['id'] ?? 0;
 $msg     = '';
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'request_enrollment') {
+if (!empty($studentFeeStatus['is_restricted'])) {
+    renderStudentFeeLockedPageAndExit($studentFeeStatus, 'Classes & Enrollment');
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'request_enrollment') {
     $bid = (int)$_POST['batch_id'];
     // Check not already enrolled
     $enrolled = $conn->query("SELECT id FROM batch_students WHERE batch_id=$bid AND student_id=$sid")->num_rows;
@@ -81,6 +85,7 @@ $all_teachers = $conn->query("SELECT t.id, u.name FROM teachers t JOIN users u O
     <div><h1>Classes & Enrollment</h1><p>Browse and join available batches & packages</p></div>
 </div>
 <?= $msg ?>
+<?php if (!empty($studentFeeStatus)) echo renderStudentFeeAccessBanner($studentFeeStatus, false); ?>
 
 <!-- Tabs -->
 <div style="display:flex;gap:10px;margin-bottom:20px;">

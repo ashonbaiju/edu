@@ -23,6 +23,20 @@ $class_id  = (int)($_POST['class_id'] ?? $_GET['class_id'] ?? 0);
 $uid       = $_SESSION['user_id'];
 $role      = $_SESSION['role'];
 
+// Enforce 10-day fee overdue access restriction across all student live-class API calls
+if ($role === 'student' && $action !== 'leave') {
+    require_once __DIR__ . '/../includes/fee_revenue_helper.php';
+    $feeStatus = getStudentFeeRestrictionStatus($conn, (int)$uid);
+    if (!empty($feeStatus['is_restricted'])) {
+        echo json_encode([
+            'success'    => false,
+            'restricted' => true,
+            'msg'        => 'Access restricted: unpaid fee overdue by more than 10 days. Please pay your pending fee to restore live class access.'
+        ]);
+        exit;
+    }
+}
+
 // Helper: get student_id from user_id
 function getStudentId($conn, $uid) {
     $r = $conn->query("SELECT id FROM students WHERE user_id=$uid");
