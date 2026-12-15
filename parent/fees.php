@@ -16,10 +16,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'pay')
     $txn = 'TXN' . strtoupper(substr(uniqid(), -8));
 
     $chk = $conn->prepare("
-        SELECT f.id, f.student_id
-        FROM fees f
-        JOIN parent_students ps ON ps.student_id = f.student_id AND ps.parent_id = ?
-        WHERE f.id = ? AND f.status != 'paid'
+        SELECT f.id, f.user_id AS student_id
+        FROM finance_ledger f
+        JOIN parent_students ps ON ps.student_id = f.user_id AND ps.parent_id = ?
+        WHERE f.id = ? AND f.entry_type = 'fee' AND f.status != 'paid'
         LIMIT 1
     ");
     $chk->bind_param('ii', $pid, $fid);
@@ -50,16 +50,16 @@ if (isset($_GET['paid_txn'])) {
 }
 
 $all_fees = $conn->query("
-    SELECT * FROM fees
-    WHERE student_id=$sid
+    SELECT *, title_desc as description FROM finance_ledger
+    WHERE entry_type='fee' AND user_id=$sid
     ORDER BY
         CASE WHEN status != 'paid' THEN 0 ELSE 1 END ASC,
         CASE WHEN status != 'paid' THEN id END DESC,
         CASE WHEN status = 'paid' THEN COALESCE(paid_date, DATE(created_at)) END DESC,
         id DESC
 ");
-$paid_total = $conn->query("SELECT COALESCE(SUM(amount),0) as t FROM fees WHERE student_id=$sid AND status='paid'")->fetch_assoc()['t'];
-$due_total  = $conn->query("SELECT COALESCE(SUM(amount),0) as t FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue','partial')")->fetch_assoc()['t'];
+$paid_total = $conn->query("SELECT COALESCE(SUM(amount),0) as t FROM finance_ledger WHERE entry_type='fee' AND user_id=$sid AND status='paid'")->fetch_assoc()['t'];
+$due_total  = $conn->query("SELECT COALESCE(SUM(amount),0) as t FROM finance_ledger WHERE entry_type='fee' AND user_id=$sid AND status IN ('unpaid','overdue','partial')")->fetch_assoc()['t'];
 ?>
 <div class="page-header"><div><h1>Fees</h1><p>View and pay <?= htmlspecialchars($child_name) ?>'s fees</p></div></div>
 <?= $msg ?>

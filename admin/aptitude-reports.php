@@ -10,21 +10,21 @@ $search = isset($_GET['search']) ? $conn->real_escape_string($_GET['search']) : 
 $batch_filter = isset($_GET['batch_id']) ? (int)$_GET['batch_id'] : 0;
 
 // Query to get student aptitude results
-$sql = "SELECT r.*, u.name as student_name, s.roll_number, b.name as batch_name 
-        FROM aptitude_results r 
-        JOIN students s ON r.student_id = s.id 
-        JOIN users u ON s.user_id = u.id 
-        LEFT JOIN batch_students bs ON s.id = bs.student_id
+$sql = "SELECT r.*, r.marks_obtained AS total_score, u.name as student_name, u.roll_number, b.name as batch_name 
+        FROM assessment_results r 
+        JOIN assessments a ON r.assessment_id = a.id AND a.assessment_type = 'aptitude'
+        JOIN users u ON r.student_id = u.id 
+        LEFT JOIN batch_enrollments bs ON u.id = bs.student_id AND bs.status = 'approved'
         LEFT JOIN batches b ON bs.batch_id = b.id
         WHERE 1=1";
 
-if ($search) $sql .= " AND (u.name LIKE '%$search%' OR s.roll_number LIKE '%$search%')";
+if ($search) $sql .= " AND (u.name LIKE '%$search%' OR u.roll_number LIKE '%$search%')";
 if ($batch_filter) $sql .= " AND b.id = $batch_filter";
 
 $sql .= " ORDER BY r.created_at DESC";
 $results = $conn->query($sql);
 
-$batches = $conn->query("SELECT id, name FROM batches WHERE status='active'");
+$batches = $conn->query("SELECT id, name FROM batches WHERE batch_type='online_batch' AND status='active'");
 ?>
 
 <div class="page-header">

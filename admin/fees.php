@@ -142,52 +142,35 @@ if (isset($_GET['msg'])) {
 ensureMonthlyFeeRequests($conn);
 $feeSettings = getFeeSettings($conn);
 $campaigns   = getFeeCollectionsProgress($conn);
-$feeCols     = getFeeTableColumns($conn);
-$hasSplitCols = in_array('batch_id', $feeCols, true) && in_array('teacher_id', $feeCols, true) && in_array('admin_share', $feeCols, true) && in_array('teacher_share', $feeCols, true) && in_array('split_processed', $feeCols, true);
-$hasColId     = in_array('collection_id', $feeCols, true);
+$hasSplitCols = true;
+$hasColId     = true;
 
-$filterCollectionId = ($hasColId && isset($_GET['collection_id'])) ? (int)$_GET['collection_id'] : 0;
+$filterCollectionId = isset($_GET['collection_id']) ? (int)$_GET['collection_id'] : 0;
 $filterStatus       = in_array($_GET['status'] ?? 'all', ['all', 'paid', 'unpaid'], true) ? ($_GET['status'] ?? 'all') : 'all';
 
-$whereParts = [];
-if ($filterCollectionId > 0 && $hasColId) {
-    $whereParts[] = "f.collection_id = $filterCollectionId";
+$whereParts = ["f.entry_type = 'fee'"];
+if ($filterCollectionId > 0) {
+    $whereParts[] = "f.parent_id = $filterCollectionId";
 }
 if ($filterStatus === 'paid') {
     $whereParts[] = "f.status = 'paid'";
 } elseif ($filterStatus === 'unpaid') {
     $whereParts[] = "f.status IN ('unpaid','overdue','partial')";
 }
-$whereSql = !empty($whereParts) ? ('WHERE ' . implode(' AND ', $whereParts)) : '';
+$whereSql = 'WHERE ' . implode(' AND ', $whereParts);
 
-if ($hasSplitCols) {
-    $fees = $conn->query("
-        SELECT f.*, u.name AS student_name, s.roll_number,
-               b.name AS batch_name, tu.name AS teacher_name,
-               (SELECT t.created_at FROM transactions t WHERE t.type='fee_payment' AND t.reference_id=f.id ORDER BY t.id DESC LIMIT 1) AS paid_txn_at
-        FROM fees f
-        JOIN students s ON f.student_id = s.id
-        JOIN users u ON s.user_id = u.id
-        LEFT JOIN batches b ON f.batch_id = b.id
-        LEFT JOIN teachers t ON COALESCE(f.teacher_id, b.teacher_id) = t.id
-        LEFT JOIN users tu ON t.user_id = tu.id
-        $whereSql
-        ORDER BY f.id DESC LIMIT 250
-    ");
-} else {
-    $fees = $conn->query("
-        SELECT f.*, u.name AS student_name, s.roll_number,
-               NULL AS batch_name, NULL AS teacher_name,
-               NULL AS paid_at,
-               (SELECT t.created_at FROM transactions t WHERE t.type='fee_payment' AND t.reference_id=f.id ORDER BY t.id DESC LIMIT 1) AS paid_txn_at,
-               0 AS admin_share, 0 AS teacher_share, 0 AS split_processed
-        FROM fees f
-        JOIN students s ON f.student_id = s.id
-        JOIN users u ON s.user_id = u.id
-        $whereSql
-        ORDER BY f.id DESC LIMIT 250
-    ");
-}
+$fees = $conn->query("
+    SELECT f.*, f.parent_id AS collection_id, f.user_id AS student_id, f.counterparty_id AS teacher_id,
+           f.title_desc AS description, f.paid_at AS paid_txn_at,
+           u.name AS student_name, u.roll_number,
+           b.name AS batch_name, tu.name AS teacher_name
+    FROM finance_ledger f
+    JOIN users u ON f.user_id = u.id
+    LEFT JOIN batches b ON f.batch_id = b.id
+    LEFT JOIN users tu ON COALESCE(f.counterparty_id, b.teacher_id) = tu.id
+    $whereSql
+    ORDER BY f.id DESC LIMIT 250
+");
 
 $activeCampaignMeta = null;
 if ($filterCollectionId > 0) {
@@ -199,15 +182,15 @@ if ($filterCollectionId > 0) {
     }
 }
 
-$totalStudentsCount = (int)($conn->query("SELECT COUNT(*) as c FROM students")->fetch_assoc()['c'] ?? 0);
-$students_list = $conn->query("SELECT s.id, u.name, s.roll_number FROM students s JOIN users u ON s.user_id=u.id ORDER BY u.name");
-$batches_list  = $conn->query("SELECT b.id, b.name, tu.name AS teacher_name FROM batches b LEFT JOIN teachers t ON b.teacher_id=t.id LEFT JOIN users tu ON t.user_id=tu.id WHERE b.status='active' ORDER BY b.name");
-$batches_bulk  = $conn->query("SELECT b.id, b.name FROM batches b WHERE b.status='active' ORDER BY b.name");
+$totalStudentsCount = (int)($conn->query("SELECT COUNT(*) as c FROM users WHERE role='student'")->fetch_assoc()['c'] ?? 0);
+$students_list = $conn->query("SELECT id, name, roll_number FROM users WHERE role='student' ORDER BY name");
+$batches_list  = $conn->query("SELECT b.id, b.name, tu.name AS teacher_name FROM batches b LEFT JOIN users tu ON b.teacher_id=tu.id WHERE b.batch_type='online_batch' AND b.status='active' ORDER BY b.name");
+$batches_bulk  = $conn->query("SELECT id, name FROM batches WHERE batch_type='online_batch' AND status='active' ORDER BY name");
 
-$total_collected  = $conn->query("SELECT COALESCE(SUM(amount),0) as total FROM fees WHERE status='paid'")->fetch_assoc()['total'] ?? 0;
-$admin_revenue    = $hasSplitCols ? ($conn->query("SELECT COALESCE(SUM(admin_share),0) as total FROM fees WHERE status='paid'")->fetch_assoc()['total'] ?? 0) : 0;
-$teacher_credited = $hasSplitCols ? ($conn->query("SELECT COALESCE(SUM(teacher_share),0) as total FROM fees WHERE status='paid'")->fetch_assoc()['total'] ?? 0) : 0;
-$total_pending    = $conn->query("SELECT COALESCE(SUM(amount),0) as total FROM fees WHERE status IN ('unpaid','overdue','partial')")->fetch_assoc()['total'] ?? 0;
+$total_collected  = $conn->query("SELECT COALESCE(SUM(amount),0) as total FROM finance_ledger WHERE entry_type='fee' AND status='paid'")->fetch_assoc()['total'] ?? 0;
+$admin_revenue    = $conn->query("SELECT COALESCE(SUM(admin_share),0) as total FROM finance_ledger WHERE entry_type='fee' AND status='paid'")->fetch_assoc()['total'] ?? 0;
+$teacher_credited = $conn->query("SELECT COALESCE(SUM(teacher_share),0) as total FROM finance_ledger WHERE entry_type='fee' AND status='paid'")->fetch_assoc()['total'] ?? 0;
+$total_pending    = $conn->query("SELECT COALESCE(SUM(amount),0) as total FROM finance_ledger WHERE entry_type='fee' AND status IN ('unpaid','overdue','partial')")->fetch_assoc()['total'] ?? 0;
 
 $defaultDueYmd = date('Y-m-') . str_pad((string)$feeSettings['due_day'], 2, '0', STR_PAD_LEFT);
 if (strtotime($defaultDueYmd) < strtotime(date('Y-m-d'))) {

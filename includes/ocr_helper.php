@@ -10,35 +10,7 @@ require_once __DIR__ . '/ai_engine.php';
  * Safely ensure teachers.ocr_analysis and per-document verification status columns exist.
  */
 function ensureTeacherOcrColumn($conn) {
-    static $checked = false;
-    if (!$conn || $conn->connect_error) {
-        return false;
-    }
-    if ($checked) {
-        return true;
-    }
-    $checked = true;
-    try {
-        $chk = $conn->query("SHOW COLUMNS FROM teachers LIKE 'ocr_analysis'");
-        if ($chk && $chk->num_rows === 0) {
-            $conn->query("ALTER TABLE teachers ADD COLUMN ocr_analysis LONGTEXT NULL");
-        }
-        $chkA = $conn->query("SHOW COLUMNS FROM teachers LIKE 'aadhar_status'");
-        if ($chkA && $chkA->num_rows === 0) {
-            $conn->query("ALTER TABLE teachers ADD COLUMN aadhar_status ENUM('pending','verified','rejected') NOT NULL DEFAULT 'pending'");
-            $conn->query("UPDATE teachers SET aadhar_status = 'verified' WHERE verification_status = 'verified'");
-            $conn->query("UPDATE teachers SET aadhar_status = 'rejected' WHERE verification_status = 'rejected'");
-        }
-        $chkC = $conn->query("SHOW COLUMNS FROM teachers LIKE 'certificate_status'");
-        if ($chkC && $chkC->num_rows === 0) {
-            $conn->query("ALTER TABLE teachers ADD COLUMN certificate_status ENUM('pending','verified','rejected') NOT NULL DEFAULT 'pending'");
-            $conn->query("UPDATE teachers SET certificate_status = 'verified' WHERE verification_status = 'verified'");
-            $conn->query("UPDATE teachers SET certificate_status = 'rejected' WHERE verification_status = 'rejected'");
-        }
-        return true;
-    } catch (Throwable $e) {
-        return false;
-    }
+    return ($conn && !$conn->connect_error);
 }
 
 /**

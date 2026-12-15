@@ -4,23 +4,6 @@ require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/auth.php';
 requireRole('parent');
 
-// Ensure messages table schema supports group/DM nullable receiver_id cleanly
-$colCheck = $conn->query("SELECT COLUMN_NAME, IS_NULLABLE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'messages' AND COLUMN_NAME IN ('batch_id', 'receiver_id')");
-$hasBatchId = false;
-$receiverNullable = false;
-if ($colCheck) {
-    while ($col = $colCheck->fetch_assoc()) {
-        if ($col['COLUMN_NAME'] === 'batch_id') $hasBatchId = true;
-        if ($col['COLUMN_NAME'] === 'receiver_id' && strtoupper($col['IS_NULLABLE']) === 'YES') $receiverNullable = true;
-    }
-}
-if (!$hasBatchId) {
-    $conn->query("ALTER TABLE messages ADD COLUMN batch_id INT(11) DEFAULT NULL AFTER receiver_id");
-}
-if (!$receiverNullable) {
-    $conn->query("ALTER TABLE messages MODIFY COLUMN receiver_id INT(11) DEFAULT NULL");
-}
-
 // ── Self-contained Chat API (InfinityFree-compatible) ──
 $action = $_POST['action'] ?? '';
 if ($action === 'fetch' || $action === 'send') {
@@ -32,15 +15,15 @@ if ($action === 'fetch' || $action === 'send') {
         $with = (int)($_POST['with'] ?? 0);
         if (!$with) { echo json_encode(['error' => 'missing']); exit; }
 
-        $conn->query("UPDATE messages SET is_read = 1 WHERE sender_id = $with AND receiver_id = $me");
+        $conn->query("UPDATE communications SET is_read = 1 WHERE channel_type = 'dm' AND sender_id = $with AND target_id = $me");
         markMessageNotificationsRead($conn, $me, $with, 0);
 
         $stmt = $conn->prepare("
-            SELECT m.id, m.sender_id, u.name AS sender_name, m.message, m.sent_at
-            FROM messages m
+            SELECT m.id, m.sender_id, u.name AS sender_name, m.body AS message, m.created_at AS sent_at
+            FROM communications m
             JOIN users u ON m.sender_id = u.id
-            WHERE (m.sender_id = ? AND m.receiver_id = ?) OR (m.sender_id = ? AND m.receiver_id = ?)
-            ORDER BY m.sent_at ASC, m.id ASC
+            WHERE m.channel_type = 'dm' AND ((m.sender_id = ? AND m.target_id = ?) OR (m.sender_id = ? AND m.target_id = ?))
+            ORDER BY m.created_at ASC, m.id ASC
         ");
         $data = [];
         if ($stmt && $stmt->bind_param('iiii', $me, $with, $with, $me) && $stmt->execute()) {
@@ -65,7 +48,7 @@ if ($action === 'fetch' || $action === 'send') {
         $receiver = (int)($_POST['receiver_id'] ?? 0);
         $text = trim((string)($_POST['message'] ?? ''));
         if ($receiver > 0 && $text !== '') {
-            $stmt = $conn->prepare("INSERT INTO messages (sender_id, receiver_id, message) VALUES (?, ?, ?)");
+            $stmt = $conn->prepare("INSERT INTO communications (channel_type, sender_id, target_id, body) VALUES ('dm', ?, ?, ?)");
             if ($stmt && $stmt->bind_param('iis', $me, $receiver, $text) && $stmt->execute()) {
                 notifyNewMessage($conn, $me, (string)($_SESSION['name'] ?? 'Parent'), $receiver, 0, $text);
                 $stmt->close();
@@ -88,20 +71,19 @@ $with = (int)($_GET['with'] ?? 0);
 // Fetch Teachers of the active child's batches + Admins + anyone who has chatted with this parent
 $contacts = $conn->query("
     SELECT DISTINCT u.id, u.name, u.role, u.avatar,
-           (SELECT COUNT(*) FROM messages WHERE sender_id = u.id AND receiver_id = $me AND is_read = 0) AS unread
+           (SELECT COUNT(*) FROM communications WHERE channel_type = 'dm' AND sender_id = u.id AND target_id = $me AND is_read = 0) AS unread
     FROM users u
     WHERE u.id != $me AND u.status = 'active'
       AND (
           u.role = 'admin'
           OR u.id IN (
-              SELECT t.user_id
-              FROM batch_students bs
+              SELECT b.teacher_id
+              FROM batch_enrollments bs
               JOIN batches b ON bs.batch_id = b.id
-              JOIN teachers t ON b.teacher_id = t.id
-              WHERE bs.student_id = $sid
+              WHERE bs.student_id = $sid AND bs.status = 'approved' AND b.teacher_id IS NOT NULL
           )
-          OR u.id IN (SELECT sender_id FROM messages WHERE receiver_id = $me AND sender_id IS NOT NULL)
-          OR u.id IN (SELECT receiver_id FROM messages WHERE sender_id = $me AND receiver_id IS NOT NULL)
+          OR u.id IN (SELECT sender_id FROM communications WHERE channel_type = 'dm' AND target_id = $me AND sender_id IS NOT NULL)
+          OR u.id IN (SELECT target_id FROM communications WHERE channel_type = 'dm' AND sender_id = $me AND target_id IS NOT NULL)
       )
     ORDER BY (unread > 0) DESC, FIELD(u.role, 'teacher', 'admin', 'student', 'parent'), u.name ASC
 ");

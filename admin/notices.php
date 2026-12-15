@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pinned = isset($_POST['is_pinned']) ? 1 : 0; 
         $uid = $_SESSION['user_id'];
         
-        $stmt = $conn->prepare("INSERT INTO notices (title, content, target_role, batch_id, created_by, is_pinned) VALUES (?, ?, ?, ?, ?, ?)");
+        $stmt = $conn->prepare("INSERT INTO communications (channel_type, title, body, sub_type, target_id, sender_id, is_pinned) VALUES ('notice', ?, ?, ?, ?, ?, ?)");
         $stmt->bind_param('sssiii', $title, $content, $target, $batch_id, $uid, $pinned);
         
         if ($stmt->execute()) {
@@ -28,20 +28,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($action === 'delete') {
         $nid = (int)$_POST['notice_id'];
-        if ($conn->query("DELETE FROM notices WHERE id=$nid")) {
+        if ($conn->query("DELETE FROM communications WHERE id=$nid AND channel_type='notice'")) {
             header("Location: notices.php?deleted=1");
             exit;
         }
     }
 }
 
-$all_batches = $conn->query("SELECT id, name FROM batches WHERE status='active' ORDER BY name");
+$all_batches = $conn->query("SELECT id, name FROM batches WHERE batch_type='online_batch' AND status='active' ORDER BY name");
 
 $notices = $conn->query("
-    SELECT n.*, u.name as author, b.name as batch_name 
-    FROM notices n 
-    JOIN users u ON n.created_by=u.id 
-    LEFT JOIN batches b ON n.batch_id=b.id
+    SELECT n.*, n.body AS content, COALESCE(n.sub_type, 'all') AS target_role, n.target_id AS batch_id, u.name as author, b.name as batch_name 
+    FROM communications n 
+    JOIN users u ON n.sender_id=u.id 
+    LEFT JOIN batches b ON n.target_id=b.id
+    WHERE n.channel_type='notice'
     ORDER BY n.is_pinned DESC, n.created_at DESC
 ");
 

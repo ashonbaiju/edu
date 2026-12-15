@@ -20,12 +20,11 @@ if (!$class_id) {
 // Fetch class info
 $lc_res = $conn->query("
     SELECT lc.*, b.name as batch_name, u.name as teacher_name,
-           t.id as tid
-    FROM live_classes lc
+           lc.teacher_id as tid
+    FROM sessions lc
     LEFT JOIN batches b ON lc.batch_id=b.id
-    LEFT JOIN teachers t ON lc.teacher_id=t.id
-    LEFT JOIN users u ON t.user_id=u.id
-    WHERE lc.id=$class_id
+    LEFT JOIN users u ON lc.teacher_id=u.id
+    WHERE lc.id=$class_id AND lc.session_type='live_class'
 ");
 
 if (!$lc_res) {
@@ -39,16 +38,9 @@ if (!$lc) {
 
 // Access control: students must be enrolled in the batch
 if ($role === 'student') {
-    $sid_res = $conn->query("SELECT id FROM students WHERE user_id=$uid");
-    $sid = ($sid_res && $row = $sid_res->fetch_assoc()) ? $row['id'] : 0;
-    
-    if (!$sid) {
-        die("<script>alert('Student profile not found.');history.back();</script>");
-    }
-
     $bid = (int)($lc['batch_id'] ?? 0);
     if ($bid > 0) {
-        $ok = $conn->query("SELECT id FROM batch_students WHERE batch_id=$bid AND student_id=$sid")->num_rows;
+        $ok = $conn->query("SELECT id FROM batch_enrollments WHERE batch_id=$bid AND student_id=$uid AND status='approved'")->num_rows;
         if (!$ok) {
             die("<script>alert('You are not enrolled in this class batch.');history.back();</script>");
         }
@@ -63,8 +55,7 @@ if ($role === 'student') {
 
 // Teachers can only run their own classes
 if ($role === 'teacher') {
-    $tid = $conn->query("SELECT id FROM teachers WHERE user_id=$uid")->fetch_assoc()['id'] ?? 0;
-    if ($lc['tid'] != $tid) {
+    if ((int)$lc['teacher_id'] !== (int)$uid) {
         die("<script>alert('This is not your class.');history.back();</script>");
     }
 }

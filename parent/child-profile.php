@@ -5,13 +5,12 @@ require_once '_parent_helper.php';
 
 // Batches enrolled
 $batches = $conn->query("
-    SELECT b.*, sub.name as subject_name, u.name as teacher_name
-    FROM batch_students bs
+    SELECT b.*, sub.setting_value as subject_name, u.name as teacher_name
+    FROM batch_enrollments bs
     JOIN batches b ON bs.batch_id=b.id
-    LEFT JOIN subjects sub ON b.subject_id=sub.id
-    LEFT JOIN teachers t ON b.teacher_id=t.id
-    LEFT JOIN users u ON t.user_id=u.id
-    WHERE bs.student_id=$sid
+    LEFT JOIN app_settings sub ON b.subject_id=sub.id AND sub.setting_group='subject'
+    LEFT JOIN users u ON b.teacher_id=u.id
+    WHERE bs.student_id=$sid AND bs.status='approved' AND b.batch_type='online_batch'
 ");
 ?>
 <div class="page-header"><div><h1>Child Profile</h1><p>View <?= htmlspecialchars($child_name) ?>'s academic profile</p></div></div>

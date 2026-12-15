@@ -10,12 +10,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $name = trim($_POST['name']); $email = trim($_POST['email']);
         $password = password_hash($_POST['password'], PASSWORD_BCRYPT);
         $grade = $_POST['grade']; $phone = $_POST['phone']; $parent = $_POST['parent_name'];
-        $stmt = $conn->prepare("INSERT INTO users (name,email,password,role,status) VALUES (?,?,?,'student','active')");
-        $stmt->bind_param('sss', $name, $email, $password); $stmt->execute();
+        $stmt = $conn->prepare("INSERT INTO users (name,email,password,role,status,phone,grade,parent_name,admission_date) VALUES (?,?,?,'student','active',?,?,?,CURDATE())");
+        $stmt->bind_param('ssssss', $name, $email, $password, $phone, $grade, $parent); $stmt->execute();
         $uid = $conn->insert_id;
         $rn = 'STU' . str_pad($uid, 4, '0', STR_PAD_LEFT);
-        $s = $conn->prepare("INSERT INTO students (user_id,roll_number,phone,grade,parent_name) VALUES (?,?,?,?,?)");
-        $s->bind_param('issss', $uid, $rn, $phone, $grade, $parent); $s->execute();
+        $s = $conn->prepare("UPDATE users SET roll_number=? WHERE id=?");
+        $s->bind_param('si', $rn, $uid); $s->execute();
         $msg = '<div class="alert alert-success"><i class="fa-solid fa-check"></i> Student added successfully!</div>';
     } elseif ($action === 'toggle_status') {
         $uid = (int)$_POST['user_id'];
@@ -31,11 +31,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $search = $_GET['q'] ?? '';
 $grade_filter = $_GET['grade'] ?? '';
 $where = "WHERE u.role='student'";
-if ($search) { $se = $conn->real_escape_string($search); $where .= " AND (u.name LIKE '%$se%' OR u.email LIKE '%$se%' OR s.roll_number LIKE '%$se%')"; }
-if ($grade_filter) { $gf = $conn->real_escape_string($grade_filter); $where .= " AND s.grade = '$gf'"; }
+if ($search) { $se = $conn->real_escape_string($search); $where .= " AND (u.name LIKE '%$se%' OR u.email LIKE '%$se%' OR u.roll_number LIKE '%$se%')"; }
+if ($grade_filter) { $gf = $conn->real_escape_string($grade_filter); $where .= " AND u.grade = '$gf'"; }
 
-$students = $conn->query("SELECT u.id as user_id, u.name, u.email, u.avatar, u.status, s.roll_number, s.grade, s.phone, s.parent_name, s.admission_date FROM students s JOIN users u ON s.user_id=u.id $where ORDER BY s.id DESC");
-$grades = $conn->query("SELECT DISTINCT grade FROM students WHERE grade IS NOT NULL ORDER BY grade");
+$students = $conn->query("SELECT u.id as user_id, u.name, u.email, u.avatar, u.status, u.roll_number, u.grade, u.phone, u.parent_name, u.admission_date FROM users u $where ORDER BY u.id DESC");
+$grades = $conn->query("SELECT DISTINCT grade FROM users WHERE role='student' AND grade IS NOT NULL AND grade != '' ORDER BY grade");
 ?>
 <div class="page-header">
     <div><h1>Student Management</h1><p>Manage all enrolled students</p></div>

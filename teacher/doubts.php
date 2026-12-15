@@ -1,8 +1,7 @@
 <?php
 require_once '../includes/header.php';
 requireRole('teacher');
-$teacher = $conn->query("SELECT t.id FROM teachers t WHERE t.user_id={$_SESSION['user_id']}")->fetch_assoc();
-$tid = $teacher['id'];
+$tid = (int)$_SESSION['user_id'];
 $msg = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -11,13 +10,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $did    = (int)$_POST['doubt_id'];
         $answer = trim($_POST['answer']);
         $uid    = $_SESSION['user_id'];
-        $stmt = $conn->prepare("UPDATE doubts SET answer=?, answered_by=?, status='answered' WHERE id=?");
+        $stmt = $conn->prepare("UPDATE communications SET reply_text=?, answered_by=?, status='answered' WHERE id=? AND channel_type='doubt'");
         $stmt->bind_param('sii', $answer, $uid, $did);
         $stmt->execute();
         $msg = '<div class="alert alert-success">Answer saved!</div>';
     } elseif ($action === 'close') {
         $did = (int)$_POST['doubt_id'];
-        $conn->query("UPDATE doubts SET status='closed' WHERE id=$did");
+        $conn->query("UPDATE communications SET status='closed' WHERE id=$did AND channel_type='doubt'");
         $msg = '<div class="alert alert-success">Doubt closed.</div>';
     }
 }
@@ -26,14 +25,13 @@ $status_f = $_GET['status'] ?? '';
 $where    = $status_f ? "AND d.status='" . $conn->real_escape_string($status_f) . "'" : "";
 
 $doubts = $conn->query("
-    SELECT d.*, sub.name as subject_name, u.name as student_name, s.roll_number
-    FROM doubts d
-    JOIN students s ON d.student_id = s.id
-    JOIN users u ON s.user_id = u.id
-    JOIN batch_students bs ON bs.student_id = s.id
+    SELECT d.*, d.body AS description, d.reply_text AS answer, d.sender_id AS student_id, sub.setting_value as subject_name, u.name as student_name, u.roll_number
+    FROM communications d
+    JOIN users u ON d.sender_id = u.id
+    JOIN batch_enrollments bs ON bs.student_id = u.id AND bs.status = 'approved'
     JOIN batches b ON bs.batch_id = b.id
-    LEFT JOIN subjects sub ON d.subject_id = sub.id
-    WHERE b.teacher_id = $tid $where
+    LEFT JOIN app_settings sub ON d.subject_id = sub.id AND sub.setting_group = 'subject'
+    WHERE d.channel_type = 'doubt' AND b.teacher_id = $tid $where
     GROUP BY d.id
     ORDER BY d.status='open' DESC, d.created_at DESC
 ");

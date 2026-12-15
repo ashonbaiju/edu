@@ -2,26 +2,10 @@
 require_once '../includes/header.php';
 requireRole('teacher');
 
-$uid = $_SESSION['user_id'];
-$teacher = $conn->query("SELECT id FROM teachers WHERE user_id=$uid")->fetch_assoc();
-$tid = $teacher['id'];
+$uid = (int)$_SESSION['user_id'];
+$tid = $uid;
 
 $msg = '';
-
-// Ensure session_bookings table exists
-$conn->query("
-    CREATE TABLE IF NOT EXISTS `session_bookings` (
-        `id` INT AUTO_INCREMENT PRIMARY KEY,
-        `student_id` INT NOT NULL,
-        `teacher_id` INT NOT NULL,
-        `title` VARCHAR(255) NOT NULL,
-        `scheduled_at` DATETIME NOT NULL,
-        `duration` INT NOT NULL DEFAULT 30,
-        `status` ENUM('pending','approved','rejected','completed') DEFAULT 'pending',
-        `meeting_id` VARCHAR(100) DEFAULT NULL,
-        `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-");
 
 // Handle Status Update
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
@@ -30,18 +14,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     
     if ($status === 'approved') {
         $meeting_id = 'EduSys1v1-' . $booking_id . '-' . bin2hex(random_bytes(4));
-        $stmt = $conn->prepare("UPDATE session_bookings SET status='approved', meeting_id=? WHERE id=? AND teacher_id=?");
+        $stmt = $conn->prepare("UPDATE sessions SET status='approved', room_id=? WHERE id=? AND session_type='one_on_one' AND teacher_id=?");
         $stmt->bind_param('sii', $meeting_id, $booking_id, $tid);
     } else {
-        $stmt = $conn->prepare("UPDATE session_bookings SET status=? WHERE id=? AND teacher_id=?");
+        $stmt = $conn->prepare("UPDATE sessions SET status=? WHERE id=? AND session_type='one_on_one' AND teacher_id=?");
         $stmt->bind_param('sii', $status, $booking_id, $tid);
     }
     
     if ($stmt->execute()) {
         // Notify student
-        $b_info = $conn->query("SELECT s.user_id as suid, u.name as tname FROM session_bookings sb JOIN students s ON sb.student_id=s.id JOIN teachers t ON sb.teacher_id=t.id JOIN users u ON t.user_id=u.id WHERE sb.id=$booking_id")->fetch_assoc();
+        $b_info = $conn->query("SELECT sb.student_id as suid, u.name as tname FROM sessions sb JOIN users u ON sb.teacher_id=u.id WHERE sb.id=$booking_id")->fetch_assoc();
         if ($b_info) {
-            $conn->query("INSERT INTO notifications (user_id, title, message, type) VALUES ({$b_info['suid']}, 'Session {$status}', 'Your 1:1 session request has been {$status} by {$b_info['tname']}.', '{$status}')");
+            $suid = (int)$b_info['suid'];
+            $nTitle = "Session {$status}";
+            $nBody = "Your 1:1 session request has been {$status} by {$b_info['tname']}.";
+            $stmtN = $conn->prepare("INSERT INTO communications (channel_type, sub_type, target_id, title, body) VALUES ('notification',?,?,?,?)");
+            if ($stmtN) {
+                $stmtN->bind_param('siss', $status, $suid, $nTitle, $nBody);
+                $stmtN->execute();
+                $stmtN->close();
+            }
         }
         $msg = '<div class="alert alert-success">Session ' . $status . ' successfully!</div>';
     } else {
@@ -51,11 +43,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
 // Get all bookings for this teacher
 $bookings = $conn->query("
-    SELECT b.*, u.name as student_name, s.roll_number 
-    FROM session_bookings b 
-    JOIN students s ON b.student_id = s.id 
-    JOIN users u ON s.user_id = u.id 
-    WHERE b.teacher_id = $tid 
+    SELECT b.*, b.duration_minutes AS duration, b.room_id AS meeting_id, u.name as student_name, u.roll_number 
+    FROM sessions b 
+    JOIN users u ON b.student_id = u.id 
+    WHERE b.session_type = 'one_on_one' AND b.teacher_id = $tid 
     ORDER BY b.scheduled_at DESC
 ");
 ?>

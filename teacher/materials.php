@@ -31,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if (!$msg) {
-            $stmt = $conn->prepare("INSERT INTO study_materials (title, description, subject_id, file_path, type, uploaded_by) VALUES (?,?,?,?,?,?)");
+            $stmt = $conn->prepare("INSERT INTO learning_resources (resource_kind, title, description, subject_id, file_path, type, uploaded_by) VALUES ('material',?,?,?,?,?,?)");
             if ($stmt) {
                 $stmt->bind_param('ssisss', $title, $desc, $sub_id, $file_path, $type, $tid_user);
                 $stmt->execute();
@@ -42,19 +42,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($action === 'delete') {
         $mid = (int)$_POST['material_id'];
-        $m   = $conn->query("SELECT file_path, uploaded_by FROM study_materials WHERE id=$mid")->fetch_assoc();
+        $m   = $conn->query("SELECT file_path, uploaded_by FROM learning_resources WHERE id=$mid AND resource_kind='material'")->fetch_assoc();
         if ($m && $m['uploaded_by'] == $tid_user) {
             if ($m['file_path'] && !str_starts_with($m['file_path'], 'http')) {
                 @unlink(__DIR__ . '/../uploads/materials/' . $m['file_path']);
             }
-            $conn->query("DELETE FROM study_materials WHERE id=$mid");
+            $conn->query("DELETE FROM learning_resources WHERE id=$mid AND resource_kind='material'");
             $msg = '<div class="alert alert-success">Deleted.</div>';
         }
     }
 }
 
-$materials = $conn->query("SELECT m.*, sub.name as subject_name FROM study_materials m LEFT JOIN subjects sub ON m.subject_id=sub.id WHERE m.uploaded_by=$tid_user ORDER BY m.id DESC");
-$subjects  = $conn->query("SELECT * FROM subjects ORDER BY name");
+$materials = $conn->query("SELECT m.*, sub.setting_value as subject_name FROM learning_resources m LEFT JOIN app_settings sub ON m.subject_id=sub.id AND sub.setting_group='subject' WHERE m.resource_kind='material' AND m.uploaded_by=$tid_user ORDER BY m.id DESC");
+$subjects  = $conn->query("SELECT id, setting_key AS code, setting_value AS name FROM app_settings WHERE setting_group='subject' ORDER BY setting_value");
 ?>
 <div class="page-header">
     <div><h1>Study Materials</h1><p>Upload and manage learning resources</p></div>

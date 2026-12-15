@@ -1,1698 +1,539 @@
--- phpMyAdmin SQL Dump
--- version 5.2.1
--- https://www.phpmyadmin.net/
+-- EduSys Consolidated 15-Table Schema
+-- Replaces 58 legacy/dynamic tables with 15 unified InnoDB tables while preserving 100% of features.
+
+SET FOREIGN_KEY_CHECKS = 0;
+
+-- 1. users (merges users, students, teachers, teacher_locations, ai_predictions)
+CREATE TABLE IF NOT EXISTS `users` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `name` VARCHAR(150) NOT NULL,
+  `email` VARCHAR(150) NOT NULL,
+  `password` VARCHAR(255) NOT NULL,
+  `role` ENUM('admin','teacher','student','parent') NOT NULL DEFAULT 'student',
+  `avatar` VARCHAR(255) DEFAULT NULL,
+  `status` ENUM('active','inactive','pending') DEFAULT 'active',
+  -- Student attributes
+  `roll_number` VARCHAR(50) DEFAULT NULL,
+  `date_of_birth` DATE DEFAULT NULL,
+  `gender` ENUM('male','female','other') DEFAULT NULL,
+  `phone` VARCHAR(20) DEFAULT NULL,
+  `address` TEXT DEFAULT NULL,
+  `parent_name` VARCHAR(150) DEFAULT NULL,
+  `parent_phone` VARCHAR(20) DEFAULT NULL,
+  `grade` VARCHAR(20) DEFAULT NULL,
+  `admission_date` DATE DEFAULT NULL,
+  `prediction_json` LONGTEXT DEFAULT NULL,
+  -- Teacher, KYC & Offline Location attributes
+  `qualification` VARCHAR(255) DEFAULT NULL,
+  `specialization` VARCHAR(255) DEFAULT NULL,
+  `experience_years` INT(11) DEFAULT 0,
+  `salary` DECIMAL(10,2) DEFAULT 0.00,
+  `document_path` VARCHAR(255) DEFAULT NULL,
+  `approval_status` ENUM('pending','approved','rejected') DEFAULT 'approved',
+  `joined_date` DATE DEFAULT NULL,
+  `rating` DECIMAL(3,2) DEFAULT 0.00,
+  `verification_status` ENUM('pending_submission','submitted','verified','rejected') DEFAULT 'pending_submission',
+  `aadhar_number` VARCHAR(20) DEFAULT NULL,
+  `aadhar_file` VARCHAR(255) DEFAULT NULL,
+  `certificate_file` VARCHAR(255) DEFAULT NULL,
+  `ocr_analysis` LONGTEXT DEFAULT NULL,
+  `aadhar_status` ENUM('pending','verified','rejected') NOT NULL DEFAULT 'pending',
+  `certificate_status` ENUM('pending','verified','rejected') NOT NULL DEFAULT 'pending',
+  `latitude` DECIMAL(10,7) DEFAULT NULL,
+  `longitude` DECIMAL(10,7) DEFAULT NULL,
+  `city` VARCHAR(100) DEFAULT NULL,
+  `pincode` VARCHAR(20) DEFAULT NULL,
+  `is_offline_active` TINYINT(1) NOT NULL DEFAULT 0,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `email` (`email`),
+  UNIQUE KEY `roll_number` (`roll_number`),
+  KEY `idx_users_role_status` (`role`, `status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 2. parent_students
+CREATE TABLE IF NOT EXISTS `parent_students` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `parent_id` INT(11) NOT NULL,
+  `student_id` INT(11) NOT NULL,
+  `relationship` VARCHAR(50) DEFAULT 'guardian',
+  `is_primary` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_parent_student` (`parent_id`, `student_id`),
+  KEY `idx_parent` (`parent_id`),
+  KEY `idx_student` (`student_id`),
+  CONSTRAINT `fk_ps_parent` FOREIGN KEY (`parent_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_ps_student` FOREIGN KEY (`student_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 3. app_settings (merges ai_settings, fee_settings, subjects)
+CREATE TABLE IF NOT EXISTS `app_settings` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `setting_group` ENUM('subject','ai','fee') NOT NULL,
+  `setting_key` VARCHAR(80) NOT NULL,
+  `setting_value` TEXT DEFAULT NULL,
+  `meta_json` TEXT DEFAULT NULL,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_grp_key` (`setting_group`, `setting_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 4. batches (merges batches, offline_batches, packages)
+CREATE TABLE IF NOT EXISTS `batches` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `batch_type` ENUM('online_batch','offline_batch','package') NOT NULL DEFAULT 'online_batch',
+  `name` VARCHAR(200) NOT NULL,
+  `description` TEXT DEFAULT NULL,
+  `teacher_id` INT(11) DEFAULT NULL,
+  `subject_id` INT(11) DEFAULT NULL,
+  `grade` VARCHAR(50) DEFAULT NULL,
+  `schedule` TEXT DEFAULT NULL,
+  `max_students` INT(11) DEFAULT 30,
+  `available_seats` INT(11) DEFAULT 30,
+  `price` DECIMAL(10,2) DEFAULT 0.00,
+  `duration_months` INT(11) DEFAULT NULL,
+  `package_type` ENUM('all_subjects','specific_subject','extracurricular') DEFAULT NULL,
+  `subject_ids` TEXT DEFAULT NULL,
+  `status` ENUM('active','inactive') DEFAULT 'active',
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_batch_type` (`batch_type`, `status`),
+  KEY `idx_batch_teacher` (`teacher_id`),
+  KEY `idx_batch_subject` (`subject_id`),
+  CONSTRAINT `fk_batches_teacher` FOREIGN KEY (`teacher_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 5. batch_enrollments (merges batch_students, admission_requests, offline_batch_requests)
+CREATE TABLE IF NOT EXISTS `batch_enrollments` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `batch_id` INT(11) NOT NULL,
+  `student_id` INT(11) NOT NULL,
+  `status` ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+  `remarks` TEXT DEFAULT NULL,
+  `requested_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `enrolled_at` TIMESTAMP NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_be_batch` (`batch_id`, `status`),
+  KEY `idx_be_student` (`student_id`, `status`),
+  CONSTRAINT `fk_be_batch` FOREIGN KEY (`batch_id`) REFERENCES `batches` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_be_student` FOREIGN KEY (`student_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 6. sessions (merges live_classes, schedules, session_bookings, ptm_requests, recordings)
+CREATE TABLE IF NOT EXISTS `sessions` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `session_type` ENUM('live_class','weekly_schedule','one_on_one','ptm') NOT NULL DEFAULT 'live_class',
+  `title` VARCHAR(255) DEFAULT NULL,
+  `batch_id` INT(11) DEFAULT NULL,
+  `teacher_id` INT(11) DEFAULT NULL,
+  `student_id` INT(11) DEFAULT NULL,
+  `parent_id` INT(11) DEFAULT NULL,
+  `room_id` VARCHAR(100) DEFAULT NULL,
+  `day_of_week` ENUM('Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday') DEFAULT NULL,
+  `scheduled_at` DATETIME DEFAULT NULL,
+  `start_time` DATETIME DEFAULT NULL,
+  `end_time` DATETIME DEFAULT NULL,
+  `slot_start` TIME DEFAULT NULL,
+  `slot_end` TIME DEFAULT NULL,
+  `duration_minutes` INT(11) DEFAULT 60,
+  `location` VARCHAR(200) DEFAULT 'Online',
+  `status` ENUM('scheduled','live','ended','pending','approved','rejected','completed') DEFAULT 'scheduled',
+  `meeting_status` ENUM('not_started','live','ended') NOT NULL DEFAULT 'not_started',
+  `reason` TEXT DEFAULT NULL,
+  `remarks` TEXT DEFAULT NULL,
+  `recording_url` VARCHAR(255) DEFAULT NULL,
+  `recordings_json` LONGTEXT DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_room_id` (`room_id`),
+  KEY `idx_sess_type` (`session_type`, `status`),
+  KEY `idx_sess_teacher` (`teacher_id`),
+  KEY `idx_sess_batch` (`batch_id`),
+  KEY `idx_sess_student` (`student_id`),
+  KEY `idx_sess_parent` (`parent_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 7. webrtc_signals (merges webrtc_peers, webrtc_signals, session_peers, session_signals)
+CREATE TABLE IF NOT EXISTS `webrtc_signals` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `session_id` INT(11) NOT NULL,
+  `from_user` INT(11) NOT NULL,
+  `to_user` INT(11) NOT NULL DEFAULT 0,
+  `signal_type` VARCHAR(20) NOT NULL,
+  `peer_key` VARCHAR(64) DEFAULT NULL,
+  `signal_data` LONGTEXT NOT NULL,
+  `is_read` TINYINT(1) NOT NULL DEFAULT 0,
+  `last_ping` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_peer_key` (`peer_key`),
+  KEY `idx_sig_poll` (`session_id`, `to_user`, `is_read`),
+  KEY `idx_sig_ping` (`session_id`, `signal_type`, `last_ping`),
+  CONSTRAINT `fk_ws_session` FOREIGN KEY (`session_id`) REFERENCES `sessions` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 8. attendance (merges attendance, teacher_attendance, live_attendance, exam_attendance)
+CREATE TABLE IF NOT EXISTS `attendance` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `context_type` ENUM('batch_daily','teacher_daily','live_class','exam') NOT NULL DEFAULT 'batch_daily',
+  `context_id` INT(11) NOT NULL DEFAULT 0,
+  `user_id` INT(11) NOT NULL,
+  `att_date` DATE NOT NULL DEFAULT '1970-01-01',
+  `status` ENUM('present','absent','late') DEFAULT 'present',
+  `marked_by` INT(11) DEFAULT NULL,
+  `remarks` TEXT DEFAULT NULL,
+  `join_time` DATETIME DEFAULT NULL,
+  `leave_time` DATETIME DEFAULT NULL,
+  `duration` INT(11) DEFAULT 0,
+  `percentage` DECIMAL(5,2) DEFAULT 0.00,
+  `attention_score` DECIMAL(5,2) DEFAULT NULL,
+  `attention_state` VARCHAR(50) DEFAULT NULL,
+  `drowsy_alerts` INT(11) NOT NULL DEFAULT 0,
+  `absent_alerts` INT(11) NOT NULL DEFAULT 0,
+  `attention_updated_at` TIMESTAMP NULL DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_att` (`context_type`, `context_id`, `user_id`, `att_date`),
+  KEY `idx_att_user` (`user_id`, `context_type`),
+  CONSTRAINT `fk_att_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 9. learning_resources (merges study_materials, assignments)
+CREATE TABLE IF NOT EXISTS `learning_resources` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `resource_kind` ENUM('material','assignment') NOT NULL DEFAULT 'material',
+  `title` VARCHAR(200) NOT NULL,
+  `description` TEXT DEFAULT NULL,
+  `subject_id` INT(11) DEFAULT NULL,
+  `batch_id` INT(11) DEFAULT NULL,
+  `uploaded_by` INT(11) DEFAULT NULL,
+  `file_path` VARCHAR(255) DEFAULT NULL,
+  `type` ENUM('pdf','video','image','link','assignment') DEFAULT 'pdf',
+  `due_date` DATETIME DEFAULT NULL,
+  `download_count` INT(11) DEFAULT 0,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_lr_kind` (`resource_kind`, `batch_id`, `subject_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 10. submissions
+CREATE TABLE IF NOT EXISTS `submissions` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `assignment_id` INT(11) NOT NULL,
+  `student_id` INT(11) NOT NULL,
+  `file_path` VARCHAR(255) DEFAULT NULL,
+  `remarks` TEXT DEFAULT NULL,
+  `marks` DECIMAL(5,2) DEFAULT NULL,
+  `feedback` TEXT DEFAULT NULL,
+  `submitted_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `status` ENUM('submitted','graded','late') DEFAULT 'submitted',
+  PRIMARY KEY (`id`),
+  KEY `idx_sub_assign` (`assignment_id`),
+  KEY `idx_sub_student` (`student_id`),
+  CONSTRAINT `fk_sub_assign` FOREIGN KEY (`assignment_id`) REFERENCES `learning_resources` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_sub_student` FOREIGN KEY (`student_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 11. assessments (merges exams, test_questions, aptitude_questions)
+CREATE TABLE IF NOT EXISTS `assessments` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `assessment_type` ENUM('unit_test','mid_term','final','practice','aptitude') NOT NULL DEFAULT 'unit_test',
+  `title` VARCHAR(255) NOT NULL,
+  `subject_id` INT(11) DEFAULT NULL,
+  `batch_id` INT(11) DEFAULT NULL,
+  `exam_date` DATE DEFAULT NULL,
+  `total_marks` INT(11) DEFAULT 100,
+  `pass_marks` INT(11) DEFAULT 40,
+  `is_published` TINYINT(1) NOT NULL DEFAULT 0,
+  `questions_json` LONGTEXT DEFAULT NULL,
+  `created_by` INT(11) DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_assess_type` (`assessment_type`, `batch_id`, `subject_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 12. assessment_results (merges test_attempts, results, aptitude_results)
+CREATE TABLE IF NOT EXISTS `assessment_results` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `assessment_id` INT(11) NOT NULL,
+  `student_id` INT(11) NOT NULL,
+  `answers_json` LONGTEXT DEFAULT NULL,
+  `question_marks_json` LONGTEXT DEFAULT NULL,
+  `marks_obtained` DECIMAL(6,2) DEFAULT 0.00,
+  `total_marks` INT(11) DEFAULT 0,
+  `grade_letter` VARCHAR(5) DEFAULT NULL,
+  `is_evaluated` TINYINT(1) NOT NULL DEFAULT 0,
+  `is_published` TINYINT(1) NOT NULL DEFAULT 1,
+  `remarks` TEXT DEFAULT NULL,
+  `evaluated_at` DATETIME DEFAULT NULL,
+  `category_scores_json` LONGTEXT DEFAULT NULL,
+  `interest_area` VARCHAR(50) DEFAULT NULL,
+  `learning_path` TEXT DEFAULT NULL,
+  `interest_prediction` VARCHAR(255) DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_ar_assess_stu` (`assessment_id`, `student_id`),
+  KEY `idx_ar_stu` (`student_id`),
+  CONSTRAINT `fk_ar_assess` FOREIGN KEY (`assessment_id`) REFERENCES `assessments` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_ar_student` FOREIGN KEY (`student_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 13. communications (merges messages, live_messages, doubts, live_doubts, live_doubt_replies, forum_posts, forum_replies, notices, notifications, ai_chat_logs)
+CREATE TABLE IF NOT EXISTS `communications` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `channel_type` ENUM('dm','batch_chat','session_chat','doubt','live_doubt','forum','notice','notification','ai_log') NOT NULL,
+  `sub_type` VARCHAR(50) DEFAULT NULL,
+  `parent_id` INT(11) DEFAULT NULL,
+  `sender_id` INT(11) DEFAULT NULL,
+  `target_id` INT(11) DEFAULT NULL,
+  `subject_id` INT(11) DEFAULT NULL,
+  `title` VARCHAR(255) DEFAULT NULL,
+  `body` TEXT DEFAULT NULL,
+  `reply_text` TEXT DEFAULT NULL,
+  `answered_by` INT(11) DEFAULT NULL,
+  `category` VARCHAR(100) DEFAULT NULL,
+  `status` VARCHAR(30) DEFAULT NULL,
+  `is_read` TINYINT(1) NOT NULL DEFAULT 0,
+  `is_pinned` TINYINT(1) NOT NULL DEFAULT 0,
+  `likes` INT(11) NOT NULL DEFAULT 0,
+  `replies_count` INT(11) NOT NULL DEFAULT 0,
+  `meta_json` TEXT DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_comm_chan` (`channel_type`, `target_id`, `is_read`, `id`),
+  KEY `idx_comm_parent` (`parent_id`),
+  KEY `idx_comm_sender` (`sender_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 14. support_tickets (merges complaints, helpdesk_tickets, feedback)
+CREATE TABLE IF NOT EXISTS `support_tickets` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `entry_type` ENUM('complaint','ticket','feedback') NOT NULL,
+  `user_id` INT(11) NOT NULL,
+  `target_user_id` INT(11) DEFAULT NULL,
+  `target_type` ENUM('teacher','course','platform') DEFAULT 'platform',
+  `subject` VARCHAR(200) DEFAULT NULL,
+  `body` TEXT DEFAULT NULL,
+  `priority` ENUM('low','medium','high') DEFAULT 'medium',
+  `rating` INT(11) DEFAULT 5,
+  `status` ENUM('open','in_review','in_progress','resolved','closed') DEFAULT 'open',
+  `admin_response` TEXT DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_st_type` (`entry_type`, `status`),
+  KEY `idx_st_user` (`user_id`),
+  CONSTRAINT `fk_st_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 15. finance_ledger (merges fees, fee_collections, salary, salary_requests, payout_requests)
+CREATE TABLE IF NOT EXISTS `finance_ledger` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `entry_type` ENUM('fee_campaign','fee','salary','salary_request','payout_request') NOT NULL,
+  `parent_id` INT(11) DEFAULT NULL,
+  `user_id` INT(11) DEFAULT NULL,
+  `counterparty_id` INT(11) DEFAULT NULL,
+  `batch_id` INT(11) DEFAULT NULL,
+  `title_desc` TEXT DEFAULT NULL,
+  `amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `admin_share` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `teacher_share` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `split_processed` TINYINT(1) NOT NULL DEFAULT 0,
+  `billing_month` VARCHAR(7) DEFAULT NULL,
+  `period_month` VARCHAR(20) DEFAULT NULL,
+  `period_year` INT(11) DEFAULT NULL,
+  `scope` ENUM('all_students','by_batch','single_batch') DEFAULT NULL,
+  `due_date` DATE DEFAULT NULL,
+  `paid_date` DATE DEFAULT NULL,
+  `paid_at` DATETIME DEFAULT NULL,
+  `payment_method` VARCHAR(50) DEFAULT NULL,
+  `transaction_id` VARCHAR(100) DEFAULT NULL,
+  `status` VARCHAR(30) DEFAULT 'unpaid',
+  `details_text` TEXT DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_fin_main` (`entry_type`, `user_id`, `status`),
+  KEY `idx_fin_parent` (`parent_id`),
+  KEY `idx_fin_cp` (`counterparty_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+SET FOREIGN_KEY_CHECKS = 1;
+
+
+-- MariaDB dump 10.19  Distrib 10.4.32-MariaDB, for Win64 (AMD64)
 --
--- Host: 127.0.0.1
--- Generation Time: Nov 15, 2026 at 11:44 AM
--- Server version: 10.4.32-MariaDB
--- PHP Version: 8.2.12
-
-SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
-START TRANSACTION;
-SET time_zone = "+00:00";
-
+-- Host: localhost    Database: tuition_system_v2
+-- ------------------------------------------------------
+-- Server version	10.4.32-MariaDB
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
 /*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;
 /*!40101 SET @OLD_COLLATION_CONNECTION=@@COLLATION_CONNECTION */;
 /*!40101 SET NAMES utf8mb4 */;
+/*!40103 SET @OLD_TIME_ZONE=@@TIME_ZONE */;
+/*!40103 SET TIME_ZONE='+00:00' */;
+/*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;
+/*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
+/*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
 --
--- Database: `tuition_system`
---
--- Note: Select your database (e.g. if0_xxxx_edusys on InfinityFree) before importing this file
--- CREATE DATABASE IF NOT EXISTS `tuition_system` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
--- USE `tuition_system`;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `admission_requests`
+-- Dumping data for table `app_settings`
 --
 
-CREATE TABLE `admission_requests` (
-  `id` int(11) NOT NULL,
-  `student_id` int(11) NOT NULL,
-  `batch_id` int(11) NOT NULL,
-  `status` enum('pending','approved','rejected') DEFAULT 'pending',
-  `admin_remarks` text DEFAULT NULL,
-  `requested_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+LOCK TABLES `app_settings` WRITE;
+/*!40000 ALTER TABLE `app_settings` DISABLE KEYS */;
+INSERT INTO `app_settings` (`id`, `setting_group`, `setting_key`, `setting_value`, `meta_json`, `updated_at`) VALUES (1,'subject','MATH101','Mathematics',NULL,'2026-05-25 15:01:42'),(2,'subject','PHY101','Physics',NULL,'2026-05-25 15:01:42'),(3,'subject','CHEM101','Chemistry',NULL,'2026-05-25 15:01:42'),(4,'subject','ENG101','English',NULL,'2026-05-25 15:01:42'),(5,'subject','CS101','Computer Science',NULL,'2026-05-25 15:01:42'),(6,'subject','BIO101','Biology',NULL,'2026-05-25 15:01:42'),(7,'subject','HIST101','History',NULL,'2026-05-25 15:01:42'),(8,'subject','ECO101','Economics',NULL,'2026-05-25 15:01:42'),(9,'ai','active_provider','groq',NULL,'2026-11-16 19:15:39'),(10,'ai','is_enabled','1',NULL,'2026-11-16 19:15:39'),(11,'ai','temperature','0.7',NULL,'2026-11-16 19:15:39'),(12,'ai','max_tokens','800',NULL,'2026-11-16 19:15:39'),(13,'ai','groq_api_key','',NULL,'2026-11-16 19:15:39'),(14,'ai','groq_model','openai/gpt-oss-120b',NULL,'2026-11-16 19:15:39'),(15,'ai','gemini_api_key','',NULL,'2026-11-16 19:15:39'),(16,'ai','gemini_model','gemini-1.5-flash',NULL,'2026-11-16 19:15:39'),(17,'ai','deepseek_api_key','',NULL,'2026-11-16 19:15:39'),(18,'ai','deepseek_model','deepseek-chat',NULL,'2026-11-16 19:15:39'),(19,'ai','openai_api_key','',NULL,'2026-11-16 19:15:39'),(20,'ai','openai_model','gpt-4o-mini',NULL,'2026-11-16 19:15:39'),(21,'ai','custom_api_url','',NULL,'2026-11-16 19:15:39'),(22,'ai','system_prompt','You are \'EduBot\', the intelligent and helpful AI assistant for the EduSys tuition & learning management platform.\r\nHelp students with academic questions and help users navigate the platform with polite, encouraging answers.',NULL,'2026-11-16 19:15:39'),(23,'fee','auto_monthly_enabled','1',NULL,'2026-12-15 12:47:44'),(24,'fee','default_monthly_amount','3500.00',NULL,'2026-12-15 12:47:44'),(25,'fee','due_day','10',NULL,'2026-12-15 12:47:44'),(26,'fee','last_generated_month',NULL,NULL,'2026-12-15 12:47:44');
+/*!40000 ALTER TABLE `app_settings` ENABLE KEYS */;
+UNLOCK TABLES;
 
 --
--- Dumping data for table `admission_requests`
+-- Dumping data for table `assessment_results`
 --
 
-INSERT INTO `admission_requests` (`id`, `student_id`, `batch_id`, `status`, `admin_remarks`, `requested_at`) VALUES
-(1, 1, 2, 'approved', 'Approved by teacher', '2026-05-26 17:59:14');
-
--- --------------------------------------------------------
-
---
--- Table structure for table `assignments`
---
-
-CREATE TABLE `assignments` (
-  `id` int(11) NOT NULL,
-  `title` varchar(200) NOT NULL,
-  `description` text DEFAULT NULL,
-  `subject_id` int(11) DEFAULT NULL,
-  `batch_id` int(11) DEFAULT NULL,
-  `due_date` datetime DEFAULT NULL,
-  `file_path` varchar(255) DEFAULT NULL,
-  `created_by` int(11) DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
+LOCK TABLES `assessment_results` WRITE;
+/*!40000 ALTER TABLE `assessment_results` DISABLE KEYS */;
+INSERT INTO `assessment_results` (`id`, `assessment_id`, `student_id`, `answers_json`, `question_marks_json`, `marks_obtained`, `total_marks`, `grade_letter`, `is_evaluated`, `is_published`, `remarks`, `evaluated_at`, `category_scores_json`, `interest_area`, `learning_path`, `interest_prediction`, `created_at`) VALUES (1,4,3,'{\"7\":\"safsdfsdf\"}','{\"7\":3}',3.00,5,'B',1,1,'good,write better next time','2026-12-09 17:15:47',NULL,NULL,NULL,NULL,'2026-12-02 18:23:58'),(2,12,3,'{\"8\":\"a\"}',NULL,1.00,1,'A+',1,1,NULL,NULL,NULL,NULL,NULL,NULL,'2026-12-09 10:49:16'),(3,13,3,'{\"14\":\"RAM (Random Access Memory) is used as primary memory because it gives the CPU fast, direct read\\/write access to active programs and data [Highlight end] .\",\"15\":\"rom is non volatile memory and ram is volatile memory\",\"16\":\"CPU registers are the fastest memory in a computer. Registers sit directly inside the CPU core,. Signals have a tiny distance to travel and skip slower external buses\"}','{\"14\":4,\"15\":3,\"16\":10}',17.00,20,'A',1,1,'well written,write a little more for questions with high mark','2026-12-09 17:14:47',NULL,NULL,NULL,NULL,'2026-12-09 11:28:41'),(4,1,9,NULL,NULL,79.00,0,'B+',1,1,NULL,'2026-12-02 23:42:37',NULL,NULL,NULL,NULL,'2026-12-02 18:12:37'),(5,1,11,NULL,NULL,78.00,0,'B+',1,1,NULL,'2026-12-02 23:42:37',NULL,NULL,NULL,NULL,'2026-12-02 18:12:37'),(6,1,16,NULL,NULL,76.00,0,'B+',1,1,NULL,'2026-12-02 23:42:37',NULL,NULL,NULL,NULL,'2026-12-02 18:12:37'),(7,1,3,NULL,NULL,63.00,0,'B',1,1,NULL,'2026-12-02 23:42:37',NULL,NULL,NULL,NULL,'2026-12-02 18:12:37'),(8,2,9,NULL,NULL,70.00,0,'B+',1,1,NULL,'2026-12-02 23:42:37',NULL,NULL,NULL,NULL,'2026-12-02 18:12:37'),(9,2,10,NULL,NULL,96.00,0,'A+',1,1,NULL,'2026-12-02 23:42:37',NULL,NULL,NULL,NULL,'2026-12-02 18:12:37'),(10,2,12,NULL,NULL,74.00,0,'B+',1,1,NULL,'2026-12-02 23:42:37',NULL,NULL,NULL,NULL,'2026-12-02 18:12:37');
+/*!40000 ALTER TABLE `assessment_results` ENABLE KEYS */;
+UNLOCK TABLES;
 
 --
--- Table structure for table `attendance`
+-- Dumping data for table `assessments`
 --
 
-CREATE TABLE `attendance` (
-  `id` int(11) NOT NULL,
-  `student_id` int(11) NOT NULL,
-  `batch_id` int(11) DEFAULT NULL,
-  `date` date NOT NULL,
-  `status` enum('present','absent','late') DEFAULT 'present',
-  `marked_by` int(11) DEFAULT NULL,
-  `remarks` text DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+LOCK TABLES `assessments` WRITE;
+/*!40000 ALTER TABLE `assessments` DISABLE KEYS */;
+INSERT INTO `assessments` (`id`, `assessment_type`, `title`, `subject_id`, `batch_id`, `exam_date`, `total_marks`, `pass_marks`, `is_published`, `questions_json`, `created_by`, `created_at`) VALUES (1,'unit_test','Mathematics Mid-Term Exam',1,3,'2026-11-22',100,40,1,'[{\"id\":1,\"type\":\"mcq\",\"question\":\"Sample Question 1 for Mathematics Mid-Term Exam: What is the standard unit or base value?\",\"option_a\":\"Option A\",\"option_b\":\"Option B\",\"option_c\":\"Option C\",\"option_d\":\"Option D\",\"correct_answer\":\"a\",\"marks\":10},{\"id\":2,\"type\":\"mcq\",\"question\":\"Sample Question 2 for Mathematics Mid-Term Exam: Select the correct statement.\",\"option_a\":\"First Choice\",\"option_b\":\"Second Choice\",\"option_c\":\"Third Choice\",\"option_d\":\"Fourth Choice\",\"correct_answer\":\"b\",\"marks\":10}]',4,'2026-12-02 18:12:37'),(2,'unit_test','Physics Mechanics Unit Test',2,4,'2026-11-27',100,40,1,'[{\"id\":3,\"type\":\"mcq\",\"question\":\"Sample Question 1 for Physics Mechanics Unit Test: What is the standard unit or base value?\",\"option_a\":\"Option A\",\"option_b\":\"Option B\",\"option_c\":\"Option C\",\"option_d\":\"Option D\",\"correct_answer\":\"a\",\"marks\":10},{\"id\":4,\"type\":\"mcq\",\"question\":\"Sample Question 2 for Physics Mechanics Unit Test: Select the correct statement.\",\"option_a\":\"First Choice\",\"option_b\":\"Second Choice\",\"option_c\":\"Third Choice\",\"option_d\":\"Fourth Choice\",\"correct_answer\":\"b\",\"marks\":10}]',5,'2026-12-02 18:12:37'),(3,'unit_test','Python Basics Assessment',5,6,'2026-12-05',100,40,1,'[{\"id\":5,\"type\":\"mcq\",\"question\":\"Sample Question 1 for Python Basics Assessment: What is the standard unit or base value?\",\"option_a\":\"Option A\",\"option_b\":\"Option B\",\"option_c\":\"Option C\",\"option_d\":\"Option D\",\"correct_answer\":\"a\",\"marks\":10},{\"id\":6,\"type\":\"mcq\",\"question\":\"Sample Question 2 for Python Basics Assessment: Select the correct statement.\",\"option_a\":\"First Choice\",\"option_b\":\"Second Choice\",\"option_c\":\"Third Choice\",\"option_d\":\"Fourth Choice\",\"correct_answer\":\"b\",\"marks\":10}]',7,'2026-12-02 18:12:37'),(4,'unit_test','test',6,1,'2026-12-02',100,40,1,'[{\"id\":7,\"type\":\"text\",\"question\":\"sfdgsfdg\",\"option_a\":null,\"option_b\":null,\"option_c\":null,\"option_d\":null,\"correct_answer\":null,\"marks\":5}]',2,'2026-12-02 18:18:07'),(12,'practice','history chapter 1',7,2,'2026-12-09',100,40,1,'[{\"id\":8,\"type\":\"mcq\",\"question\":\"year of independance in india\",\"option_a\":\"1947\",\"option_b\":\"2000\",\"option_c\":\"1999\",\"option_d\":\"2022\",\"correct_answer\":\"a\",\"marks\":1}]',2,'2026-12-09 10:47:16'),(13,'unit_test','OOPS',5,2,'2026-12-09',100,40,1,'[{\"id\":14,\"type\":\"text\",\"question\":\"why ram is used as primary memory?\",\"option_a\":null,\"option_b\":null,\"option_c\":null,\"option_d\":null,\"correct_answer\":null,\"marks\":4},{\"id\":15,\"type\":\"text\",\"question\":\"how rom differentiates from ram?\",\"option_a\":null,\"option_b\":null,\"option_c\":null,\"option_d\":null,\"correct_answer\":null,\"marks\":4},{\"id\":16,\"type\":\"text\",\"question\":\"which is the fastest memory and why?\",\"option_a\":null,\"option_b\":null,\"option_c\":null,\"option_d\":null,\"correct_answer\":null,\"marks\":12}]',2,'2026-12-09 10:53:38'),(14,'aptitude','EduSys Career & Skill Aptitude Assessment',NULL,NULL,NULL,30,10,1,'[{\"id\":1,\"category\":\"logical\",\"question\":\"Look at this series: 2, 4, 8, 16, ... What number should come next?\",\"option_a\":\"20\",\"option_b\":\"24\",\"option_c\":\"32\",\"option_d\":\"64\",\"correct_answer\":\"c\"},{\"id\":2,\"category\":\"logical\",\"question\":\"If all Bloops are Razzies and all Razzies are Lazzies, then all Bloops are definitely Lazzies?\",\"option_a\":\"True\",\"option_b\":\"False\",\"option_c\":\"Uncertain\",\"option_d\":\"None\",\"correct_answer\":\"a\"},{\"id\":3,\"category\":\"logical\",\"question\":\"Which word does NOT belong with the others?\",\"option_a\":\"Apple\",\"option_b\":\"Banana\",\"option_c\":\"Carrot\",\"option_d\":\"Mango\",\"correct_answer\":\"c\"},{\"id\":4,\"category\":\"logical\",\"question\":\"A is the brother of B. B is the daughter of C. How is A related to C?\",\"option_a\":\"Son\",\"option_b\":\"Father\",\"option_c\":\"Uncle\",\"option_d\":\"Cousin\",\"correct_answer\":\"a\"},{\"id\":5,\"category\":\"logical\",\"question\":\"Complete the pattern: AZ, BY, CX, ?\",\"option_a\":\"DW\",\"option_b\":\"DU\",\"option_c\":\"EW\",\"option_d\":\"DV\",\"correct_answer\":\"a\"},{\"id\":6,\"category\":\"quant\",\"question\":\"What is 15% of 200?\",\"option_a\":\"25\",\"option_b\":\"30\",\"option_c\":\"35\",\"option_d\":\"40\",\"correct_answer\":\"b\"},{\"id\":7,\"category\":\"quant\",\"question\":\"A train travels 120 km in 2 hours. What is its average speed?\",\"option_a\":\"50 km\\/h\",\"option_b\":\"55 km\\/h\",\"option_c\":\"60 km\\/h\",\"option_d\":\"65 km\\/h\",\"correct_answer\":\"c\"},{\"id\":8,\"category\":\"quant\",\"question\":\"Solve for x: 3x + 7 = 22\",\"option_a\":\"3\",\"option_b\":\"4\",\"option_c\":\"5\",\"option_d\":\"6\",\"correct_answer\":\"c\"},{\"id\":9,\"category\":\"quant\",\"question\":\"The perimeter of a square with side 9 cm is:\",\"option_a\":\"18 cm\",\"option_b\":\"27 cm\",\"option_c\":\"36 cm\",\"option_d\":\"81 cm\",\"correct_answer\":\"c\"},{\"id\":10,\"category\":\"quant\",\"question\":\"If a shirt costs \\u20b9800 after a 20% discount, what was its original price?\",\"option_a\":\"\\u20b9960\",\"option_b\":\"\\u20b91000\",\"option_c\":\"\\u20b91040\",\"option_d\":\"\\u20b9900\",\"correct_answer\":\"b\"},{\"id\":11,\"category\":\"verbal\",\"question\":\"Choose the synonym of \\\"ABUNDANT\\\":\",\"option_a\":\"Scarce\",\"option_b\":\"Plentiful\",\"option_c\":\"Tiny\",\"option_d\":\"Weak\",\"correct_answer\":\"b\"},{\"id\":12,\"category\":\"verbal\",\"question\":\"Choose the antonym of \\\"OPTIMISTIC\\\":\",\"option_a\":\"Hopeful\",\"option_b\":\"Cheerful\",\"option_c\":\"Pessimistic\",\"option_d\":\"Bright\",\"correct_answer\":\"c\"},{\"id\":13,\"category\":\"verbal\",\"question\":\"Fill in the blank: She is proficient ___ English.\",\"option_a\":\"at\",\"option_b\":\"on\",\"option_c\":\"in\",\"option_d\":\"with\",\"correct_answer\":\"c\"},{\"id\":14,\"category\":\"verbal\",\"question\":\"Identify the correctly spelled word:\",\"option_a\":\"Accomodate\",\"option_b\":\"Accommodate\",\"option_c\":\"Acommodate\",\"option_d\":\"Accommoddate\",\"correct_answer\":\"b\"},{\"id\":15,\"category\":\"verbal\",\"question\":\"\\\"Break a leg\\\" is an idiom that means:\",\"option_a\":\"Get injured\",\"option_b\":\"Good luck\",\"option_c\":\"Run fast\",\"option_d\":\"Stop working\",\"correct_answer\":\"b\"},{\"id\":16,\"category\":\"gk\",\"question\":\"Which planet is known as the Red Planet?\",\"option_a\":\"Venus\",\"option_b\":\"Mars\",\"option_c\":\"Jupiter\",\"option_d\":\"Saturn\",\"correct_answer\":\"b\"},{\"id\":17,\"category\":\"gk\",\"question\":\"Who wrote the Indian National Anthem \\\"Jana Gana Mana\\\"?\",\"option_a\":\"Bankim Chandra Chatterjee\",\"option_b\":\"Rabindranath Tagore\",\"option_c\":\"Mahatma Gandhi\",\"option_d\":\"Subhas Chandra Bose\",\"correct_answer\":\"b\"},{\"id\":18,\"category\":\"gk\",\"question\":\"What is the chemical symbol for Gold?\",\"option_a\":\"Ag\",\"option_b\":\"Gd\",\"option_c\":\"Au\",\"option_d\":\"Go\",\"correct_answer\":\"c\"},{\"id\":19,\"category\":\"gk\",\"question\":\"Which is the longest river in the world?\",\"option_a\":\"Amazon\",\"option_b\":\"Nile\",\"option_c\":\"Ganga\",\"option_d\":\"Yangtze\",\"correct_answer\":\"b\"},{\"id\":20,\"category\":\"gk\",\"question\":\"How many continents are there on Earth?\",\"option_a\":\"5\",\"option_b\":\"6\",\"option_c\":\"7\",\"option_d\":\"8\",\"correct_answer\":\"c\"},{\"id\":21,\"category\":\"analytical\",\"question\":\"In a class of 40 students, Ravi ranks 12th from the top. What is his rank from the bottom?\",\"option_a\":\"28th\",\"option_b\":\"29th\",\"option_c\":\"30th\",\"option_d\":\"27th\",\"correct_answer\":\"b\"},{\"id\":22,\"category\":\"analytical\",\"question\":\"If CAT = 24, DOG = 26, then BAT = ?\",\"option_a\":\"21\",\"option_b\":\"22\",\"option_c\":\"23\",\"option_d\":\"24\",\"correct_answer\":\"c\"},{\"id\":23,\"category\":\"analytical\",\"question\":\"Five friends sit in a row. P is left of Q, R is right of Q. Who is in the middle among P, Q, R?\",\"option_a\":\"P\",\"option_b\":\"Q\",\"option_c\":\"R\",\"option_d\":\"Cannot say\",\"correct_answer\":\"b\"},{\"id\":24,\"category\":\"analytical\",\"question\":\"If today is Monday, what day will it be after 15 days?\",\"option_a\":\"Monday\",\"option_b\":\"Tuesday\",\"option_c\":\"Wednesday\",\"option_d\":\"Thursday\",\"correct_answer\":\"b\"},{\"id\":25,\"category\":\"analytical\",\"question\":\"A clock shows 3:00. What is the angle between the hour and minute hands?\",\"option_a\":\"60\\u00b0\",\"option_b\":\"90\\u00b0\",\"option_c\":\"120\\u00b0\",\"option_d\":\"180\\u00b0\",\"correct_answer\":\"b\"},{\"id\":26,\"category\":\"problem_solving\",\"question\":\"If 5 machines take 5 minutes to make 5 widgets, how long would 100 machines take to make 100 widgets?\",\"option_a\":\"1 minute\",\"option_b\":\"5 minutes\",\"option_c\":\"20 minutes\",\"option_d\":\"100 minutes\",\"correct_answer\":\"b\"},{\"id\":27,\"category\":\"problem_solving\",\"question\":\"You have a 3-liter jug and a 5-liter jug. How can you measure exactly 4 liters?\",\"option_a\":\"Fill 5L, pour 3L, empty 3L, pour 2L, fill 5L, pour 1L\",\"option_b\":\"Fill 3L twice\",\"option_c\":\"Guess half of 5L\",\"option_d\":\"Not possible\",\"correct_answer\":\"a\"},{\"id\":28,\"category\":\"problem_solving\",\"question\":\"A bat and a ball cost \\u20b9110 in total. The bat costs \\u20b9100 more than the ball. How much does the ball cost?\",\"option_a\":\"\\u20b910\",\"option_b\":\"\\u20b95\",\"option_c\":\"\\u20b915\",\"option_d\":\"\\u20b920\",\"correct_answer\":\"b\"},{\"id\":29,\"category\":\"problem_solving\",\"question\":\"If you overtake the person in 2nd place in a race, what place are you in now?\",\"option_a\":\"1st place\",\"option_b\":\"2nd place\",\"option_c\":\"3rd place\",\"option_d\":\"4th place\",\"correct_answer\":\"b\"},{\"id\":30,\"category\":\"problem_solving\",\"question\":\"Which approach is best when debugging a complex problem?\",\"option_a\":\"Change random things\",\"option_b\":\"Isolate variables and test step by step\",\"option_c\":\"Ignore error messages\",\"option_d\":\"Restart without checking\",\"correct_answer\":\"b\"}]',NULL,'2026-12-15 17:17:45');
+/*!40000 ALTER TABLE `assessments` ENABLE KEYS */;
+UNLOCK TABLES;
 
 --
 -- Dumping data for table `attendance`
 --
 
-INSERT INTO `attendance` (`id`, `student_id`, `batch_id`, `date`, `status`, `marked_by`, `remarks`, `created_at`) VALUES
-(1, 1, 2, '2026-05-26', 'present', 2, NULL, '2026-05-26 18:14:08');
-
--- --------------------------------------------------------
+LOCK TABLES `attendance` WRITE;
+/*!40000 ALTER TABLE `attendance` DISABLE KEYS */;
+INSERT INTO `attendance` (`id`, `context_type`, `context_id`, `user_id`, `att_date`, `status`, `marked_by`, `remarks`, `join_time`, `leave_time`, `duration`, `percentage`, `attention_score`, `attention_state`, `drowsy_alerts`, `absent_alerts`, `attention_updated_at`, `created_at`, `updated_at`) VALUES (1,'batch_daily',2,3,'2026-05-26','present',2,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-05-26 18:14:08','2026-12-15 17:17:45'),(2,'batch_daily',3,9,'2026-12-01','present',4,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(3,'batch_daily',3,9,'2026-11-30','present',4,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(4,'batch_daily',3,9,'2026-11-29','absent',4,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(5,'batch_daily',3,9,'2026-11-28','present',4,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(6,'batch_daily',4,10,'2026-12-01','present',5,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(7,'batch_daily',4,10,'2026-11-30','present',5,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(8,'batch_daily',4,10,'2026-11-29','present',5,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(9,'batch_daily',4,10,'2026-11-28','present',5,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(10,'batch_daily',3,11,'2026-12-01','present',4,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(11,'batch_daily',3,11,'2026-11-30','present',4,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(12,'batch_daily',3,11,'2026-11-29','absent',4,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(13,'batch_daily',3,11,'2026-11-28','present',4,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(14,'batch_daily',4,12,'2026-12-01','present',5,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(15,'batch_daily',4,12,'2026-11-30','present',5,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(16,'batch_daily',4,12,'2026-11-29','present',5,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(17,'batch_daily',4,12,'2026-11-28','present',5,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(18,'batch_daily',5,13,'2026-12-01','present',6,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(19,'batch_daily',5,13,'2026-11-30','present',6,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(20,'batch_daily',5,13,'2026-11-29','absent',6,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(21,'batch_daily',5,13,'2026-11-28','present',6,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(22,'batch_daily',5,14,'2026-12-01','present',6,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(23,'batch_daily',5,14,'2026-11-30','present',6,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(24,'batch_daily',5,14,'2026-11-29','present',6,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(25,'batch_daily',5,14,'2026-11-28','present',6,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(26,'batch_daily',6,15,'2026-12-01','present',7,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(27,'batch_daily',6,15,'2026-11-30','present',7,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(28,'batch_daily',6,15,'2026-11-29','absent',7,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(29,'batch_daily',6,15,'2026-11-28','present',7,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(30,'batch_daily',3,16,'2026-12-01','present',4,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(31,'batch_daily',3,16,'2026-11-30','present',4,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(32,'batch_daily',3,16,'2026-11-29','present',4,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(33,'batch_daily',3,16,'2026-11-28','present',4,NULL,NULL,NULL,0,0.00,NULL,NULL,0,0,NULL,'2026-12-02 18:12:37','2026-12-15 17:17:45'),(34,'live_class',1,3,'2026-05-26','present',NULL,NULL,'2026-05-26 20:51:20','2026-05-26 20:52:59',-12501,-347.25,NULL,NULL,0,0,NULL,'2026-12-15 17:17:45','2026-12-15 17:17:45'),(35,'live_class',2,3,'2026-05-26','present',NULL,NULL,'2026-05-26 20:54:53','2026-05-26 20:55:43',-12550,-348.61,NULL,NULL,0,0,NULL,'2026-12-15 17:17:45','2026-12-15 17:17:45'),(36,'live_class',4,3,'2026-05-26','present',NULL,NULL,'2026-05-26 22:33:39','2026-05-26 22:37:00',-12399,-344.42,NULL,NULL,0,0,NULL,'2026-12-15 17:17:45','2026-12-15 17:17:45'),(37,'live_class',6,3,'2026-05-26','present',NULL,NULL,'2026-05-26 22:37:07','2026-05-26 23:19:04',-10083,-280.08,NULL,NULL,0,0,NULL,'2026-12-15 17:17:45','2026-12-15 17:17:45'),(38,'live_class',7,3,'2026-05-26','present',NULL,NULL,'2026-05-26 23:41:01','2026-05-26 23:43:32',-12449,-345.81,NULL,NULL,0,0,NULL,'2026-12-15 17:17:45','2026-12-15 17:17:45'),(39,'live_class',8,3,'2026-11-14','present',NULL,NULL,'2026-11-14 11:25:40','2026-11-14 11:25:49',-16191,-449.75,NULL,NULL,0,0,NULL,'2026-12-15 17:17:45','2026-12-15 17:17:45'),(40,'live_class',10,3,'2026-11-14','present',NULL,NULL,'2026-11-14 21:32:00','2026-11-14 22:17:12',-13488,-749.33,NULL,NULL,0,0,NULL,'2026-12-15 17:17:45','2026-12-15 17:17:45'),(41,'live_class',11,3,'2026-11-14','present',NULL,NULL,'2026-11-14 22:19:29','2026-11-14 22:19:56',-16173,-599.00,NULL,NULL,0,0,NULL,'2026-12-15 17:17:45','2026-12-15 17:17:45'),(42,'live_class',12,3,'2026-11-14','present',NULL,NULL,'2026-11-14 22:48:38','2026-11-14 22:48:57',-16181,-449.47,NULL,NULL,0,0,NULL,'2026-12-15 17:17:45','2026-12-15 17:17:45'),(43,'live_class',13,3,'2026-11-14','present',NULL,NULL,'2026-11-14 23:15:06','2026-11-14 23:17:01',-16085,-893.61,NULL,NULL,0,0,NULL,'2026-12-15 17:17:45','2026-12-15 17:17:45'),(44,'live_class',14,3,'2026-11-15','present',NULL,NULL,'2026-11-15 15:57:06','2026-11-15 15:57:47',-16159,-897.72,NULL,NULL,0,0,NULL,'2026-12-15 17:17:45','2026-12-15 17:17:45'),(45,'live_class',16,3,'2026-11-15','present',NULL,NULL,'2026-11-15 17:29:14','2026-11-15 17:29:58',-16156,-448.78,NULL,NULL,0,0,NULL,'2026-12-15 17:17:45','2026-12-15 17:17:45'),(46,'live_class',17,3,'2026-11-15','present',NULL,NULL,'2026-11-15 18:48:33','2026-11-15 18:49:05',-16168,-449.11,NULL,NULL,0,0,NULL,'2026-12-15 17:17:45','2026-12-15 17:17:45'),(47,'live_class',18,3,'2026-11-15','present',NULL,NULL,'2026-11-15 19:57:55','2026-11-15 19:58:06',-16189,-449.69,NULL,NULL,0,0,NULL,'2026-12-15 17:17:45','2026-12-15 17:17:45');
+/*!40000 ALTER TABLE `attendance` ENABLE KEYS */;
+UNLOCK TABLES;
 
 --
--- Table structure for table `batches`
+-- Dumping data for table `batch_enrollments`
 --
 
-CREATE TABLE `batches` (
-  `id` int(11) NOT NULL,
-  `name` varchar(150) NOT NULL,
-  `teacher_id` int(11) DEFAULT NULL,
-  `subject_id` int(11) DEFAULT NULL,
-  `grade` varchar(20) DEFAULT NULL,
-  `schedule` text DEFAULT NULL,
-  `max_students` int(11) DEFAULT 30,
-  `status` enum('active','inactive') DEFAULT 'active',
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+LOCK TABLES `batch_enrollments` WRITE;
+/*!40000 ALTER TABLE `batch_enrollments` DISABLE KEYS */;
+INSERT INTO `batch_enrollments` (`id`, `batch_id`, `student_id`, `status`, `remarks`, `requested_at`, `enrolled_at`) VALUES (1,2,3,'approved','Approved by teacher','2026-05-26 17:59:14','2026-05-26 17:59:35'),(2,3,9,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(3,4,9,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(4,6,9,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(5,4,10,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(6,5,10,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(7,10,10,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(8,3,11,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(9,7,11,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(10,8,11,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(11,4,12,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(12,6,12,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(13,10,12,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(14,5,13,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(15,7,13,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(16,10,13,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(17,5,14,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(18,8,14,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(19,9,14,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(20,6,15,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(21,9,15,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(22,10,15,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(23,3,16,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(24,7,16,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(25,10,16,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(26,3,3,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(27,6,3,'approved',NULL,'2026-12-02 18:12:37','2026-12-02 18:12:37'),(28,1,3,'approved','Approved by teacher','2026-12-02 18:19:38','2026-12-02 18:19:52');
+/*!40000 ALTER TABLE `batch_enrollments` ENABLE KEYS */;
+UNLOCK TABLES;
 
 --
 -- Dumping data for table `batches`
 --
 
-INSERT INTO `batches` (`id`, `name`, `teacher_id`, `subject_id`, `grade`, `schedule`, `max_students`, `status`, `created_at`) VALUES
-(1, 'Mathematics Batch A', 1, 6, '10', 'Mon/Wed 4:00 PM', 30, 'active', '2026-05-26 17:56:36'),
-(2, 'Calculus Advanced Batch', 1, 6, '12', 'Tue/Thu 5:00 PM', 25, 'active', '2026-05-26 17:56:36');
+LOCK TABLES `batches` WRITE;
+/*!40000 ALTER TABLE `batches` DISABLE KEYS */;
+INSERT INTO `batches` (`id`, `batch_type`, `name`, `description`, `teacher_id`, `subject_id`, `grade`, `schedule`, `max_students`, `available_seats`, `price`, `duration_months`, `package_type`, `subject_ids`, `status`, `created_at`) VALUES (1,'online_batch','Mathematics Batch A',NULL,2,6,'10','Mon/Wed 4:00 PM',30,30,0.00,NULL,NULL,NULL,'active','2026-05-26 17:56:36'),(2,'online_batch','Calculus Advanced Batch',NULL,2,6,'12','Tue/Thu 5:00 PM',25,25,0.00,NULL,NULL,NULL,'active','2026-05-26 17:56:36'),(3,'online_batch','Algebra & Trigonometry Pro',NULL,4,1,'10','Mon/Wed/Fri 4:00 PM',30,30,0.00,NULL,NULL,NULL,'active','2026-12-02 18:12:37'),(4,'online_batch','Physics Mechanics & Optics',NULL,5,2,'11','Tue/Thu 5:00 PM',30,30,0.00,NULL,NULL,NULL,'active','2026-12-02 18:12:37'),(5,'online_batch','Organic & Physical Chemistry',NULL,6,3,'12','Mon/Wed 6:00 PM',30,30,0.00,NULL,NULL,NULL,'active','2026-12-02 18:12:37'),(6,'online_batch','Python & Web Development',NULL,7,5,'10','Sat/Sun 10:00 AM',30,30,0.00,NULL,NULL,NULL,'active','2026-12-02 18:12:37'),(7,'online_batch','English Grammar & Literature',NULL,8,4,'10','Tue/Thu 4:00 PM',30,30,0.00,NULL,NULL,NULL,'active','2026-12-02 18:12:37'),(8,'online_batch','Biology & Genetics Lab',NULL,6,6,'11','Wed/Fri 5:30 PM',30,30,0.00,NULL,NULL,NULL,'active','2026-12-02 18:12:37'),(9,'online_batch','Modern World History',NULL,8,7,'10','Sat 2:00 PM',30,30,0.00,NULL,NULL,NULL,'active','2026-12-02 18:12:37'),(10,'online_batch','Microeconomics & Finance',NULL,8,8,'12','Mon/Thu 6:30 PM',30,30,0.00,NULL,NULL,NULL,'active','2026-12-02 18:12:37'),(11,'package','Complete Science Bundle (PCM)','Includes Physics, Chemistry, and Mathematics live & recorded courses.',4,NULL,NULL,NULL,30,30,8999.00,6,'all_subjects',NULL,'active','2026-12-02 18:12:37'),(12,'package','Coding Bootcamp Track','Full Python & Web Development mastery with weekly projects.',7,NULL,NULL,NULL,30,30,4999.00,3,'specific_subject',NULL,'active','2026-12-02 18:12:37');
+/*!40000 ALTER TABLE `batches` ENABLE KEYS */;
+UNLOCK TABLES;
 
--- --------------------------------------------------------
-
---
--- Table structure for table `batch_students`
---
-
-CREATE TABLE `batch_students` (
-  `id` int(11) NOT NULL,
-  `batch_id` int(11) NOT NULL,
-  `student_id` int(11) NOT NULL,
-  `enrolled_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Dumping data for table `batch_students`
---
-
-INSERT INTO `batch_students` (`id`, `batch_id`, `student_id`, `enrolled_at`) VALUES
-(5, 2, 1, '2026-05-26 17:59:35');
-
--- --------------------------------------------------------
-
---
--- Table structure for table `bookmarks`
---
-
-CREATE TABLE `bookmarks` (
-  `id` int(11) NOT NULL,
-  `user_id` int(11) NOT NULL,
-  `material_id` int(11) DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `complaints`
---
-
-CREATE TABLE `complaints` (
-  `id` int(11) NOT NULL,
-  `user_id` int(11) NOT NULL,
-  `against_user_id` int(11) DEFAULT NULL,
-  `subject` varchar(200) DEFAULT NULL,
-  `description` text DEFAULT NULL,
-  `status` enum('open','in_review','resolved','closed') DEFAULT 'open',
-  `admin_response` text DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `doubts`
---
-
-CREATE TABLE `doubts` (
-  `id` int(11) NOT NULL,
-  `student_id` int(11) NOT NULL,
-  `subject_id` int(11) DEFAULT NULL,
-  `teacher_id` int(11) DEFAULT NULL,
-  `title` varchar(200) DEFAULT NULL,
-  `description` text DEFAULT NULL,
-  `status` enum('open','answered','closed') DEFAULT 'open',
-  `answered_by` int(11) DEFAULT NULL,
-  `answer` text DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `exams`
---
-
-CREATE TABLE `exams` (
-  `id` int(11) NOT NULL,
-  `title` varchar(200) NOT NULL,
-  `subject_id` int(11) DEFAULT NULL,
-  `batch_id` int(11) DEFAULT NULL,
-  `exam_date` date DEFAULT NULL,
-  `total_marks` int(11) DEFAULT 100,
-  `pass_marks` int(11) DEFAULT 40,
-  `exam_type` enum('unit_test','mid_term','final','practice') DEFAULT 'unit_test',
-  `created_by` int(11) DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `feedback`
---
-
-CREATE TABLE `feedback` (
-  `id` int(11) NOT NULL,
-  `user_id` int(11) NOT NULL,
-  `target_user_id` int(11) DEFAULT NULL,
-  `target_type` enum('teacher','course','platform') DEFAULT 'platform',
-  `rating` int(11) DEFAULT 5,
-  `comment` text DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `fees`
---
-
-CREATE TABLE `fees` (
-  `id` int(11) NOT NULL,
-  `student_id` int(11) NOT NULL,
-  `amount` decimal(10,2) NOT NULL,
-  `description` varchar(255) DEFAULT NULL,
-  `due_date` date DEFAULT NULL,
-  `paid_date` date DEFAULT NULL,
-  `status` enum('paid','unpaid','partial','overdue') DEFAULT 'unpaid',
-  `payment_method` varchar(50) DEFAULT NULL,
-  `transaction_id` varchar(100) DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `forum_posts`
---
-
-CREATE TABLE `forum_posts` (
-  `id` int(11) NOT NULL,
-  `user_id` int(11) NOT NULL,
-  `title` varchar(200) NOT NULL,
-  `content` text NOT NULL,
-  `category` varchar(100) DEFAULT 'General',
-  `likes` int(11) DEFAULT 0,
-  `replies_count` int(11) DEFAULT 0,
-  `is_pinned` tinyint(1) DEFAULT 0,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Dumping data for table `forum_posts`
---
-
-INSERT INTO `forum_posts` (`id`, `user_id`, `title`, `content`, `category`, `likes`, `replies_count`, `is_pinned`, `created_at`) VALUES
-(1, 3, 'Tips for Calculus?', 'Can anyone share good tips for understanding integration by parts?', 'Academic', 0, 0, 0, '2026-05-25 15:09:08'),
-(2, 2, 'Online class schedule for next week', 'Sharing the updated schedule for Monday Math class.', 'Announcements', 0, 0, 0, '2026-05-25 15:09:08');
-
--- --------------------------------------------------------
-
---
--- Table structure for table `forum_replies`
---
-
-CREATE TABLE `forum_replies` (
-  `id` int(11) NOT NULL,
-  `post_id` int(11) NOT NULL,
-  `user_id` int(11) NOT NULL,
-  `content` text NOT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `helpdesk_tickets`
---
-
-CREATE TABLE `helpdesk_tickets` (
-  `id` int(11) NOT NULL,
-  `user_id` int(11) NOT NULL,
-  `subject` varchar(200) NOT NULL,
-  `message` text NOT NULL,
-  `status` enum('open','in_progress','resolved','closed') DEFAULT 'open',
-  `admin_response` text DEFAULT NULL,
-  `priority` enum('low','medium','high') DEFAULT 'medium',
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Dumping data for table `helpdesk_tickets`
---
-
-INSERT INTO `helpdesk_tickets` (`id`, `user_id`, `subject`, `message`, `status`, `admin_response`, `priority`, `created_at`, `updated_at`) VALUES
-(1, 3, 'Cannot access study materials', 'I am unable to download the study materials for Mathematics. Please help.', 'open', NULL, 'medium', '2026-05-25 15:09:08', '2026-05-25 15:09:08'),
-(2, 2, 'Salary not yet credited', 'My salary for March 2026 has not been credited to my account.', 'open', NULL, 'medium', '2026-05-25 15:09:08', '2026-05-25 15:09:08'),
-(3, 3, 'Cannot access study materials', 'I am unable to download study materials from the materials page.', 'open', NULL, 'medium', '2026-05-25 15:09:17', '2026-05-25 15:09:17'),
-(4, 2, 'Salary payment issue', 'My salary for March has not been credited yet. Please look into this.', 'open', NULL, 'high', '2026-05-25 15:09:17', '2026-05-25 15:09:17');
-
--- --------------------------------------------------------
-
---
--- Table structure for table `live_attendance`
---
-
-CREATE TABLE `live_attendance` (
-  `id` int(11) NOT NULL,
-  `class_id` int(11) NOT NULL,
-  `student_id` int(11) NOT NULL,
-  `join_time` datetime DEFAULT NULL,
-  `leave_time` datetime DEFAULT NULL,
-  `duration` int(11) DEFAULT 0 COMMENT 'in seconds',
-  `percentage` decimal(5,2) DEFAULT 0.00
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Dumping data for table `live_attendance`
---
-
-INSERT INTO `live_attendance` (`id`, `class_id`, `student_id`, `join_time`, `leave_time`, `duration`, `percentage`) VALUES
-(1, 1, 1, '2026-05-26 20:51:20', '2026-05-26 20:52:59', -12501, -347.25),
-(2, 2, 1, '2026-05-26 20:54:53', '2026-05-26 20:55:43', -12550, -348.61),
-(3, 4, 1, '2026-05-26 22:33:39', '2026-05-26 22:37:00', -12399, -344.42),
-(4, 6, 1, '2026-05-26 22:37:07', '2026-05-26 23:19:04', -10083, -280.08),
-(5, 7, 1, '2026-05-26 23:41:01', '2026-05-26 23:43:32', -12449, -345.81),
-(6, 8, 1, '2026-11-14 11:25:40', '2026-11-14 11:25:49', -16191, -449.75),
-(7, 10, 1, '2026-11-14 21:32:00', '2026-11-14 22:17:12', -13488, -749.33),
-(8, 11, 1, '2026-11-14 22:19:29', '2026-11-14 22:19:56', -16173, -599.00),
-(9, 12, 1, '2026-11-14 22:48:38', '2026-11-14 22:48:57', -16181, -449.47),
-(10, 13, 1, '2026-11-14 23:15:06', '2026-11-14 23:17:01', -16085, -893.61),
-(11, 14, 1, '2026-11-15 15:57:06', '2026-11-15 15:57:47', -16159, -897.72);
-
--- --------------------------------------------------------
-
---
--- Table structure for table `live_classes`
---
-
-CREATE TABLE `live_classes` (
-  `id` int(11) NOT NULL,
-  `title` varchar(200) DEFAULT NULL,
-  `batch_id` int(11) DEFAULT NULL,
-  `teacher_id` int(11) DEFAULT NULL,
-  `room_id` varchar(100) DEFAULT NULL,
-  `scheduled_at` datetime DEFAULT NULL,
-  `duration_minutes` int(11) DEFAULT 60,
-  `status` enum('scheduled','live','ended') DEFAULT 'scheduled',
-  `recording_url` varchar(255) DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  `end_time` datetime DEFAULT NULL,
-  `start_time` datetime DEFAULT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Dumping data for table `live_classes`
---
-
-INSERT INTO `live_classes` (`id`, `title`, `batch_id`, `teacher_id`, `room_id`, `scheduled_at`, `duration_minutes`, `status`, `recording_url`, `created_at`, `end_time`, `start_time`) VALUES
-(1, 'rtrf', 0, 1, 'room-6a15ba343bd1d', '2026-05-26 20:50:00', 60, 'ended', 'uploads/recordings/class_1_1779808966.webm', '2026-05-26 15:20:20', '2026-05-26 20:53:34', '2026-05-26 20:50:22'),
-(2, 'ty', 0, 1, 'room-6a15bb19bed85', '2026-05-26 20:54:00', 60, 'ended', NULL, '2026-05-26 15:24:09', '2026-05-26 20:55:43', '2026-05-26 20:54:23'),
-(3, 'eqwr', 0, 1, 'room-6a15be5f7148b', '2026-05-26 21:08:00', 60, 'ended', NULL, '2026-05-26 15:38:07', '2026-05-26 21:08:29', '2026-05-26 21:08:09'),
-(4, 'ewr', 0, 1, 'room-6a15c1ca95634', '2026-05-26 21:22:00', 60, 'ended', NULL, '2026-05-26 15:52:42', '2026-05-26 23:47:43', '2026-05-26 21:22:44'),
-(5, 'rfcfr', 0, 1, 'room-6a15cb3172e57', '2026-05-26 22:02:00', 60, 'ended', NULL, '2026-05-26 16:32:49', '2026-05-26 22:06:48', '2026-05-26 22:03:01'),
-(6, 'wedrx', 0, 1, 'room-6a15cc4a8f07e', '2026-05-26 22:07:00', 60, 'ended', NULL, '2026-05-26 16:37:30', '2026-05-26 23:19:04', '2026-05-26 22:07:32'),
-(7, 'uyttth', 0, 1, 'room-6a15dfa0a12d4', '2026-05-26 23:29:00', 60, 'ended', NULL, '2026-05-26 18:00:00', '2026-05-26 23:43:32', '2026-05-26 23:30:02'),
-(8, 'wedsz', 0, 1, 'room-6a15e58999755', '2026-05-26 23:55:00', 60, 'ended', NULL, '2026-05-26 18:25:13', '2026-11-14 19:55:04', '2026-05-26 23:55:15'),
-(9, 'test1', 1, 1, 'room-6af86e3ddcb55', '2026-11-14 19:50:00', 30, 'ended', NULL, '2026-11-14 14:20:45', '2026-11-14 19:52:41', '2026-11-14 19:50:48'),
-(10, 'tese2', 0, 1, 'room-6af86f5385399', '2026-11-14 19:55:00', 30, 'ended', NULL, '2026-11-14 14:25:23', '2026-11-14 22:17:17', '2026-11-14 19:55:25'),
-(11, 'test3', 0, 1, 'room-6af891147f8b3', '2026-11-14 22:19:00', 45, 'ended', NULL, '2026-11-14 16:49:24', '2026-11-14 22:20:01', '2026-11-14 22:19:25'),
-(12, 'test4', 0, 1, 'room-6af897e571ee9', '2026-11-14 22:48:00', 60, 'ended', 'uploads/recordings/test4_2026-11-14_17-18-35.webm', '2026-11-14 17:18:29', '2026-11-14 22:49:04', '2026-11-14 22:48:34'),
-(13, 'text5', 0, 1, 'room-6af89e0dc9553', '2026-11-14 23:14:00', 30, 'ended', 'uploads/recordings/text5_2026-11-14_17-46-48.webm', '2026-11-14 17:44:45', '2026-11-14 23:17:01', '2026-11-14 23:14:47'),
-(14, 'test6', 0, 1, 'room-6af988e173bef', '2026-11-15 15:56:00', 30, 'ended', 'uploads/recordings/test6_2026-11-15_10-26-52.webm', '2026-11-15 10:26:41', '2026-11-15 15:57:57', '2026-11-15 15:56:46'),
-(15, 'test7', 0, 1, 'room-6af989a0b99b8', '2026-11-15 15:59:00', 45, 'ended', 'uploads/recordings/test7_2026-11-15_10-29-55.webm', '2026-11-15 10:29:52', '2026-11-15 16:01:21', '2026-11-15 15:59:54');
-
--- --------------------------------------------------------
-
---
--- Table structure for table `live_doubts`
---
-
-CREATE TABLE `live_doubts` (
-  `id` int(11) NOT NULL,
-  `class_id` int(11) NOT NULL,
-  `student_id` int(11) NOT NULL,
-  `question` text NOT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `live_doubt_replies`
---
-
-CREATE TABLE `live_doubt_replies` (
-  `id` int(11) NOT NULL,
-  `doubt_id` int(11) NOT NULL,
-  `user_id` int(11) NOT NULL,
-  `reply` text NOT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `live_messages`
---
-
-CREATE TABLE `live_messages` (
-  `id` int(11) NOT NULL,
-  `class_id` int(11) NOT NULL,
-  `user_id` int(11) NOT NULL,
-  `message` text NOT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Dumping data for table `live_messages`
---
-
-INSERT INTO `live_messages` (`id`, `class_id`, `user_id`, `message`, `created_at`) VALUES
-(1, 1, 3, 'hi', '2026-05-26 15:21:34'),
-(2, 1, 2, 'aloe', '2026-05-26 15:21:41'),
-(3, 2, 2, 'ghy', '2026-05-26 15:24:31'),
-(4, 2, 3, 'hi', '2026-05-26 15:25:19'),
-(5, 8, 3, 'hi', '2026-11-14 14:22:14'),
-(6, 8, 3, 'hii', '2026-11-14 14:24:16'),
-(7, 8, 2, 'hii', '2026-11-14 14:24:26');
-
--- --------------------------------------------------------
-
---
--- Table structure for table `messages`
---
-
-CREATE TABLE `messages` (
-  `id` int(11) NOT NULL,
-  `sender_id` int(11) NOT NULL,
-  `receiver_id` int(11) NOT NULL,
-  `message` text NOT NULL,
-  `is_read` tinyint(1) DEFAULT 0,
-  `sent_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `notices`
---
-
-CREATE TABLE `notices` (
-  `id` int(11) NOT NULL,
-  `title` varchar(200) NOT NULL,
-  `content` text DEFAULT NULL,
-  `target_role` enum('all','student','teacher','admin') DEFAULT 'all',
-  `batch_id` int(11) DEFAULT NULL,
-  `created_by` int(11) DEFAULT NULL,
-  `is_pinned` tinyint(1) DEFAULT 0,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Dumping data for table `notices`
---
-
-INSERT INTO `notices` (`id`, `title`, `content`, `target_role`, `batch_id`, `created_by`, `is_pinned`, `created_at`) VALUES
-(1, 'Welcome to EduSys!', 'Welcome to the AI-powered tuition system.', 'all', NULL, 1, 1, '2026-05-25 15:01:43'),
-(2, 'Fee Reminder', 'Please pay fees before month end.', 'student', NULL, 1, 0, '2026-05-25 15:01:43'),
-(3, 'test', 'test', 'all', NULL, 1, 0, '2026-05-25 15:56:05'),
-(4, 'lhio', 'giyuy', '', NULL, 2, 0, '2026-05-26 15:16:48'),
-(5, 'rfg', 'fg', 'all', NULL, 1, 0, '2026-05-26 15:19:01');
-
--- --------------------------------------------------------
-
---
--- Table structure for table `notifications`
---
-
-CREATE TABLE `notifications` (
-  `id` int(11) NOT NULL,
-  `user_id` int(11) NOT NULL,
-  `title` varchar(200) DEFAULT NULL,
-  `message` text DEFAULT NULL,
-  `type` varchar(50) DEFAULT 'info',
-  `is_read` tinyint(1) DEFAULT 0,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Dumping data for table `notifications`
---
-
-INSERT INTO `notifications` (`id`, `user_id`, `title`, `message`, `type`, `is_read`, `created_at`) VALUES
-(1, 3, 'Enrollment Approved', 'Your request to join a batch has been approved by the teacher!', 'success', 1, '2026-05-26 17:59:35');
-
--- --------------------------------------------------------
-
---
--- Table structure for table `packages`
---
-
-CREATE TABLE `packages` (
-  `id` int(11) NOT NULL,
-  `name` varchar(200) NOT NULL,
-  `description` text DEFAULT NULL,
-  `price` decimal(10,2) DEFAULT NULL,
-  `duration_months` int(11) DEFAULT NULL,
-  `type` enum('all_subjects','specific_subject','extracurricular') DEFAULT 'all_subjects',
-  `teacher_id` int(11) DEFAULT NULL,
-  `subject_ids` text DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `payout_requests`
---
-
-CREATE TABLE `payout_requests` (
-  `id` int(11) NOT NULL,
-  `teacher_id` int(11) NOT NULL,
-  `amount` decimal(10,2) NOT NULL,
-  `bank_details` text DEFAULT NULL,
-  `status` enum('pending','approved','paid','rejected') DEFAULT 'pending',
-  `admin_note` text DEFAULT NULL,
-  `requested_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `recordings`
---
-
-CREATE TABLE `recordings` (
-  `id` int(11) NOT NULL,
-  `class_id` int(11) NOT NULL,
-  `file_path` varchar(500) NOT NULL,
-  `file_size` bigint(20) DEFAULT 0,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Dumping data for table `recordings`
---
-
-INSERT INTO `recordings` (`id`, `class_id`, `file_path`, `file_size`, `created_at`) VALUES
-(1, 1, 'uploads/recordings/class_1_1779808966.webm', 5427, '2026-05-26 15:22:46'),
-(2, 12, 'uploads/recordings/test4_2026-11-14_17-18-35.webm', 2509436, '2026-11-14 17:19:01'),
-(3, 13, 'uploads/recordings/text5_2026-11-14_17-44-48.webm', 611764, '2026-11-14 17:44:54'),
-(4, 13, 'uploads/recordings/text5_2026-11-14_17-44-54.webm', 3559276, '2026-11-14 17:45:27'),
-(5, 13, 'uploads/recordings/text5_2026-11-14_17-45-27.webm', 215217, '2026-11-14 17:45:30'),
-(6, 13, 'uploads/recordings/text5_2026-11-14_17-45-30.webm', 125186, '2026-11-14 17:45:32'),
-(7, 13, 'uploads/recordings/text5_2026-11-14_17-45-33.webm', 119586, '2026-11-14 17:45:34'),
-(8, 13, 'uploads/recordings/class_13_1794678356070.webm', 1720135, '2026-11-14 17:45:56'),
-(9, 13, 'uploads/recordings/text5_2026-11-14_17-45-35.webm', 2286038, '2026-11-14 17:45:56'),
-(10, 13, 'uploads/recordings/class_13_1794678367116.webm', 1078023, '2026-11-14 17:46:07'),
-(11, 13, 'uploads/recordings/text5_2026-11-14_17-45-57.webm', 1012590, '2026-11-14 17:46:07'),
-(12, 13, 'uploads/recordings/class_13_1794678370476.webm', 231352, '2026-11-14 17:46:10'),
-(13, 13, 'uploads/recordings/text5_2026-11-14_17-46-08.webm', 196190, '2026-11-14 17:46:11'),
-(14, 13, 'uploads/recordings/class_13_1794678374837.webm', 335817, '2026-11-14 17:46:14'),
-(15, 13, 'uploads/recordings/text5_2026-11-14_17-46-11.webm', 310911, '2026-11-14 17:46:15'),
-(16, 13, 'uploads/recordings/class_13_1794678391620.webm', 2100177, '2026-11-14 17:46:31'),
-(17, 13, 'uploads/recordings/text5_2026-11-14_17-46-15.webm', 1983444, '2026-11-14 17:46:32'),
-(18, 13, 'uploads/recordings/class_13_1794678396418.webm', 680066, '2026-11-14 17:46:36'),
-(19, 13, 'uploads/recordings/text5_2026-11-14_17-46-32.webm', 601183, '2026-11-14 17:46:36'),
-(20, 13, 'uploads/recordings/class_13_1794678405209.webm', 1395042, '2026-11-14 17:46:45'),
-(21, 13, 'uploads/recordings/text5_2026-11-14_17-46-37.webm', 1767859, '2026-11-14 17:46:48'),
-(22, 13, 'uploads/recordings/text5_2026-11-14_17-46-48.webm', 887215, '2026-11-14 17:46:58'),
-(23, 14, 'uploads/recordings/test6_2026-11-15_10-26-52.webm', 2042052, '2026-11-15 10:27:54'),
-(24, 15, 'uploads/recordings/test7_2026-11-15_10-29-55.webm', 8434643, '2026-11-15 10:31:18');
-
--- --------------------------------------------------------
-
---
--- Table structure for table `results`
---
-
-CREATE TABLE `results` (
-  `id` int(11) NOT NULL,
-  `student_id` int(11) NOT NULL,
-  `exam_id` int(11) NOT NULL,
-  `marks_obtained` decimal(5,2) DEFAULT 0.00,
-  `grade_letter` varchar(5) DEFAULT NULL,
-  `remarks` text DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `salary`
---
-
-CREATE TABLE `salary` (
-  `id` int(11) NOT NULL,
-  `teacher_id` int(11) NOT NULL,
-  `amount` decimal(10,2) NOT NULL,
-  `month` varchar(20) DEFAULT NULL,
-  `year` int(11) DEFAULT NULL,
-  `paid_date` date DEFAULT NULL,
-  `status` enum('paid','pending') DEFAULT 'pending',
-  `remarks` text DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `salary_requests`
---
-
-CREATE TABLE `salary_requests` (
-  `id` int(11) NOT NULL,
-  `teacher_id` int(11) NOT NULL,
-  `amount` decimal(10,2) NOT NULL,
-  `reason` text DEFAULT NULL,
-  `status` enum('pending','approved','rejected') DEFAULT 'pending',
-  `admin_remarks` text DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `schedules`
---
-
-CREATE TABLE `schedules` (
-  `id` int(11) NOT NULL,
-  `teacher_id` int(11) NOT NULL,
-  `batch_id` int(11) DEFAULT NULL,
-  `title` varchar(200) DEFAULT NULL,
-  `day_of_week` enum('Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday') DEFAULT NULL,
-  `start_time` time DEFAULT NULL,
-  `end_time` time DEFAULT NULL,
-  `location` varchar(200) DEFAULT 'Online',
-  `notes` text DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `students`
---
-
-CREATE TABLE `students` (
-  `id` int(11) NOT NULL,
-  `user_id` int(11) NOT NULL,
-  `roll_number` varchar(50) DEFAULT NULL,
-  `date_of_birth` date DEFAULT NULL,
-  `gender` enum('male','female','other') DEFAULT NULL,
-  `phone` varchar(20) DEFAULT NULL,
-  `address` text DEFAULT NULL,
-  `parent_name` varchar(150) DEFAULT NULL,
-  `parent_phone` varchar(20) DEFAULT NULL,
-  `grade` varchar(20) DEFAULT NULL,
-  `admission_date` date DEFAULT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Dumping data for table `students`
---
-
-INSERT INTO `students` (`id`, `user_id`, `roll_number`, `date_of_birth`, `gender`, `phone`, `address`, `parent_name`, `parent_phone`, `grade`, `admission_date`) VALUES
-(1, 3, 'STU0001', NULL, NULL, '9876543211', NULL, 'Demo Parent', NULL, 'Grade 10', '2026-05-25');
-
--- --------------------------------------------------------
-
---
--- Table structure for table `study_materials`
---
-
-CREATE TABLE `study_materials` (
-  `id` int(11) NOT NULL,
-  `title` varchar(200) NOT NULL,
-  `description` text DEFAULT NULL,
-  `file_path` varchar(255) DEFAULT NULL,
-  `subject_id` int(11) DEFAULT NULL,
-  `uploaded_by` int(11) DEFAULT NULL,
-  `type` enum('pdf','video','image','link') DEFAULT 'pdf',
-  `download_count` int(11) DEFAULT 0,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `subjects`
---
-
-CREATE TABLE `subjects` (
-  `id` int(11) NOT NULL,
-  `name` varchar(100) NOT NULL,
-  `code` varchar(20) DEFAULT NULL,
-  `description` text DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Dumping data for table `subjects`
---
-
-INSERT INTO `subjects` (`id`, `name`, `code`, `description`, `created_at`) VALUES
-(1, 'Mathematics', 'MATH101', NULL, '2026-05-25 15:01:42'),
-(2, 'Physics', 'PHY101', NULL, '2026-05-25 15:01:42'),
-(3, 'Chemistry', 'CHEM101', NULL, '2026-05-25 15:01:42'),
-(4, 'English', 'ENG101', NULL, '2026-05-25 15:01:42'),
-(5, 'Computer Science', 'CS101', NULL, '2026-05-25 15:01:42'),
-(6, 'Biology', 'BIO101', NULL, '2026-05-25 15:01:42'),
-(7, 'History', 'HIST101', NULL, '2026-05-25 15:01:42'),
-(8, 'Economics', 'ECO101', NULL, '2026-05-25 15:01:42');
-
--- --------------------------------------------------------
-
---
--- Table structure for table `submissions`
---
-
-CREATE TABLE `submissions` (
-  `id` int(11) NOT NULL,
-  `assignment_id` int(11) NOT NULL,
-  `student_id` int(11) NOT NULL,
-  `file_path` varchar(255) DEFAULT NULL,
-  `remarks` text DEFAULT NULL,
-  `marks` decimal(5,2) DEFAULT NULL,
-  `submitted_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  `status` enum('submitted','graded','late') DEFAULT 'submitted'
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
 --
--- Table structure for table `teachers`
+-- Dumping data for table `communications`
 --
 
-CREATE TABLE `teachers` (
-  `id` int(11) NOT NULL,
-  `user_id` int(11) NOT NULL,
-  `qualification` varchar(255) DEFAULT NULL,
-  `specialization` varchar(255) DEFAULT NULL,
-  `phone` varchar(20) DEFAULT NULL,
-  `address` text DEFAULT NULL,
-  `gender` enum('male','female','other') DEFAULT NULL,
-  `experience_years` int(11) DEFAULT 0,
-  `salary` decimal(10,2) DEFAULT 0.00,
-  `document_path` varchar(255) DEFAULT NULL,
-  `approval_status` enum('pending','approved','rejected') DEFAULT 'approved',
-  `joined_date` date DEFAULT NULL,
-  `rating` decimal(3,2) DEFAULT 0.00,
-  `verification_status` enum('pending_submission','submitted','verified','rejected') DEFAULT 'pending_submission',
-  `aadhar_number` varchar(20) DEFAULT NULL,
-  `aadhar_file` varchar(255) DEFAULT NULL,
-  `certificate_file` varchar(255) DEFAULT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+LOCK TABLES `communications` WRITE;
+/*!40000 ALTER TABLE `communications` DISABLE KEYS */;
+INSERT INTO `communications` (`id`, `channel_type`, `sub_type`, `parent_id`, `sender_id`, `target_id`, `subject_id`, `title`, `body`, `reply_text`, `answered_by`, `category`, `status`, `is_read`, `is_pinned`, `likes`, `replies_count`, `meta_json`, `created_at`) VALUES (1,'batch_chat',NULL,NULL,2,1,NULL,NULL,'hi',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-02 18:15:04'),(2,'batch_chat',NULL,NULL,2,2,NULL,NULL,'hi',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-02 18:15:09'),(3,'session_chat',NULL,NULL,3,1,NULL,NULL,'hi',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-05-26 15:21:34'),(4,'session_chat',NULL,NULL,2,1,NULL,NULL,'aloe',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-05-26 15:21:41'),(5,'session_chat',NULL,NULL,2,2,NULL,NULL,'ghy',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-05-26 15:24:31'),(6,'session_chat',NULL,NULL,3,2,NULL,NULL,'hi',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-05-26 15:25:19'),(7,'session_chat',NULL,NULL,3,8,NULL,NULL,'hi',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-11-14 14:22:14'),(8,'session_chat',NULL,NULL,3,8,NULL,NULL,'hii',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-11-14 14:24:16'),(9,'session_chat',NULL,NULL,2,8,NULL,NULL,'hii',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-11-14 14:24:26'),(10,'forum',NULL,NULL,3,NULL,NULL,'Tips for Calculus?','Can anyone share good tips for understanding integration by parts?',NULL,NULL,'Academic',NULL,0,0,0,0,NULL,'2026-05-25 15:09:08'),(11,'forum',NULL,NULL,2,NULL,NULL,'Online class schedule for next week','Sharing the updated schedule for Monday Math class.',NULL,NULL,'Announcements',NULL,0,0,0,0,NULL,'2026-05-25 15:09:08'),(12,'notice','all',NULL,1,NULL,NULL,'Welcome to EduSys!','Welcome to the AI-powered tuition system.',NULL,NULL,NULL,NULL,0,1,0,0,NULL,'2026-05-25 15:01:43'),(13,'notice','student',NULL,1,NULL,NULL,'Fee Reminder','Please pay fees before month end.',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-05-25 15:01:43'),(14,'notice','all',NULL,1,NULL,NULL,'test','test',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-05-25 15:56:05'),(15,'notice','all',NULL,2,NULL,NULL,'lhio','giyuy',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-05-26 15:16:48'),(16,'notice','all',NULL,1,NULL,NULL,'rfg','fg',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-05-26 15:19:01'),(17,'notification','success',NULL,NULL,3,NULL,'Enrollment Approved','Your request to join a batch has been approved by the teacher!',NULL,NULL,NULL,NULL,1,0,0,0,NULL,'2026-05-26 17:59:35'),(18,'notification','success',NULL,NULL,3,NULL,'Enrollment Approved','Your request to join a batch has been approved by the teacher!',NULL,NULL,NULL,NULL,1,0,0,0,NULL,'2026-12-02 18:19:52'),(19,'notification','assignment',NULL,NULL,3,NULL,'New Assignment: aaaaa','Due date: Dec 02, 2026',NULL,NULL,NULL,NULL,1,0,0,0,NULL,'2026-12-02 18:28:30'),(20,'notification','assignment',NULL,NULL,9,NULL,'New Assignment: Trigonometry Problem Set 1','Due date: Dec 07, 2026',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-02 18:28:42'),(21,'notification','assignment',NULL,NULL,11,NULL,'New Assignment: Trigonometry Problem Set 1','Due date: Dec 07, 2026',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-02 18:28:42'),(22,'notification','assignment',NULL,NULL,16,NULL,'New Assignment: Trigonometry Problem Set 1','Due date: Dec 07, 2026',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-02 18:28:42'),(23,'notification','assignment',NULL,NULL,3,NULL,'New Assignment: Trigonometry Problem Set 1','Due date: Dec 07, 2026',NULL,NULL,NULL,NULL,1,0,0,0,NULL,'2026-12-02 18:28:42'),(24,'notification','assignment',NULL,NULL,9,NULL,'New Assignment: Laws of Motion Lab Report','Due date: Dec 09, 2026',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-02 18:28:42'),(25,'notification','assignment',NULL,NULL,10,NULL,'New Assignment: Laws of Motion Lab Report','Due date: Dec 09, 2026',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-02 18:28:42'),(26,'notification','assignment',NULL,NULL,12,NULL,'New Assignment: Laws of Motion Lab Report','Due date: Dec 09, 2026',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-02 18:28:42'),(27,'notification','assignment',NULL,NULL,9,NULL,'New Assignment: Build a Python Calculator','Due date: Dec 06, 2026',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-02 18:28:42'),(28,'notification','assignment',NULL,NULL,12,NULL,'New Assignment: Build a Python Calculator','Due date: Dec 06, 2026',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-02 18:28:42'),(29,'notification','assignment',NULL,NULL,15,NULL,'New Assignment: Build a Python Calculator','Due date: Dec 06, 2026',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-02 18:28:42'),(30,'notification','assignment',NULL,NULL,3,NULL,'New Assignment: Build a Python Calculator','Due date: Dec 06, 2026',NULL,NULL,NULL,NULL,1,0,0,0,NULL,'2026-12-02 18:28:42'),(31,'notification','assignment',NULL,NULL,10,NULL,'New Assignment: Organic Nomenclature Quiz','Due date: Dec 08, 2026',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-02 18:28:42'),(32,'notification','assignment',NULL,NULL,13,NULL,'New Assignment: Organic Nomenclature Quiz','Due date: Dec 08, 2026',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-02 18:28:42'),(33,'notification','assignment',NULL,NULL,14,NULL,'New Assignment: Organic Nomenclature Quiz','Due date: Dec 08, 2026',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-02 18:28:42'),(34,'notification','assignment',NULL,NULL,2,NULL,'Assignment Submitted: aaaaa','Demo Student submitted this assignment.',NULL,NULL,NULL,NULL,1,0,0,0,NULL,'2026-12-02 18:28:47'),(35,'notification','assignment',NULL,NULL,3,NULL,'Assignment Graded: aaaaa','Marks: A+ — aaaaaaa',NULL,NULL,NULL,NULL,1,0,0,0,NULL,'2026-12-02 18:29:23'),(36,'notification','assignment',NULL,NULL,3,NULL,'Assignment Graded: aaaaa','Marks: 92.5 — Well solved!',NULL,NULL,NULL,NULL,1,0,0,0,NULL,'2026-12-02 18:31:45'),(37,'notification','exam',NULL,NULL,14,NULL,'New Exam: history chapter 1','Subject: History · Practice · Date: Dec 09, 2026',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-09 10:47:16'),(38,'notification','exam',NULL,NULL,15,NULL,'New Exam: history chapter 1','Subject: History · Practice · Date: Dec 09, 2026',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-09 10:47:16'),(39,'notification','exam',NULL,NULL,3,NULL,'New Exam: history chapter 1','Subject: History · Practice · Date: Dec 09, 2026',NULL,NULL,NULL,NULL,1,0,0,0,NULL,'2026-12-09 10:47:17'),(40,'notification','exam',NULL,NULL,9,NULL,'New Exam: OOPS','Subject: Computer Science · Unit Test · Date: Dec 09, 2026',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-09 10:53:38'),(41,'notification','exam',NULL,NULL,12,NULL,'New Exam: OOPS','Subject: Computer Science · Unit Test · Date: Dec 09, 2026',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-09 10:53:38'),(42,'notification','exam',NULL,NULL,15,NULL,'New Exam: OOPS','Subject: Computer Science · Unit Test · Date: Dec 09, 2026',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-09 10:53:38'),(43,'notification','exam',NULL,NULL,3,NULL,'New Exam: OOPS','Subject: Computer Science · Unit Test · Date: Dec 09, 2026',NULL,NULL,NULL,NULL,1,0,0,0,NULL,'2026-12-09 10:53:38'),(44,'notification','exam',NULL,NULL,9,NULL,'Exam Ready: OOPS','All questions have been uploaded for Computer Science (Unit Test). Ready to attempt now! · Date: Dec 09, 2026',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-09 11:24:41'),(45,'notification','exam',NULL,NULL,12,NULL,'Exam Ready: OOPS','All questions have been uploaded for Computer Science (Unit Test). Ready to attempt now! · Date: Dec 09, 2026',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-09 11:24:41'),(46,'notification','exam',NULL,NULL,15,NULL,'Exam Ready: OOPS','All questions have been uploaded for Computer Science (Unit Test). Ready to attempt now! · Date: Dec 09, 2026',NULL,NULL,NULL,NULL,0,0,0,0,NULL,'2026-12-09 11:24:41'),(47,'notification','exam',NULL,NULL,3,NULL,'Exam Ready: OOPS','All questions have been uploaded for Computer Science (Unit Test). Ready to attempt now! · Date: Dec 09, 2026',NULL,NULL,NULL,NULL,1,0,0,0,NULL,'2026-12-09 11:24:41'),(48,'notification','result',NULL,NULL,3,NULL,'Result Published: OOPS','Your answers for OOPS (Computer Science) have been evaluated. Score: 17/20 · Grade: A',NULL,NULL,NULL,NULL,1,0,0,0,NULL,'2026-12-09 11:44:47'),(49,'notification','result',NULL,NULL,3,NULL,'Result Published: test','Your answers for test (Biology) have been evaluated. Score: 3/5 · Grade: B',NULL,NULL,NULL,NULL,1,0,0,0,NULL,'2026-12-09 11:45:47'),(50,'ai_log','groq',NULL,NULL,NULL,NULL,'openai/gpt-oss-120b','Explain quantum computing in 2 sentences','Quantum computing harnesses quantum bits (qubits) that can exist in superposition and become entangled, letting a processor explore many possible states at once. This parallelism lets it solve certain tasks—such as large‑number factorization or quantum‑system simulation—far more efficiently than classical computers.',NULL,NULL,'success',0,0,0,0,'{\"user_role\":\"guest\",\"user_name\":\"Guest\",\"provider\":\"groq\",\"model\":\"openai\\/gpt-oss-120b\",\"error_message\":null,\"latency_ms\":1080,\"tokens_used\":757,\"ip_address\":\"::1\"}','2026-11-16 18:31:33'),(51,'ai_log','groq',NULL,1,NULL,NULL,'openai/gpt-oss-120b','What is 15 + 27?','**Answer:**  \n\\(15 + 27 = 42\\)\n\nNice work! If you have any more math problems or need help with a different subject, just let me know. 😊',NULL,NULL,'success',0,0,0,0,'{\"user_role\":\"student\",\"user_name\":\"TestStudent\",\"provider\":\"groq\",\"model\":\"openai\\/gpt-oss-120b\",\"error_message\":null,\"latency_ms\":720,\"tokens_used\":612,\"ip_address\":\"\"}','2026-11-16 18:35:40'),(52,'ai_log','groq',NULL,3,NULL,NULL,'openai/gpt-oss-120b','hii','**Hello, Demo Student! 👋**\n\nWelcome back to EduSys. How can I help you today?\n\n- Need help with a **subject doubt** or **homework**? (Math, Physics, Chemistry, Biology, CS, English, Social Sciences)  \n- Want to **join a live class**, watch a **recorded lecture**, or **download notes**?  \n- Looking to **submit an assignment**, check your **attendance**, or take an **online test**?  \n- Interested in finding a **new tutor** through the **Tuition Finder**?\n\nJust let me know what you need, and I’ll guide you right away! 😊',NULL,NULL,'success',0,0,0,0,'{\"user_role\":\"student\",\"user_name\":\"Demo Student\",\"provider\":\"groq\",\"model\":\"openai\\/gpt-oss-120b\",\"error_message\":null,\"latency_ms\":651,\"tokens_used\":694,\"ip_address\":\"::1\"}','2026-11-16 19:12:06'),(53,'ai_log','groq',NULL,NULL,NULL,NULL,'openai/gpt-oss-120b','Say hello','**Hello and welcome to EduSys!** 🎉  \n\nI’m EduBot, here to help you explore our tuition & learning platform. Feel free to ask any questions or let me know how I can assist you today!',NULL,NULL,'success',0,0,0,0,'{\"user_role\":\"guest\",\"user_name\":\"Guest\",\"provider\":\"groq\",\"model\":\"openai\\/gpt-oss-120b\",\"error_message\":null,\"latency_ms\":783,\"tokens_used\":572,\"ip_address\":\"::1\"}','2026-11-16 19:20:53'),(54,'ai_log','groq',NULL,NULL,NULL,NULL,'openai/gpt-oss-120b','Say hello','**Hello and welcome to EduSys!** 🎉  \n\nI’m EduBot, here to help you get started and make the most of our learning platform.\n\n### Quick Overview of What You’ll Find\n\n- **Live Classrooms** – Join interactive video lessons with screen sharing, whiteboard, real‑time doubt clearing, and automatic attendance.  \n  `live_class_room.php`\n- **Recorded Classes** – Replay any past lecture instantly.  \n  `recorded_classes.php`\n- **Study Materials** – Access notes, PDFs, and resources uploaded by teachers.  \n  `student/materials.php` / `teacher/materials.php`\n- **Assignments & Exams** – Submit homework, take MCQ quizzes, and see instant scores.  \n  `student/assignments.php` / `teacher/assignments.php`  \n  `student/tests.php` / `teacher/exams.php`\n- **Tuition Finder** – Locate verified tutors for online or home tutoring.  \n  `student/tuition-finder.php`\n- **Automated Attendance** – Your presence is logged automatically during live sessions.\n\n### Ready to Join?\n\n1. **Choose your role** – Student, Teacher, or Parent.  \n2. **Go to the registration page:**  \n   ```text\n   https://www.edusys.com/register.php\n   ```\n3. Fill in the required details and submit. You’ll receive a confirmation email with a link to set your password.\n\nAfter registering, you’ll land on your **Dashboard** where you can:\n\n- Click **Live Classes** to join upcoming sessions.  \n- Open **Recorded Classes** for any past lectures.  \n- Browse **Materials**, **Assignments**, and **Tests** under the respective tabs.  \n- Use **Tuition Finder** to search for a tutor that fits your needs.\n\nIf you have any questions or need help navigating a specific feature, just let me know—I’m happy to guide you!',NULL,NULL,'success',0,0,0,0,'{\"user_role\":\"guest\",\"user_name\":\"Guest\",\"provider\":\"groq\",\"model\":\"openai\\/gpt-oss-120b\",\"error_message\":null,\"latency_ms\":1127,\"tokens_used\":912,\"ip_address\":\"::1\"}','2026-11-16 19:20:55'),(55,'ai_log','groq',NULL,NULL,NULL,NULL,'openai/gpt-oss-120b','What is EduSys?','**Welcome to EduSys!** 🎓  \n\nEduSys is an all‑in‑one **online tuition & learning platform** that brings teachers, students, and parents together in a single, easy‑to‑use environment. Whether you’re looking to attend live lessons, catch up on recordings, download study material, or find a tutor, EduSys has you covered.\n\n### Core Features\n\n| Feature | What You Get |\n|---------|--------------|\n| **Live Video Classrooms** | Real‑time video/audio, screen sharing, whiteboard, instant doubt‑clearing, and automatic attendance. |\n| **Recorded Class Replays** | Every lecture is saved and can be streamed instantly from the *Recorded Classes* section. |\n| **Curated Study Materials** | PDFs, notes, and presentations uploaded by teachers (accessible via `materials.php`). |\n| **Assignments & Grading** | Submit homework, view feedback, and track scores. |\n| **Online Tests & Quizzes** | MCQ‑style exams with instant scoring and analytics. |\n| **Verified Tuition Finder** | Search for qualified tutors for online or home tutoring (`tuition‑finder.php`). |\n| **Automated Attendance** | Attendance is logged automatically for every live session. |\n\n### Getting Started\n\n1. **Register** – Choose the role that fits you and create an account:  \n   ```text\n   https://www.edusys.com/register.php\n   ```  \n   - **Student** – Access live classes, recordings, materials, assignments, tests, and the tuition finder.  \n   - **Teacher** – Host live lessons, upload resources, assign work, and manage exams.  \n   - **Parent** – Monitor your child’s progress, view attendance, and communicate with teachers.\n\n2. **After Registration** – Log in and you’ll land on your **Dashboard**. From there you can:\n   - Click **Live Classes** → join a session now.  \n   - Go to **Recorded Classes** → watch past lectures.  \n   - Open **Materials** → download notes.  \n   - Explore **Tuition Finder** → match with a tutor.\n\nIf you have any specific question—whether it’s about a subject, a feature, or how to navigate a particular page—just let me know! I\'m here to help you make the most of EduSys. 🚀',NULL,NULL,'success',0,0,0,0,'{\"user_role\":\"guest\",\"user_name\":\"Guest\",\"provider\":\"groq\",\"model\":\"openai\\/gpt-oss-120b\",\"error_message\":null,\"latency_ms\":1260,\"tokens_used\":998,\"ip_address\":\"::1\"}','2026-11-16 19:24:27'),(56,'ai_log','groq',NULL,NULL,NULL,NULL,'openai/gpt-oss-120b','Hi from student dashboard','**Hello and welcome to EduSys!** 🎉  \n\nIt looks like you’re exploring the student side of the platform – great start! Here’s a quick guide to get you fully set up and make the most of everything EduSys offers.\n\n---\n\n### 🚀 Getting Started\n1. **Create your account** – If you haven’t registered yet, head over to the registration page:  \n   ```text\n   https://edusys.example.com/register.php\n   ```  \n   Choose the role that fits you: **Student**, **Teacher**, or **Parent**.\n\n2. **Log in** – After registration, log in and you’ll land on your personal **Dashboard**.\n\n---\n\n### 📚 Key Features You’ll Find on the Dashboard\n\n| Feature | What It Does | Where to Find It |\n|---------|--------------|------------------|\n| **Live Classroom** | Real‑time video lessons with screen sharing, whiteboard, and instant doubt‑clearing. Attendance is recorded automatically. | `live_class_room.php` – click **Live Classes** |\n| **Recorded Classes** | Replay any past lecture instantly, anytime you need a refresher. | `recorded_classes.php` – click **Recorded Sessions** |\n| **Study Materials** | Download notes, PDFs, and other resources uploaded by teachers. | `student/materials.php` – click **Materials** |\n| **Assignments** | Submit homework, view feedback, and see grades. | `student/assignments.php` – click **Assignments** |\n| **Exams & Quizzes** | Take MCQ tests with instant scoring and detailed results. | `student/tests.php` – click **Tests** |\n| **Tuition Finder** | Search for verified tutors for online or home tutoring. | `student/tuition-finder.php` – click **Find a Tutor** |\n\n---\n\n### ✅ Quick Navigation Tips\n- **Live Classes:** From the Dashboard → **Live Classes** → join the current session or view upcoming schedule.  \n- **Recorded Sessions:** Dashboard → **Recorded Sessions** → select the subject/date you need.  \n- **Materials:** Dashboard → **Materials** → browse by course or topic.  \n- **Assignments & Tests:** Dashboard → **Assignments** / **Tests** → submit or start a quiz with one click.\n\n---\n\n### 🙋‍♀️ Need Help?\n- If you run into any trouble, just type **“Help”** in the chat window or click the **Support** button on the Dashboard.  \n- For academic questions, feel free to ask me directly—I\'m here to explain concepts, solve problems, or point you to the right resource.\n\nEnjoy exploring EduSys, and happy learning! 🚀',NULL,NULL,'success',0,0,0,0,'{\"user_role\":\"guest\",\"user_name\":\"Guest\",\"provider\":\"groq\",\"model\":\"openai\\/gpt-oss-120b\",\"error_message\":null,\"latency_ms\":2028,\"tokens_used\":1140,\"ip_address\":\"::1\"}','2026-11-16 19:24:36'),(57,'ai_log','groq',NULL,NULL,NULL,NULL,'openai/gpt-oss-120b','Hi from admin dashboard','**Hello and welcome to EduSys!** 🎉  \n\nIt looks like you’ve landed on the admin‑dashboard page. If you’re just visiting as a guest, here’s a quick tour of what EduSys can do for you and how you can get started:\n\n---\n\n### 🌟 Key Features of EduSys\n- **Live Video Classrooms** – Join real‑time lessons with video, audio, screen sharing, whiteboard, and instant doubt‑clearing. *(Live Classroom: `live_class_room.php`)*\n- **Recorded Class Replays** – Watch any past lecture on demand. *(Recorded Classes: `recorded_classes.php`)*\n- **Study Materials** – Access PDFs, notes, and resources uploaded by teachers. *(Materials: `student/materials.php` / `teacher/materials.php`)*\n- **Assignments & Homework** – Submit work and receive grades. *(Assignments: `student/assignments.php` / `teacher/assignments.php`)*\n- **Online Tests & Quizzes** – Take MCQ exams with instant scoring. *(Exams: `student/tests.php` / `teacher/exams.php`)*\n- **Verified Tuition Finder** – Search for qualified tutors for online or home tutoring. *(Tuition Finder: `student/tuition-finder.php`)*\n\n---\n\n### 🚀 Get Started – Register Your Role\nTo unlock all these tools, create an account that matches your role:\n\n| Role | What You’ll Get | Registration Link |\n|------|----------------|-------------------|\n| **Student** | Access live classes, recordings, materials, assignments, tests, and tuition finder. | `register.php?role=student` |\n| **Teacher** | Host live sessions, upload materials, assign homework, create exams, and manage attendance. | `register.php?role=teacher` |\n| **Parent** | Monitor your child’s progress, view recordings, and communicate with teachers. | `register.php?role=parent` |\n\n**How to register:**  \n1. Open the registration page (click the link above or navigate to `register.php`).  \n2. Choose **Student**, **Teacher**, or **Parent**.  \n3. Fill in your details and submit.  \n4. You’ll receive a confirmation email with a link to set your password.\n\n---\n\n### 📂 Quick Navigation Tips (once you’re logged in)\n\n- **Live Classes:** Dashboard → **Live Classes** → `live_class_room.php`\n- **Recorded Lectures:** Dashboard → **Recorded Classes** → `recorded_classes.php`\n- **Materials:** Dashboard → **Materials** → `student/materials.php` (or `teacher/materials.php`)\n- **Assignments:** Dashboard → **Assignments** → `student/assignments.php`\n- **Exams/Tests:** Dashboard → **Tests** → `student/tests.php`\n- **Find a Tutor:** Dashboard → **Tuition Finder** → `student/tuition-finder.php`\n\n---\n\nIf you have any specific question—whether it’s about using a feature, registering, or anything else—just let me know! I’m here to help. 😊',NULL,NULL,'success',0,0,0,0,'{\"user_role\":\"guest\",\"user_name\":\"Guest\",\"provider\":\"groq\",\"model\":\"openai\\/gpt-oss-120b\",\"error_message\":null,\"latency_ms\":1905,\"tokens_used\":1216,\"ip_address\":\"::1\"}','2026-11-16 19:24:45'),(58,'ai_log','groq',NULL,1,NULL,NULL,'openai/gpt-oss-120b','hi','**Hello and welcome to EduSys!** 🎉  \n\nI’m EduBot, here to help you get the most out of our tuition & learning platform.\n\n### Quick Overview of What You Can Do\n\n- **Live Video Classrooms** – Join real‑time lessons with video, audio, screen‑share, whiteboard, and automatic attendance.  \n- **Recorded Class Replays** – Watch any past lecture instantly.  \n- **Study Materials** – Access PDFs, notes, and slide decks uploaded by teachers.  \n- **Assignments & Exams** – Submit homework, take MCQ quizzes, and see instant scores.  \n- **Tuition Finder** – Search for verified tutors for online or home tutoring.\n\n### Getting Started\n\nIf you haven’t created an account yet, you can register as:\n\n- **Student** – Access classes, materials, tests, and the tuition finder.  \n- **Teacher** – Upload lessons, manage assignments, and run live sessions.  \n- **Parent** – Monitor your child’s progress and attendance.\n\n**Register here:** `register.php`\n\n---\n\n### How to Navigate\n\n1. **Log in** → you’ll land on your **Dashboard**.  \n2. From the dashboard, click any of the tiles:\n   - **Live Classes** → `live_class_room.php`\n   - **Recorded Classes** → `recorded_classes.php`\n   - **Materials** → `student/materials.php` (or `teacher/materials.php` for teachers)\n   - **Assignments** → `student/assignments.php`\n   - **Tests** → `student/tests.php`\n   - **Tuition Finder** → `student/tuition-finder.php`\n\n---\n\n**What would you like to explore first?** Feel free to ask about a specific feature, a subject doubt, or anything else you need! 😊',NULL,NULL,'success',0,0,0,0,'{\"user_role\":\"admin\",\"user_name\":\"System Admin\",\"provider\":\"groq\",\"model\":\"openai\\/gpt-oss-120b\",\"error_message\":null,\"latency_ms\":1071,\"tokens_used\":1051,\"ip_address\":\"::1\"}','2026-11-16 19:25:09'),(59,'ai_log','groq',NULL,NULL,NULL,NULL,'openai/gpt-oss-120b','Tell me 3 benefits of online tuition','**Welcome to EduSys, Guest!** 🎉  \n\nHere are **three key benefits of online tuition** that our platform delivers:\n\n| # | Benefit | How EduSys makes it happen |\n|---|---------|----------------------------|\n| 1️⃣ | **Flexibility & Convenience** | Attend live video classes from any device, anytime you’re free. All sessions are also recorded (`recorded_classes.php`) so you can replay them whenever it fits your schedule. |\n| 2️⃣ | **Personalised, Interactive Learning** | Real‑time doubt clearing with video/audio, screen‑share, and a virtual whiteboard in the **Live Classroom** (`live_class_room.php`). Teachers can give instant feedback on assignments and quizzes. |\n| 3️⃣ | **Comprehensive Resources & Tracking** | All study notes, PDFs, and practice tests are organized in the **Materials** and **Exams** sections (`student/materials.php`, `student/tests.php`). Automated attendance and performance analytics let you (or your parents) see progress at a glance. |\n\n---\n\n### Want to explore more?\n1. **Register** as a Student, Teacher, or Parent → `register.php`  \n2. After logging in, go to your **Dashboard** and click on:\n   - **Live Classes** → join a session now  \n   - **Recorded Classes** → watch past lectures  \n   - **Materials** → download notes & PDFs  \n   - **Tuition Finder** (`student/tuition-finder.php`) → discover verified tutors for extra help  \n\nFeel free to ask if you need any step‑by‑step help or have other questions! 🚀',NULL,NULL,'success',0,0,0,0,'{\"user_role\":\"guest\",\"user_name\":\"Guest\",\"provider\":\"groq\",\"model\":\"openai\\/gpt-oss-120b\",\"error_message\":null,\"latency_ms\":2520,\"tokens_used\":869,\"ip_address\":\"::1\"}','2026-11-16 19:26:05'),(60,'ai_log','groq',NULL,NULL,NULL,NULL,'openai/gpt-oss-120b','How do I login?','**Welcome to EduSys!** 🎓  \n\nTo log in to your account:\n\n1. Open the **Login** page:  \n   ```text\n   https://www.edusys.com/login.php\n   ```\n2. Enter the **email address** you used when you registered and your **password**.  \n3. Click **“Sign In”**.\n\nIf you don’t have an account yet, you can create one now:\n\n- **Students** → `register.php?type=student`  \n- **Teachers** → `register.php?type=teacher`  \n- **Parents** → `register.php?type=parent`\n\nAfter registering, return to the login page and sign in with your new credentials.  \n\nOnce logged in, you’ll see your **Dashboard** where you can:\n\n- **Live Classes** – join video lessons in real time  \n- **Recorded Classes** – watch past lectures  \n- **Materials** – access notes and PDFs  \n- **Assignments / Exams** – submit work and take quizzes  \n- **Tuition Finder** – locate tutors (students only)\n\nIf you run into any trouble (forgot password, account not activated, etc.), just let me know and I’ll help you out!',NULL,NULL,'success',0,0,0,0,'{\"user_role\":\"guest\",\"user_name\":\"Guest\",\"provider\":\"groq\",\"model\":\"openai\\/gpt-oss-120b\",\"error_message\":null,\"latency_ms\":1063,\"tokens_used\":786,\"ip_address\":\"::1\"}','2026-11-16 19:26:12'),(61,'ai_log','groq',NULL,NULL,NULL,NULL,'openai/gpt-oss-120b','How to manage batches?','**Welcome to EduSys, Guest!** 🎉  \n\nYou’re looking to manage **batches** (groups of students for a particular subject or class). Here’s a quick guide on how to do it once you’re logged in.\n\n---\n\n## 1️⃣ Register / Log In\n- **Students, Teachers, or Parents** can create an account at:  \n  ```text\n  https://edusys.com/register.php\n  ```\n- Choose the role that best fits you.  \n  *Teachers* will have access to batch management tools.\n\n## 2️⃣ Access the Teacher Dashboard\n1. After logging in, you’ll land on your **Dashboard**.  \n2. In the left‑hand menu click **“Batches”** (or **“Batch Management”**).\n\n## 3️⃣ Create a New Batch\n| Step | Action |\n|------|--------|\n| **a.** | Click **“Add New Batch”**. |\n| **b.** | Fill in the details: <br>• **Batch Name** (e.g., *Math‑Grade‑10‑A*) <br>• **Subject** <br>• **Class Timing** (days & time) <br>• **Maximum Students** |\n| **c.** | Choose the **Start / End Dates** for the batch. |\n| **d.** | Click **“Save”**. The batch now appears in your list. |\n\n## 4️⃣ Enroll Students into the Batch\n1. Open the batch you just created.  \n2. Click **“Add Students”** → you can:  \n   - **Search by name / email** and tick the boxes, or  \n   - **Upload a CSV** file with student IDs (use the template provided).  \n3. Press **“Enroll”**. Students will receive an invitation email.\n\n## 5️⃣ Schedule Live Classes for the Batch\n- Go to **Live Classroom → “Schedule Class”**.  \n- Select the **Batch** from the dropdown, set the **date & time**, and click **“Create”**.  \n- The class will automatically appear in the **Live Classes** list for all batch members, and attendance will be recorded.\n\n## 6️⃣ Manage Existing Batches\n- **Edit**: Click the pencil icon next to a batch to change timing, capacity, etc.  \n- **Delete**: Use the trash icon (only if no students are enrolled).  \n- **View Reports**: Click **“Analytics”** to see attendance, test scores, and material downloads for that batch.\n\n---\n\n### Quick Navigation Cheat‑Sheet (after login)\n\n```text\nDashboard\n ├─ Live Classroom → Schedule / Join\n ├─ Batches (Create / Edit / Enroll)\n ├─ Recorded Classes\n ├─ Materials\n ├─ Assignments\n ├─ Exams\n └─ Tuition Finder\n```\n\n---\n\n**Need more help?**  \n- Click the **“Help”** icon at the bottom‑right of any page for live chat with EduBot.  \n- Or reply here and I’ll walk you through any step.\n\nHappy teaching (or learning) on EduSys! 🚀',NULL,NULL,'success',0,0,0,0,'{\"user_role\":\"guest\",\"user_name\":\"Guest\",\"provider\":\"groq\",\"model\":\"openai\\/gpt-oss-120b\",\"error_message\":null,\"latency_ms\":1924,\"tokens_used\":1277,\"ip_address\":\"::1\"}','2026-11-16 19:26:21'),(62,'ai_log','groq',NULL,3,NULL,NULL,'openai/gpt-oss-120b','hi','Hey there, Demo Student! 👋  \n\nWhat can I help you with today?\n\n- A question from a subject (Math, Physics, Chemistry, Biology, CS, English, Social Sciences)?  \n- Want to join a **live class** or watch a **recorded lecture**?  \n- Need to **download notes**, **submit an assignment**, check **attendance**, or take a **test**?  \n- Looking for a new tutor through the **Tuition Finder**?\n\nJust let me know, and I’ll guide you right away! 😊',NULL,NULL,'success',0,0,0,0,'{\"user_role\":\"student\",\"user_name\":\"Demo Student\",\"provider\":\"groq\",\"model\":\"openai\\/gpt-oss-120b\",\"error_message\":null,\"latency_ms\":1072,\"tokens_used\":1198,\"ip_address\":\"::1\"}','2026-12-02 13:06:28'),(63,'ai_log','groq',NULL,2,NULL,NULL,'openai/gpt-oss-120b','You are auditing OCR text extracted from a teacher\'s Teacher Profile Verification Documents upload.\nExpected Profile -> Name: Demo Teacher | Aadhaar (last 4 or full): **** **** | Qualification: M.Sc Mathematics\n\nExtracted OCR Text:\n\"\"\"\n=== AADHAAR ===\r\n~       Syllabus. pd                    X       how to get help in windows 11-5 X      how to get help in windows 11-5 X +                                                                                             =     [u]     Xx\r\n& © (© hitps//www.bing.com/search?q=how+to+get+help+intwindows + 11&filters=guid:\"711b6492-0435-0038-8706-7c6b0feb200a win\'1-en-dia\"%20lang:\"en\"&form=500028                          SIC ©]  )  &p chat\r\na\r\nGg ~                                                                                        x\r\nHo                    Q_ how to get help in windows 11                                                      0 &\r\nrecgues\r\nALL        @ searcH        IMAGES        VIDEOS        MAPS        NEWS        COPILOT                                                                                                i have exam on this subject\r\n© Copilot Search                                                                                                   6 ©                                                 Got it — you\'re looking at your Database Systems syllabus and gearing up for an\r\n‘                                                                                                                                                                                                 exam. Let me break down the Introduction section (Concept 1) based on the\r\nsurrounding page content:\r\nMM Help from Microsoft                                                                                 Microsoft PC Manager                     b\r\nWl nttps:/support. microsoft.com                                                             https://pcmanager.microsoft.com/                ®\r\n=      n                                                                      Microsoft PC Manager is a utility app for\r\nHow to get help in Windows                                                                            ©           aD                      | |\r\nyour PC that effortlessly enhances PC                           =\r\nHere are a few different ways to find help for Windows                                              performance with just one click.\r\n=                     f                                                                                                                                This section is the foundation of your course. It sets the stage for why databases\r\n+ Search for help - Enter a question or keywords in the search box on the                      4 Download                                                           dh      hey differ fi     oo                            ©          Y\r\ntaskbar to find apps, files, settings, and get help from the web.                                                                                            matter and how they differ from older systems.\r\n.             mi          com -                  support,             .com/wi                                                                                                                        0\r\nsupport.microsoft.com - Head over to support.microsoft.com, windows to                                                               >               A Key Points\r\nfind answers to more complex problems, browse support content in different\r\nies, and                                                                                 B GetHel\r\ncategories, and contact support.                                                                  u             p                                                    « Definition of a Database\r\n« Get help - Select the Get help link when you\'re in Settings to learn more about             The Windows Get Help app is a centralized                       Astructured collection of data that is stored and managed electronically.\r\nthe setting you\'re using and find answers to your questions                                    hub for accessing a wide range of                                  Unlike simple files, databases are designed for efficient retrieval,\r\nresources, including tutorials, FAQs,...                            manipulation, and consistency.\r\nOpen Get help app                                                                                                                                                       «Characteristics of the Database Approach\r\n( open                                                                                        ¢\r\nWindows 11 Get Help App      Windows 11 Troubleshooters Guide       Microsoft Support Online Windows 11                                        Message Copilot or @ mention a tab\r\n+ Smart v                                                                         lf\r\n»Microonft Suppor                                                                   v\r\nxk                               >\r\n\r\n=== CERTIFICATE ===\r\n|\r\n\\ \\ Alldy\r\ney\r\n) E) op       N\r\n4,     Le\r\nAW         EL 4        #\r\n4 v1     |\r\na                    | A\n\"\"\"\n\nReturn ONLY a valid JSON object (no markdown fences) with these exact keys:\n{\n  \"summary\": \"Concise assessment of document identity/credential match and legibility\",\n  \"key_points\": [\"detected name / ID / institution / date details\"],\n  \"strengths\": [\"verified elements\"],\n  \"gaps\": [\"any mismatch, blur, or missing detail (empty array if none)\"],\n  \"suggested_feedback\": \"Short verification note for reviewer\"\n}','{\n  \"summary\": \"The uploaded document is largely unreadable and does not contain the required name, Aadhaar number, or qualification details; OCR captured unrelated content.\",\n  \"key_points\": [],\n  \"strengths\": [],\n  \"gaps\": [\n    \"Name not found\",\n    \"Aadhaar number not found\",\n    \"Qualification not found\",\n    \"Document legibility poor\"\n  ],\n  \"suggested_feedback\": \"Please upload a clear, legible copy of the identity and qualification documents that clearly show the name \'Demo Teacher\', Aadhaar number (last 4 digits), and the M.Sc Mathematics qualification.\"\n}',NULL,NULL,'success',0,0,0,0,'{\"user_role\":\"teacher\",\"user_name\":\"Demo Teacher\",\"provider\":\"groq\",\"model\":\"openai\\/gpt-oss-120b\",\"error_message\":null,\"latency_ms\":1991,\"tokens_used\":1711,\"ip_address\":\"::1\"}','2026-12-09 11:50:16');
+/*!40000 ALTER TABLE `communications` ENABLE KEYS */;
+UNLOCK TABLES;
 
 --
--- Dumping data for table `teachers`
+-- Dumping data for table `finance_ledger`
 --
-
-INSERT INTO `teachers` (`id`, `user_id`, `qualification`, `specialization`, `phone`, `address`, `gender`, `experience_years`, `salary`, `document_path`, `approval_status`, `joined_date`, `rating`, `verification_status`, `aadhar_number`, `aadhar_file`, `certificate_file`) VALUES
-(1, 2, 'M.Sc Mathematics', 'Mathematics, Physics', '9876543210', 'iyygyi', NULL, 5, 35000.00, NULL, 'approved', NULL, 0.00, 'verified', 'tdrtr', 'aadhar_2_1779808536.png', 'cert_2_1779808536.png');
 
--- --------------------------------------------------------
+LOCK TABLES `finance_ledger` WRITE;
+/*!40000 ALTER TABLE `finance_ledger` DISABLE KEYS */;
+INSERT INTO `finance_ledger` (`id`, `entry_type`, `parent_id`, `user_id`, `counterparty_id`, `batch_id`, `title_desc`, `amount`, `admin_share`, `teacher_share`, `split_processed`, `billing_month`, `period_month`, `period_year`, `scope`, `due_date`, `paid_date`, `paid_at`, `payment_method`, `transaction_id`, `status`, `details_text`, `created_at`) VALUES (1,'fee',NULL,9,NULL,NULL,'Monthly Tuition Fee - Term 1',3500.00,0.00,0.00,0,NULL,NULL,NULL,NULL,'2026-11-17','2026-11-16',NULL,'Online','TXN175466E5','paid',NULL,'2026-12-02 18:12:37'),(2,'fee',NULL,9,NULL,NULL,'Monthly Tuition Fee - Term 2',3500.00,0.00,0.00,0,NULL,NULL,NULL,NULL,'2026-12-12',NULL,NULL,NULL,NULL,'unpaid',NULL,'2026-12-02 18:12:37'),(3,'fee',NULL,10,NULL,NULL,'Monthly Tuition Fee - Term 1',3500.00,0.00,0.00,0,NULL,NULL,NULL,NULL,'2026-11-17','2026-11-16',NULL,'Online','TXNEAC25A37','paid',NULL,'2026-12-02 18:12:37'),(4,'fee',NULL,10,NULL,NULL,'Monthly Tuition Fee - Term 2',3500.00,0.00,0.00,0,NULL,NULL,NULL,NULL,'2026-12-12',NULL,NULL,NULL,NULL,'unpaid',NULL,'2026-12-02 18:12:37'),(5,'fee',NULL,11,NULL,NULL,'Monthly Tuition Fee - Term 1',3500.00,0.00,0.00,0,NULL,NULL,NULL,NULL,'2026-11-17','2026-11-16',NULL,'Online','TXNA8E17EC5','paid',NULL,'2026-12-02 18:12:37'),(6,'fee',NULL,11,NULL,NULL,'Monthly Tuition Fee - Term 2',3500.00,0.00,0.00,0,NULL,NULL,NULL,NULL,'2026-12-12',NULL,NULL,NULL,NULL,'unpaid',NULL,'2026-12-02 18:12:37'),(7,'fee',NULL,12,NULL,NULL,'Monthly Tuition Fee - Term 1',3500.00,0.00,0.00,0,NULL,NULL,NULL,NULL,'2026-11-17','2026-11-16',NULL,'Online','TXN995278D3','paid',NULL,'2026-12-02 18:12:37'),(8,'fee',NULL,12,NULL,NULL,'Monthly Tuition Fee - Term 2',3500.00,0.00,0.00,0,NULL,NULL,NULL,NULL,'2026-12-12',NULL,NULL,NULL,NULL,'unpaid',NULL,'2026-12-02 18:12:37'),(9,'fee',NULL,13,NULL,NULL,'Monthly Tuition Fee - Term 1',3500.00,0.00,0.00,0,NULL,NULL,NULL,NULL,'2026-11-17','2026-11-16',NULL,'Online','TXN2E95E86B','paid',NULL,'2026-12-02 18:12:37'),(10,'fee',NULL,13,NULL,NULL,'Monthly Tuition Fee - Term 2',3500.00,0.00,0.00,0,NULL,NULL,NULL,NULL,'2026-12-12',NULL,NULL,NULL,NULL,'unpaid',NULL,'2026-12-02 18:12:37'),(11,'fee',NULL,14,NULL,NULL,'Monthly Tuition Fee - Term 1',3500.00,0.00,0.00,0,NULL,NULL,NULL,NULL,'2026-11-17','2026-11-16',NULL,'Online','TXNBD14DF98','paid',NULL,'2026-12-02 18:12:37'),(12,'fee',NULL,14,NULL,NULL,'Monthly Tuition Fee - Term 2',3500.00,0.00,0.00,0,NULL,NULL,NULL,NULL,'2026-12-12',NULL,NULL,NULL,NULL,'unpaid',NULL,'2026-12-02 18:12:37'),(13,'fee',NULL,15,NULL,NULL,'Monthly Tuition Fee - Term 1',3500.00,0.00,0.00,0,NULL,NULL,NULL,NULL,'2026-11-17','2026-11-16',NULL,'Online','TXN3C51E46E','paid',NULL,'2026-12-02 18:12:37'),(14,'fee',NULL,15,NULL,NULL,'Monthly Tuition Fee - Term 2',3500.00,0.00,0.00,0,NULL,NULL,NULL,NULL,'2026-12-12',NULL,NULL,NULL,NULL,'unpaid',NULL,'2026-12-02 18:12:37'),(15,'fee',NULL,16,NULL,NULL,'Monthly Tuition Fee - Term 1',3500.00,0.00,0.00,0,NULL,NULL,NULL,NULL,'2026-11-17','2026-11-16',NULL,'Online','TXN90202455','paid',NULL,'2026-12-02 18:12:37'),(16,'fee',NULL,16,NULL,NULL,'Monthly Tuition Fee - Term 2',3500.00,0.00,0.00,0,NULL,NULL,NULL,NULL,'2026-12-12',NULL,NULL,NULL,NULL,'unpaid',NULL,'2026-12-02 18:12:37');
+/*!40000 ALTER TABLE `finance_ledger` ENABLE KEYS */;
+UNLOCK TABLES;
 
 --
--- Table structure for table `teacher_attendance`
+-- Dumping data for table `learning_resources`
 --
 
-CREATE TABLE `teacher_attendance` (
-  `id` int(11) NOT NULL,
-  `teacher_id` int(11) NOT NULL,
-  `date` date NOT NULL,
-  `status` enum('present','absent','late') DEFAULT 'present',
-  `marked_by` int(11) DEFAULT NULL,
-  `remarks` text DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+LOCK TABLES `learning_resources` WRITE;
+/*!40000 ALTER TABLE `learning_resources` DISABLE KEYS */;
+INSERT INTO `learning_resources` (`id`, `resource_kind`, `title`, `description`, `subject_id`, `batch_id`, `uploaded_by`, `file_path`, `type`, `due_date`, `download_count`, `created_at`) VALUES (1,'assignment','Trigonometry Problem Set 1','Solve exercises 1 to 15 from Chapter 4.',1,3,4,NULL,'assignment','2026-12-07 23:59:00',0,'2026-12-02 18:12:37'),(2,'assignment','Laws of Motion Lab Report','Submit numerical calculations for friction.',2,4,5,NULL,'assignment','2026-12-09 23:59:00',0,'2026-12-02 18:12:37'),(3,'assignment','Build a Python Calculator','Create a CLI calculator script using functions.',5,6,7,NULL,'assignment','2026-12-06 23:59:00',0,'2026-12-02 18:12:37'),(4,'assignment','Organic Nomenclature Quiz','Name all 20 given IUPAC compounds.',3,5,6,NULL,'assignment','2026-12-08 23:59:00',0,'2026-12-02 18:12:37'),(5,'assignment','aaaaa','',NULL,1,2,'','assignment','2026-12-02 23:58:00',0,'2026-12-02 18:28:30'),(6,'material','Quadratic Equations & Algebra Notes','Complete formula sheet and solved examples.',1,NULL,4,'mat_69d0d7f634274.pdf','pdf',NULL,12,'2026-12-02 18:12:37'),(7,'material','Newtons Laws & Kinematics Guide','Core mechanics problems with step-by-step solutions.',2,NULL,5,'mat_6b10380723b53.pdf','pdf',NULL,12,'2026-12-02 18:12:37'),(8,'material','Periodic Table & Chemical Bonding','Detailed organic and inorganic reaction summary.',3,NULL,6,'mat_69d0d7f634274.pdf','pdf',NULL,12,'2026-12-02 18:12:37'),(9,'material','Python Functions & Data Structures','Hands-on coding exercises for beginners.',5,NULL,7,'mat_6b10380723b53.pdf','pdf',NULL,12,'2026-12-02 18:12:37'),(10,'material','Essay Writing & Grammar Workbook','Practice worksheets for tenses and comprehension.',4,NULL,8,'mat_69d0d7f634274.pdf','pdf',NULL,12,'2026-12-02 18:12:37'),(11,'material','Cell Biology & Genetics Diagrams','High-yield diagrams for exam revision.',6,NULL,6,'mat_6b10380723b53.pdf','pdf',NULL,12,'2026-12-02 18:12:37'),(12,'material','test','est',1,NULL,2,'mat_6b1061d069aa8.pdf','pdf',NULL,2,'2026-12-02 18:22:08');
+/*!40000 ALTER TABLE `learning_resources` ENABLE KEYS */;
+UNLOCK TABLES;
 
--- --------------------------------------------------------
-
 --
--- Table structure for table `test_attempts`
+-- Dumping data for table `parent_students`
 --
-
-CREATE TABLE `test_attempts` (
-  `id` int(11) NOT NULL,
-  `student_id` int(11) NOT NULL,
-  `exam_id` int(11) NOT NULL,
-  `answers` text DEFAULT NULL,
-  `score` decimal(5,2) DEFAULT 0.00,
-  `total_questions` int(11) DEFAULT 0,
-  `submitted_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- --------------------------------------------------------
+LOCK TABLES `parent_students` WRITE;
+/*!40000 ALTER TABLE `parent_students` DISABLE KEYS */;
+INSERT INTO `parent_students` (`id`, `parent_id`, `student_id`, `relationship`, `is_primary`, `created_at`) VALUES (1,17,3,'guardian',1,'2026-12-04 03:36:18'),(2,18,9,'father',1,'2026-12-04 03:36:18'),(3,19,10,'father',1,'2026-12-04 03:36:18');
+/*!40000 ALTER TABLE `parent_students` ENABLE KEYS */;
+UNLOCK TABLES;
 
 --
--- Table structure for table `test_questions`
+-- Dumping data for table `sessions`
 --
 
-CREATE TABLE `test_questions` (
-  `id` int(11) NOT NULL,
-  `exam_id` int(11) NOT NULL,
-  `question` text NOT NULL,
-  `option_a` varchar(300) DEFAULT NULL,
-  `option_b` varchar(300) DEFAULT NULL,
-  `option_c` varchar(300) DEFAULT NULL,
-  `option_d` varchar(300) DEFAULT NULL,
-  `correct_answer` enum('a','b','c','d') DEFAULT NULL,
-  `marks` int(11) DEFAULT 1,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+LOCK TABLES `sessions` WRITE;
+/*!40000 ALTER TABLE `sessions` DISABLE KEYS */;
+INSERT INTO `sessions` (`id`, `session_type`, `title`, `batch_id`, `teacher_id`, `student_id`, `parent_id`, `room_id`, `day_of_week`, `scheduled_at`, `start_time`, `end_time`, `slot_start`, `slot_end`, `duration_minutes`, `location`, `status`, `meeting_status`, `reason`, `remarks`, `recording_url`, `recordings_json`, `created_at`) VALUES (1,'live_class','rtrf',0,2,NULL,NULL,'room-6a15ba343bd1d',NULL,'2026-05-26 20:50:00','2026-05-26 20:50:22','2026-05-26 20:53:34',NULL,NULL,60,'Online','ended','not_started',NULL,NULL,'uploads/recordings/class_1_1779808966.webm','[{\"id\":1,\"file_path\":\"uploads\\/recordings\\/class_1_1779808966.webm\",\"file_size\":5427,\"created_at\":\"2026-05-26 20:52:46\"}]','2026-05-26 15:20:20'),(2,'live_class','ty',0,2,NULL,NULL,'room-6a15bb19bed85',NULL,'2026-05-26 20:54:00','2026-05-26 20:54:23','2026-05-26 20:55:43',NULL,NULL,60,'Online','ended','not_started',NULL,NULL,NULL,NULL,'2026-05-26 15:24:09'),(3,'live_class','eqwr',0,2,NULL,NULL,'room-6a15be5f7148b',NULL,'2026-05-26 21:08:00','2026-05-26 21:08:09','2026-05-26 21:08:29',NULL,NULL,60,'Online','ended','not_started',NULL,NULL,NULL,NULL,'2026-05-26 15:38:07'),(4,'live_class','ewr',0,2,NULL,NULL,'room-6a15c1ca95634',NULL,'2026-05-26 21:22:00','2026-05-26 21:22:44','2026-05-26 23:47:43',NULL,NULL,60,'Online','ended','not_started',NULL,NULL,NULL,NULL,'2026-05-26 15:52:42'),(5,'live_class','rfcfr',0,2,NULL,NULL,'room-6a15cb3172e57',NULL,'2026-05-26 22:02:00','2026-05-26 22:03:01','2026-05-26 22:06:48',NULL,NULL,60,'Online','ended','not_started',NULL,NULL,NULL,NULL,'2026-05-26 16:32:49'),(6,'live_class','wedrx',0,2,NULL,NULL,'room-6a15cc4a8f07e',NULL,'2026-05-26 22:07:00','2026-05-26 22:07:32','2026-05-26 23:19:04',NULL,NULL,60,'Online','ended','not_started',NULL,NULL,NULL,NULL,'2026-05-26 16:37:30'),(7,'live_class','uyttth',0,2,NULL,NULL,'room-6a15dfa0a12d4',NULL,'2026-05-26 23:29:00','2026-05-26 23:30:02','2026-05-26 23:43:32',NULL,NULL,60,'Online','ended','not_started',NULL,NULL,NULL,NULL,'2026-05-26 18:00:00'),(8,'live_class','wedsz',0,2,NULL,NULL,'room-6a15e58999755',NULL,'2026-05-26 23:55:00','2026-05-26 23:55:15','2026-11-14 19:55:04',NULL,NULL,60,'Online','ended','not_started',NULL,NULL,NULL,NULL,'2026-05-26 18:25:13'),(9,'live_class','test1',1,2,NULL,NULL,'room-6af86e3ddcb55',NULL,'2026-11-14 19:50:00','2026-11-14 19:50:48','2026-11-14 19:52:41',NULL,NULL,30,'Online','ended','not_started',NULL,NULL,NULL,NULL,'2026-11-14 14:20:45'),(10,'live_class','tese2',0,2,NULL,NULL,'room-6af86f5385399',NULL,'2026-11-14 19:55:00','2026-11-14 19:55:25','2026-11-14 22:17:17',NULL,NULL,30,'Online','ended','not_started',NULL,NULL,NULL,NULL,'2026-11-14 14:25:23'),(11,'live_class','test3',0,2,NULL,NULL,'room-6af891147f8b3',NULL,'2026-11-14 22:19:00','2026-11-14 22:19:25','2026-11-14 22:20:01',NULL,NULL,45,'Online','ended','not_started',NULL,NULL,NULL,NULL,'2026-11-14 16:49:24'),(12,'live_class','test4',0,2,NULL,NULL,'room-6af897e571ee9',NULL,'2026-11-14 22:48:00','2026-11-14 22:48:34','2026-11-14 22:49:04',NULL,NULL,60,'Online','ended','not_started',NULL,NULL,'uploads/recordings/test4_2026-11-14_17-18-35.webm','[{\"id\":2,\"file_path\":\"uploads\\/recordings\\/test4_2026-11-14_17-18-35.webm\",\"file_size\":2509436,\"created_at\":\"2026-11-14 22:49:01\"}]','2026-11-14 17:18:29'),(13,'live_class','text5',0,2,NULL,NULL,'room-6af89e0dc9553',NULL,'2026-11-14 23:14:00','2026-11-14 23:14:47','2026-11-14 23:17:01',NULL,NULL,30,'Online','ended','not_started',NULL,NULL,'uploads/recordings/text5_2026-11-14_17-44-54.webm','[{\"id\":4,\"file_path\":\"uploads\\/recordings\\/text5_2026-11-14_17-44-54.webm\",\"file_size\":3559276,\"created_at\":\"2026-11-14 23:15:27\"}]','2026-11-14 17:44:45'),(14,'live_class','test6',0,2,NULL,NULL,'room-6af988e173bef',NULL,'2026-11-15 15:56:00','2026-11-15 15:56:46','2026-11-15 15:57:57',NULL,NULL,30,'Online','ended','not_started',NULL,NULL,'uploads/recordings/test6_2026-11-15_10-26-52.webm','[{\"id\":23,\"file_path\":\"uploads\\/recordings\\/test6_2026-11-15_10-26-52.webm\",\"file_size\":2042052,\"created_at\":\"2026-11-15 15:57:54\"}]','2026-11-15 10:26:41'),(15,'live_class','test7',0,2,NULL,NULL,'room-6af989a0b99b8',NULL,'2026-11-15 15:59:00','2026-11-15 15:59:54','2026-11-15 16:01:21',NULL,NULL,45,'Online','ended','not_started',NULL,NULL,'uploads/recordings/test7_2026-11-15_10-29-55.webm','[{\"id\":24,\"file_path\":\"uploads\\/recordings\\/test7_2026-11-15_10-29-55.webm\",\"file_size\":8434643,\"created_at\":\"2026-11-15 16:01:18\"}]','2026-11-15 10:29:52'),(16,'live_class','test8',0,2,NULL,NULL,'room-6af99e7e04b41',NULL,'2026-11-15 17:28:00','2026-11-15 17:28:55','2026-11-15 17:29:58',NULL,NULL,60,'Online','ended','not_started',NULL,NULL,'uploads/recordings/test8_2026-11-15_11-58-56.webm','[{\"id\":25,\"file_path\":\"uploads\\/recordings\\/test8_2026-11-15_11-58-56.webm\",\"file_size\":5445331,\"created_at\":\"2026-11-15 17:29:58\"}]','2026-11-15 11:58:54'),(17,'live_class','test9',0,2,NULL,NULL,'room-6af9b11149a11',NULL,'2026-11-15 18:48:00','2026-11-15 18:48:12','2026-11-15 18:49:05',NULL,NULL,60,'Online','ended','not_started',NULL,NULL,NULL,NULL,'2026-11-15 13:18:09'),(18,'live_class','test9',0,2,NULL,NULL,'room-6af9c15cc9a91',NULL,'2026-11-15 19:57:00','2026-11-15 19:57:42','2026-11-15 19:58:09',NULL,NULL,60,'Online','ended','not_started',NULL,NULL,'uploads/recordings/test9_2026-11-15_14-27-43.webm','[{\"id\":26,\"file_path\":\"uploads\\/recordings\\/test9_2026-11-15_14-27-43.webm\",\"file_size\":4439564,\"created_at\":\"2026-11-15 19:58:09\"}]','2026-11-15 14:27:40'),(19,'live_class','Live Doubt Clearing: Calculus & Algebra',3,4,NULL,NULL,'room_math_01',NULL,'2026-12-03 17:00:00',NULL,NULL,NULL,NULL,60,'Online','scheduled','not_started',NULL,NULL,NULL,NULL,'2026-12-02 18:12:37'),(20,'live_class','Live Lab: Laws of Motion Simulation',4,5,NULL,NULL,'room_phys_01',NULL,'2026-12-03 17:00:00',NULL,NULL,NULL,NULL,60,'Online','scheduled','not_started',NULL,NULL,NULL,NULL,'2026-12-02 18:12:37'),(21,'live_class','Python OOP Live Coding Session',6,7,NULL,NULL,'room_cs_01',NULL,'2026-12-03 17:00:00',NULL,NULL,NULL,NULL,60,'Online','scheduled','not_started',NULL,NULL,NULL,NULL,'2026-12-02 18:12:37'),(22,'weekly_schedule','Algebra & Trigonometry Pro Lecture',3,4,NULL,NULL,NULL,'Monday',NULL,NULL,NULL,'15:00:00','16:00:00',60,'Online Live Room','scheduled','not_started',NULL,NULL,NULL,NULL,'2026-12-02 18:12:37'),(23,'weekly_schedule','Physics Mechanics & Optics Lecture',4,5,NULL,NULL,NULL,'Tuesday',NULL,NULL,NULL,'16:00:00','17:00:00',60,'Online Live Room','scheduled','not_started',NULL,NULL,NULL,NULL,'2026-12-02 18:12:37'),(24,'weekly_schedule','Organic & Physical Chemistry Lecture',5,6,NULL,NULL,NULL,'Wednesday',NULL,NULL,NULL,'17:00:00','18:00:00',60,'Online Live Room','scheduled','not_started',NULL,NULL,NULL,NULL,'2026-12-02 18:12:37'),(25,'weekly_schedule','Python & Web Development Lecture',6,7,NULL,NULL,NULL,'Thursday',NULL,NULL,NULL,'18:00:00','19:00:00',60,'Online Live Room','scheduled','not_started',NULL,NULL,NULL,NULL,'2026-12-02 18:12:37'),(26,'weekly_schedule','English Grammar & Literature Lecture',7,8,NULL,NULL,NULL,'Friday',NULL,NULL,NULL,'15:00:00','16:00:00',60,'Online Live Room','scheduled','not_started',NULL,NULL,NULL,NULL,'2026-12-02 18:12:37'),(27,'weekly_schedule','Biology & Genetics Lab Lecture',8,6,NULL,NULL,NULL,'Saturday',NULL,NULL,NULL,'16:00:00','17:00:00',60,'Online Live Room','scheduled','not_started',NULL,NULL,NULL,NULL,'2026-12-02 18:12:37'),(28,'weekly_schedule','Modern World History Lecture',9,8,NULL,NULL,NULL,'Monday',NULL,NULL,NULL,'17:00:00','18:00:00',60,'Online Live Room','scheduled','not_started',NULL,NULL,NULL,NULL,'2026-12-02 18:12:37'),(29,'weekly_schedule','Microeconomics & Finance Lecture',10,8,NULL,NULL,NULL,'Tuesday',NULL,NULL,NULL,'18:00:00','19:00:00',60,'Online Live Room','scheduled','not_started',NULL,NULL,NULL,NULL,'2026-12-02 18:12:37');
+/*!40000 ALTER TABLE `sessions` ENABLE KEYS */;
+UNLOCK TABLES;
 
--- --------------------------------------------------------
-
 --
--- Table structure for table `transactions`
+-- Dumping data for table `submissions`
 --
-
-CREATE TABLE `transactions` (
-  `id` int(11) NOT NULL,
-  `user_id` int(11) NOT NULL,
-  `amount` decimal(10,2) NOT NULL,
-  `type` enum('fee_payment','salary','refund','other') DEFAULT 'fee_payment',
-  `description` varchar(255) DEFAULT NULL,
-  `reference_id` int(11) DEFAULT NULL,
-  `status` enum('success','pending','failed') DEFAULT 'success',
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- --------------------------------------------------------
+LOCK TABLES `submissions` WRITE;
+/*!40000 ALTER TABLE `submissions` DISABLE KEYS */;
+INSERT INTO `submissions` (`id`, `assignment_id`, `student_id`, `file_path`, `remarks`, `marks`, `feedback`, `submitted_at`, `status`) VALUES (1,3,3,'sub_1_3_1796236091.pdf','aaaaaaaaaa',NULL,NULL,'2026-12-02 18:28:11','submitted'),(2,5,3,'sub_1_5_1796236127.pdf','aaaaaaaa',92.50,'Well solved!','2026-12-02 18:28:47','graded');
+/*!40000 ALTER TABLE `submissions` ENABLE KEYS */;
+UNLOCK TABLES;
 
 --
--- Table structure for table `users`
+-- Dumping data for table `support_tickets`
 --
 
-CREATE TABLE `users` (
-  `id` int(11) NOT NULL,
-  `name` varchar(150) NOT NULL,
-  `email` varchar(150) NOT NULL,
-  `password` varchar(255) NOT NULL,
-  `role` enum('admin','teacher','student') NOT NULL DEFAULT 'student',
-  `avatar` varchar(255) DEFAULT NULL,
-  `status` enum('active','inactive','pending') DEFAULT 'active',
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+LOCK TABLES `support_tickets` WRITE;
+/*!40000 ALTER TABLE `support_tickets` DISABLE KEYS */;
+INSERT INTO `support_tickets` (`id`, `entry_type`, `user_id`, `target_user_id`, `target_type`, `subject`, `body`, `priority`, `rating`, `status`, `admin_response`, `created_at`, `updated_at`) VALUES (1,'ticket',3,NULL,'platform','Cannot access study materials','I am unable to download the study materials for Mathematics. Please help.','medium',5,'open',NULL,'2026-05-25 15:09:08','2026-05-25 15:09:08'),(2,'ticket',2,NULL,'platform','Salary not yet credited','My salary for March 2026 has not been credited to my account.','medium',5,'open',NULL,'2026-05-25 15:09:08','2026-05-25 15:09:08'),(3,'ticket',3,NULL,'platform','Cannot access study materials','I am unable to download study materials from the materials page.','medium',5,'open',NULL,'2026-05-25 15:09:17','2026-05-25 15:09:17'),(4,'ticket',2,NULL,'platform','Salary payment issue','My salary for March has not been credited yet. Please look into this.','high',5,'open',NULL,'2026-05-25 15:09:17','2026-05-25 15:09:17');
+/*!40000 ALTER TABLE `support_tickets` ENABLE KEYS */;
+UNLOCK TABLES;
 
 --
 -- Dumping data for table `users`
 --
 
-INSERT INTO `users` (`id`, `name`, `email`, `password`, `role`, `avatar`, `status`, `created_at`, `updated_at`) VALUES
-(1, 'System Admin', 'admin@edusys.com', '$2y$10$7Wx5CP3pi9kXSTmJ7i.is.Pl/eANRxEQ/jCa3zHfTScbIjNsJL8VK', 'admin', NULL, 'active', '2026-05-25 15:01:43', '2026-05-25 16:51:45'),
-(2, 'Demo Teacher', 'teacher@edusys.com', '$2y$10$7Wx5CP3pi9kXSTmJ7i.is.Pl/eANRxEQ/jCa3zHfTScbIjNsJL8VK', 'teacher', NULL, 'active', '2026-05-25 15:01:43', '2026-05-25 15:01:43'),
-(3, 'Demo Student', 'student@edusys.com', '$2y$10$7Wx5CP3pi9kXSTmJ7i.is.Pl/eANRxEQ/jCa3zHfTScbIjNsJL8VK', 'student', NULL, 'active', '2026-05-25 15:01:43', '2026-05-25 15:01:43');
+LOCK TABLES `users` WRITE;
+/*!40000 ALTER TABLE `users` DISABLE KEYS */;
+INSERT INTO `users` (`id`, `name`, `email`, `password`, `role`, `avatar`, `status`, `roll_number`, `date_of_birth`, `gender`, `phone`, `address`, `parent_name`, `parent_phone`, `grade`, `admission_date`, `prediction_json`, `qualification`, `specialization`, `experience_years`, `salary`, `document_path`, `approval_status`, `joined_date`, `rating`, `verification_status`, `aadhar_number`, `aadhar_file`, `certificate_file`, `ocr_analysis`, `aadhar_status`, `certificate_status`, `latitude`, `longitude`, `city`, `pincode`, `is_offline_active`, `created_at`, `updated_at`) VALUES (1,'System Admin','admin@edusys.com','$2y$10$7Wx5CP3pi9kXSTmJ7i.is.Pl/eANRxEQ/jCa3zHfTScbIjNsJL8VK','admin',NULL,'active',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,0.00,NULL,'approved',NULL,0.00,'pending_submission',NULL,NULL,NULL,NULL,'pending','pending',NULL,NULL,NULL,NULL,0,'2026-05-25 15:01:43','2026-05-25 16:51:45'),(2,'Demo Teacher','teacher@edusys.com','$2y$10$7Wx5CP3pi9kXSTmJ7i.is.Pl/eANRxEQ/jCa3zHfTScbIjNsJL8VK','teacher',NULL,'active',NULL,NULL,NULL,'9876543210','iyygyi',NULL,NULL,NULL,NULL,NULL,'M.Sc Mathematics','Mathematics, Physics',5,35000.00,NULL,'approved',NULL,0.00,'verified','tdrtr','aadhar_2_1779808536.png','cert_2_1779808536.png','{\"scanned_at\":\"2026-12-09T11:50:14.038Z\",\"method\":\"Tesseract LSTM OCR (enhanced) + Tesseract LSTM OCR (enhanced)\",\"confidence\":60,\"clarity_score\":90,\"clarity_label\":\"Sharp\",\"name_match_pct\":0,\"matched_name_tokens\":0,\"total_name_tokens\":2,\"aadhaar_detected\":\"\",\"aadhaar_verhoeff_detected\":false,\"aadhaar_input_valid\":false,\"aadhaar_exact_match\":false,\"dob_detected\":\"\",\"gender_detected\":\"\",\"qualification_match_pct\":0,\"academic_markers\":[],\"aadhaar_check\":{\"provided\":true,\"doc_valid\":false,\"name_match_pct\":0,\"number_matched\":false,\"masked_last4_matched\":false,\"conflicting_number\":\"\",\"verhoeff_valid\":false,\"detected\":\"\"},\"certificate_check\":{\"provided\":true,\"doc_valid\":false,\"name_match_pct\":0,\"qualification_match_pct\":0,\"academic_markers\":[]},\"passed\":false,\"verification_verdict\":\"mismatch_rejected\",\"issues\":[\"Uploaded Aadhaar file does not look like a valid Aadhaar \\/ Government ID document (unreadable or random image).\",\"Name on Aadhaar document (0%) does not match profile name \\\"Demo Teacher\\\".\",\"Uploaded Certificate file does not appear to be an educational certificate or marksheet (random or unreadable image).\",\"Name on Certificate (0%) does not match profile name \\\"Demo Teacher\\\".\",\"Certificate text does not confirm your entered qualification \\\"M.Sc Mathematics\\\".\"],\"extracted_word_count\":397,\"extracted_text_preview\":\"~       Syllabus. pd                    X       how to get help in windows 11-5 X      how to get help in windows 11-5 X +                                                                                             =     [u]     Xx\\n& © (© hitps\\/\\/www.bing.com\\/search?q=how+to+get+help+intwindows + 11&filters=guid:\\\"711b6492-0435-0038-8706-7c6b0feb200a win\'1-en-dia\\\"%20lang:\\\"en\\\"&form=500028                          SIC ©]  )  &p chat\\na\\nGg ~                                                                                        x\\nHo                    Q_ how to get help in windows 11                                                      0 &\\nrecgues\\nALL        @ searcH        IMAGES        VIDEOS        MAPS        NEWS        COPILOT                                                                                                i have exam on this subject\\n© Copilot Search                                                                                                   6 ©                                                 Got it — you\'re looking at your Database Systems syllabus and gearing up for an\\n‘                                                                                                                                                                                                 exam. Let me break down the Introduction section (Concept 1) based on the\\nsurrounding page content:\\nMM Help from Microsoft                                                                                 Microsoft PC Manager                     b\\nWl nttps:\\/support. microsoft.com                                                             https:\\/\\/pcmanager.microsoft.com\\/                ®\\n=      n                                                                      Microsoft PC Manager is a utility app for\\nHow to get help in Windows                                                                            ©           aD                      | |\\nyour PC that effortlessly enhances PC                           =\\nHere are a few different ways to find help for Windows                                              performance with just one click.\\n=                     f                                                                                                                                This section is the foundation of your course. It sets the stage for why databases\\n+ Search for help - Enter a question or keywords in the search box on the                      4 Download           \",\"ai_summary\":\"The uploaded document is largely unreadable and does not contain the required name, Aadhaar number, or qualification details; OCR captured unrelated content.\",\"ai_key_points\":[],\"ai_gaps\":[\"Name not found\",\"Aadhaar number not found\",\"Qualification not found\",\"Document legibility poor\"]}','verified','verified',NULL,NULL,NULL,NULL,0,'2026-05-25 15:01:43','2026-12-15 17:17:44'),(3,'Demo Student','student@edusys.com','$2y$10$7Wx5CP3pi9kXSTmJ7i.is.Pl/eANRxEQ/jCa3zHfTScbIjNsJL8VK','student',NULL,'active','STU0001',NULL,NULL,'9876543211',NULL,'Demo Parent',NULL,'Grade 10','2026-05-25',NULL,NULL,NULL,0,0.00,NULL,'approved',NULL,0.00,'pending_submission',NULL,NULL,NULL,NULL,'pending','pending',NULL,NULL,NULL,NULL,0,'2026-05-25 15:01:43','2026-12-15 17:17:44'),(4,'Arjun Menon','a@teacher.com','$2y$10$ixpv4QRR2QDUIRmZQBvmdukfx0OWlswhcMykUEapmxRDMyshMrF/W','teacher',NULL,'active',NULL,NULL,'male','9876501001',NULL,NULL,NULL,NULL,NULL,NULL,'M.Sc Mathematics','Mathematics, Calculus',7,45000.00,NULL,'approved','2025-12-30',4.80,'verified',NULL,NULL,NULL,NULL,'verified','verified',NULL,NULL,NULL,NULL,0,'2026-12-02 18:12:36','2026-12-15 17:17:44'),(5,'Bhavna Nair','b@teacher.com','$2y$10$YQ6r/DF4cYpOnHSjR2grYu8wvuye2iaJu8xTWfS73feTl9fVIqxji','teacher',NULL,'active',NULL,NULL,'female','9876501002',NULL,NULL,NULL,NULL,NULL,NULL,'M.Sc Physics','Physics, Mechanics',6,42000.00,NULL,'approved','2026-05-13',4.80,'verified',NULL,NULL,NULL,NULL,'verified','verified',NULL,NULL,NULL,NULL,0,'2026-12-02 18:12:36','2026-12-15 17:17:44'),(6,'Chitra Verma','c@teacher.com','$2y$10$N/WFhgHJl..kFVQC/FzHBe6gqGvf1aAlCTRnwgFxNyBYtPQpoodHG','teacher',NULL,'active',NULL,NULL,'female','9876501003',NULL,NULL,NULL,NULL,NULL,NULL,'Ph.D Chemistry','Chemistry, Biology',9,52000.00,NULL,'approved','2026-01-14',4.80,'verified',NULL,NULL,NULL,NULL,'verified','verified',NULL,NULL,NULL,NULL,0,'2026-12-02 18:12:36','2026-12-15 17:17:44'),(7,'Deepak Sharma','d@teacher.com','$2y$10$Ky1LRzY2oVDw2WpaeDwLKOWrn8dUtdVIcJrysdhfW21riPCz1jyGm','teacher',NULL,'active',NULL,NULL,'male','9876501004',NULL,NULL,NULL,NULL,NULL,NULL,'M.Tech CS','Computer Science, Python',5,48000.00,NULL,'approved','2026-02-13',4.80,'verified',NULL,NULL,NULL,NULL,'verified','verified',NULL,NULL,NULL,NULL,0,'2026-12-02 18:12:36','2026-12-15 17:17:44'),(8,'Elena Thomas','e@teacher.com','$2y$10$nnKssFMDY0Xb.R2EZ1LngedARat1KDKpgiKCWwniy3NJmKLFIXVBS','teacher',NULL,'active',NULL,NULL,'female','9876501005',NULL,NULL,NULL,NULL,NULL,NULL,'M.A. English','English, Economics, History',8,40000.00,NULL,'approved','2026-02-02',4.80,'verified',NULL,NULL,NULL,NULL,'verified','verified',NULL,NULL,NULL,NULL,0,'2026-12-02 18:12:36','2026-12-15 17:17:44'),(9,'Aarav Kumar','a@student.com','$2y$10$oOfSaQMOpM0F74rZ.Yfq8eyP75iEBm9IN/n0Tw6D4oOeCcV4TR.O.','student',NULL,'active','STU0009',NULL,'male','9811102001',NULL,'Rajesh Kumar',NULL,'10','2026-07-14',NULL,NULL,NULL,0,0.00,NULL,'approved',NULL,0.00,'pending_submission',NULL,NULL,NULL,NULL,'pending','pending',NULL,NULL,NULL,NULL,0,'2026-12-02 18:12:36','2026-12-15 17:17:44'),(10,'Bina Patel','b@student.com','$2y$10$K4cMHh7b94KxgYL5N9ZNwe2vZVJmMJaWlf4vX8YSX2bNWbZETKnUS','student',NULL,'active','STU0010',NULL,'female','9811102002',NULL,'Suresh Patel',NULL,'12','2026-06-12',NULL,NULL,NULL,0,0.00,NULL,'approved',NULL,0.00,'pending_submission',NULL,NULL,NULL,NULL,'pending','pending',NULL,NULL,NULL,NULL,0,'2026-12-02 18:12:36','2026-12-15 17:17:44'),(11,'Caleb Joseph','c@student.com','$2y$10$Bmc2oo5lKn9eooWiXpHNLOzaJG2SN4fZ2Q4Ro23yYA20QGGKIQtgW','student',NULL,'active','STU0011',NULL,'male','9811102003',NULL,'Joseph Mathew',NULL,'10','2026-07-28',NULL,NULL,NULL,0,0.00,NULL,'approved',NULL,0.00,'pending_submission',NULL,NULL,NULL,NULL,'pending','pending',NULL,NULL,NULL,NULL,0,'2026-12-02 18:12:36','2026-12-15 17:17:44'),(12,'Divya Krishnan','d@student.com','$2y$10$U791tomteX6SQT8y1u9JFuqcrs5rAORa3MUtTvLeeqGdrlkBfwymC','student',NULL,'active','STU0012',NULL,'female','9811102004',NULL,'Krishnan Iyer',NULL,'11','2026-10-19',NULL,NULL,NULL,0,0.00,NULL,'approved',NULL,0.00,'pending_submission',NULL,NULL,NULL,NULL,'pending','pending',NULL,NULL,NULL,NULL,0,'2026-12-02 18:12:36','2026-12-15 17:17:44'),(13,'Eshan Roy','e@student.com','$2y$10$q2AZ..1YZ864ZE/nTqOR/e7NC8eUR7M8.5oiSzBTn180Wl1rpypqO','student',NULL,'active','STU0013',NULL,'male','9811102005',NULL,'Amitabh Roy',NULL,'12','2026-06-14',NULL,NULL,NULL,0,0.00,NULL,'approved',NULL,0.00,'pending_submission',NULL,NULL,NULL,NULL,'pending','pending',NULL,NULL,NULL,NULL,0,'2026-12-02 18:12:37','2026-12-15 17:17:44'),(14,'Fatima Ali','f@student.com','$2y$10$OgR.1FJ95tUiwwbD14D1ge7WJhhei/6RRVDECGb8wB0kH2wWLQC12','student',NULL,'active','STU0014',NULL,'female','9811102006',NULL,'Zafar Ali',NULL,'11','2026-07-16',NULL,NULL,NULL,0,0.00,NULL,'approved',NULL,0.00,'pending_submission',NULL,NULL,NULL,NULL,'pending','pending',NULL,NULL,NULL,NULL,0,'2026-12-02 18:12:37','2026-12-15 17:17:44'),(15,'Gautam Das','g@student.com','$2y$10$WoGjPdxCmhsMKma/ndBzp..ePuLKAQHU88pI1LVe.xqDUkttzOXca','student',NULL,'active','STU0015',NULL,'male','9811102007',NULL,'Prakash Das',NULL,'10','2026-06-26',NULL,NULL,NULL,0,0.00,NULL,'approved',NULL,0.00,'pending_submission',NULL,NULL,NULL,NULL,'pending','pending',NULL,NULL,NULL,NULL,0,'2026-12-02 18:12:37','2026-12-15 17:17:44'),(16,'Hana George','h@student.com','$2y$10$kEScGd3qjQ6Lku0WxU3kbODPNtGX6StuwQklCK0AZaNgbUyCI2uxC','student',NULL,'active','STU0016',NULL,'female','9811102008',NULL,'George Varghese',NULL,'12','2026-08-05',NULL,NULL,NULL,0,0.00,NULL,'approved',NULL,0.00,'pending_submission',NULL,NULL,NULL,NULL,'pending','pending',NULL,NULL,NULL,NULL,0,'2026-12-02 18:12:37','2026-12-15 17:17:44'),(17,'Demo Parent','parent@edusys.com','$2y$10$St9iozV3pJtm3hyJuFwUI.kSsBUgRnYuFukEZIp.0LfuSSa1EXhK6','parent',NULL,'active',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,0.00,NULL,'approved',NULL,0.00,'pending_submission',NULL,NULL,NULL,NULL,'pending','pending',NULL,NULL,NULL,NULL,0,'2026-12-04 03:36:18','2026-12-04 03:36:18'),(18,'Rajesh Kumar','a@parent.com','$2y$10$yjEMHqit/hLnGWJKAlHCy.saUG7.8ydXuwSro5QK7/SpLi7g.b1WW','parent',NULL,'active',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,0.00,NULL,'approved',NULL,0.00,'pending_submission',NULL,NULL,NULL,NULL,'pending','pending',NULL,NULL,NULL,NULL,0,'2026-12-04 03:36:18','2026-12-04 03:36:18'),(19,'Suresh Patel','b@parent.com','$2y$10$Gmeql/wGBOmOzSVnxhtlgOFu0f4aOyRQtj36erdsE6nImL1.qXJbe','parent',NULL,'active',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,0.00,NULL,'approved',NULL,0.00,'pending_submission',NULL,NULL,NULL,NULL,'pending','pending',NULL,NULL,NULL,NULL,0,'2026-12-04 03:36:18','2026-12-04 03:36:18');
+/*!40000 ALTER TABLE `users` ENABLE KEYS */;
+UNLOCK TABLES;
 
--- --------------------------------------------------------
-
---
--- Table structure for table `webrtc_peers`
---
-
-CREATE TABLE `webrtc_peers` (
-  `id` int(11) NOT NULL,
-  `class_id` int(11) NOT NULL,
-  `user_id` int(11) NOT NULL,
-  `user_name` varchar(150) DEFAULT NULL,
-  `user_role` varchar(20) DEFAULT NULL,
-  `last_ping` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `webrtc_signals`
---
-
-CREATE TABLE `webrtc_signals` (
-  `id` int(11) NOT NULL,
-  `class_id` int(11) NOT NULL,
-  `from_user` int(11) NOT NULL,
-  `to_user` int(11) NOT NULL,
-  `signal_type` varchar(20) NOT NULL,
-  `signal_data` longtext NOT NULL,
-  `is_read` tinyint(1) DEFAULT 0,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Indexes for dumped tables
---
-
---
--- Indexes for table `admission_requests`
---
-ALTER TABLE `admission_requests`
-  ADD PRIMARY KEY (`id`);
-
---
--- Indexes for table `assignments`
---
-ALTER TABLE `assignments`
-  ADD PRIMARY KEY (`id`);
-
---
--- Indexes for table `attendance`
---
-ALTER TABLE `attendance`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `student_id` (`student_id`);
-
---
--- Indexes for table `batches`
---
-ALTER TABLE `batches`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `teacher_id` (`teacher_id`),
-  ADD KEY `subject_id` (`subject_id`);
-
---
--- Indexes for table `batch_students`
---
-ALTER TABLE `batch_students`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `batch_id` (`batch_id`),
-  ADD KEY `student_id` (`student_id`);
-
---
--- Indexes for table `bookmarks`
---
-ALTER TABLE `bookmarks`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `user_id` (`user_id`),
-  ADD KEY `material_id` (`material_id`);
-
---
--- Indexes for table `complaints`
---
-ALTER TABLE `complaints`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `user_id` (`user_id`);
-
---
--- Indexes for table `doubts`
---
-ALTER TABLE `doubts`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `student_id` (`student_id`),
-  ADD KEY `teacher_id` (`teacher_id`);
-
---
--- Indexes for table `exams`
---
-ALTER TABLE `exams`
-  ADD PRIMARY KEY (`id`);
-
---
--- Indexes for table `feedback`
---
-ALTER TABLE `feedback`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `user_id` (`user_id`);
-
---
--- Indexes for table `fees`
---
-ALTER TABLE `fees`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `student_id` (`student_id`);
-
---
--- Indexes for table `forum_posts`
---
-ALTER TABLE `forum_posts`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `user_id` (`user_id`);
-
---
--- Indexes for table `forum_replies`
---
-ALTER TABLE `forum_replies`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `post_id` (`post_id`),
-  ADD KEY `user_id` (`user_id`);
-
---
--- Indexes for table `helpdesk_tickets`
---
-ALTER TABLE `helpdesk_tickets`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `user_id` (`user_id`);
-
---
--- Indexes for table `live_attendance`
---
-ALTER TABLE `live_attendance`
-  ADD PRIMARY KEY (`id`),
-  ADD UNIQUE KEY `unique_attendance` (`class_id`,`student_id`),
-  ADD KEY `student_id` (`student_id`);
-
---
--- Indexes for table `live_classes`
---
-ALTER TABLE `live_classes`
-  ADD PRIMARY KEY (`id`),
-  ADD UNIQUE KEY `room_id` (`room_id`);
-
---
--- Indexes for table `live_doubts`
---
-ALTER TABLE `live_doubts`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `class_id` (`class_id`),
-  ADD KEY `student_id` (`student_id`);
-
---
--- Indexes for table `live_doubt_replies`
---
-ALTER TABLE `live_doubt_replies`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `doubt_id` (`doubt_id`),
-  ADD KEY `user_id` (`user_id`);
-
---
--- Indexes for table `live_messages`
---
-ALTER TABLE `live_messages`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `class_id` (`class_id`),
-  ADD KEY `user_id` (`user_id`);
-
---
--- Indexes for table `messages`
---
-ALTER TABLE `messages`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `sender_id` (`sender_id`),
-  ADD KEY `receiver_id` (`receiver_id`);
-
---
--- Indexes for table `notices`
---
-ALTER TABLE `notices`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `fk_notices_batch` (`batch_id`);
-
---
--- Indexes for table `notifications`
---
-ALTER TABLE `notifications`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `user_id` (`user_id`);
-
---
--- Indexes for table `packages`
---
-ALTER TABLE `packages`
-  ADD PRIMARY KEY (`id`);
-
---
--- Indexes for table `payout_requests`
---
-ALTER TABLE `payout_requests`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `teacher_id` (`teacher_id`);
-
---
--- Indexes for table `recordings`
---
-ALTER TABLE `recordings`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `class_id` (`class_id`);
-
---
--- Indexes for table `results`
---
-ALTER TABLE `results`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `student_id` (`student_id`),
-  ADD KEY `exam_id` (`exam_id`);
-
---
--- Indexes for table `salary`
---
-ALTER TABLE `salary`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `teacher_id` (`teacher_id`);
-
---
--- Indexes for table `salary_requests`
---
-ALTER TABLE `salary_requests`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `teacher_id` (`teacher_id`);
-
---
--- Indexes for table `schedules`
---
-ALTER TABLE `schedules`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `teacher_id` (`teacher_id`),
-  ADD KEY `batch_id` (`batch_id`);
-
---
--- Indexes for table `students`
---
-ALTER TABLE `students`
-  ADD PRIMARY KEY (`id`),
-  ADD UNIQUE KEY `roll_number` (`roll_number`),
-  ADD KEY `user_id` (`user_id`);
-
---
--- Indexes for table `study_materials`
---
-ALTER TABLE `study_materials`
-  ADD PRIMARY KEY (`id`);
-
---
--- Indexes for table `subjects`
---
-ALTER TABLE `subjects`
-  ADD PRIMARY KEY (`id`),
-  ADD UNIQUE KEY `code` (`code`);
-
---
--- Indexes for table `submissions`
---
-ALTER TABLE `submissions`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `assignment_id` (`assignment_id`),
-  ADD KEY `student_id` (`student_id`);
-
---
--- Indexes for table `teachers`
---
-ALTER TABLE `teachers`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `user_id` (`user_id`);
-
---
--- Indexes for table `teacher_attendance`
---
-ALTER TABLE `teacher_attendance`
-  ADD PRIMARY KEY (`id`),
-  ADD UNIQUE KEY `unique_teacher_date` (`teacher_id`,`date`),
-  ADD KEY `marked_by` (`marked_by`);
-
---
--- Indexes for table `test_attempts`
---
-ALTER TABLE `test_attempts`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `student_id` (`student_id`),
-  ADD KEY `exam_id` (`exam_id`);
-
---
--- Indexes for table `test_questions`
---
-ALTER TABLE `test_questions`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `exam_id` (`exam_id`);
-
---
--- Indexes for table `transactions`
---
-ALTER TABLE `transactions`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `user_id` (`user_id`);
-
---
--- Indexes for table `users`
---
-ALTER TABLE `users`
-  ADD PRIMARY KEY (`id`),
-  ADD UNIQUE KEY `email` (`email`);
-
---
--- Indexes for table `webrtc_peers`
---
-ALTER TABLE `webrtc_peers`
-  ADD PRIMARY KEY (`id`),
-  ADD UNIQUE KEY `unique_peer` (`class_id`,`user_id`);
-
---
--- Indexes for table `webrtc_signals`
---
-ALTER TABLE `webrtc_signals`
-  ADD PRIMARY KEY (`id`);
-
---
--- AUTO_INCREMENT for dumped tables
---
-
---
--- AUTO_INCREMENT for table `admission_requests`
---
-ALTER TABLE `admission_requests`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
-
---
--- AUTO_INCREMENT for table `assignments`
---
-ALTER TABLE `assignments`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `attendance`
---
-ALTER TABLE `attendance`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
-
---
--- AUTO_INCREMENT for table `batches`
---
-ALTER TABLE `batches`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
-
---
--- AUTO_INCREMENT for table `batch_students`
---
-ALTER TABLE `batch_students`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
-
---
--- AUTO_INCREMENT for table `bookmarks`
---
-ALTER TABLE `bookmarks`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `complaints`
---
-ALTER TABLE `complaints`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `doubts`
---
-ALTER TABLE `doubts`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `exams`
---
-ALTER TABLE `exams`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `feedback`
---
-ALTER TABLE `feedback`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `fees`
---
-ALTER TABLE `fees`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `forum_posts`
---
-ALTER TABLE `forum_posts`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
-
---
--- AUTO_INCREMENT for table `forum_replies`
---
-ALTER TABLE `forum_replies`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `helpdesk_tickets`
---
-ALTER TABLE `helpdesk_tickets`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
-
---
--- AUTO_INCREMENT for table `live_attendance`
 --
-ALTER TABLE `live_attendance`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=12;
-
---
--- AUTO_INCREMENT for table `live_classes`
---
-ALTER TABLE `live_classes`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=16;
-
---
--- AUTO_INCREMENT for table `live_doubts`
---
-ALTER TABLE `live_doubts`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `live_doubt_replies`
---
-ALTER TABLE `live_doubt_replies`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `live_messages`
---
-ALTER TABLE `live_messages`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=8;
-
---
--- AUTO_INCREMENT for table `messages`
---
-ALTER TABLE `messages`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `notices`
---
-ALTER TABLE `notices`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
-
---
--- AUTO_INCREMENT for table `notifications`
---
-ALTER TABLE `notifications`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
-
---
--- AUTO_INCREMENT for table `packages`
---
-ALTER TABLE `packages`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `payout_requests`
---
-ALTER TABLE `payout_requests`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `recordings`
---
-ALTER TABLE `recordings`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=25;
-
---
--- AUTO_INCREMENT for table `results`
---
-ALTER TABLE `results`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `salary`
---
-ALTER TABLE `salary`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `salary_requests`
---
-ALTER TABLE `salary_requests`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `schedules`
---
-ALTER TABLE `schedules`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
-
---
--- AUTO_INCREMENT for table `students`
---
-ALTER TABLE `students`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
-
---
--- AUTO_INCREMENT for table `study_materials`
---
-ALTER TABLE `study_materials`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `subjects`
---
-ALTER TABLE `subjects`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=9;
-
---
--- AUTO_INCREMENT for table `submissions`
---
-ALTER TABLE `submissions`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `teachers`
---
-ALTER TABLE `teachers`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
-
---
--- AUTO_INCREMENT for table `teacher_attendance`
---
-ALTER TABLE `teacher_attendance`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `test_attempts`
---
-ALTER TABLE `test_attempts`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `test_questions`
---
-ALTER TABLE `test_questions`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `transactions`
---
-ALTER TABLE `transactions`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `users`
---
-ALTER TABLE `users`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
-
---
--- AUTO_INCREMENT for table `webrtc_peers`
---
-ALTER TABLE `webrtc_peers`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5677;
-
---
--- AUTO_INCREMENT for table `webrtc_signals`
---
-ALTER TABLE `webrtc_signals`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=719;
-
---
--- Constraints for dumped tables
---
-
---
--- Constraints for table `attendance`
---
-ALTER TABLE `attendance`
-  ADD CONSTRAINT `attendance_ibfk_1` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `batches`
---
-ALTER TABLE `batches`
-  ADD CONSTRAINT `batches_ibfk_1` FOREIGN KEY (`teacher_id`) REFERENCES `teachers` (`id`),
-  ADD CONSTRAINT `batches_ibfk_2` FOREIGN KEY (`subject_id`) REFERENCES `subjects` (`id`);
-
---
--- Constraints for table `batch_students`
---
-ALTER TABLE `batch_students`
-  ADD CONSTRAINT `batch_students_ibfk_1` FOREIGN KEY (`batch_id`) REFERENCES `batches` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `batch_students_ibfk_2` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE;
-
+-- Dumping data for table `webrtc_signals`
 --
--- Constraints for table `bookmarks`
---
-ALTER TABLE `bookmarks`
-  ADD CONSTRAINT `bookmarks_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `bookmarks_ibfk_2` FOREIGN KEY (`material_id`) REFERENCES `study_materials` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `complaints`
---
-ALTER TABLE `complaints`
-  ADD CONSTRAINT `complaints_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`);
-
---
--- Constraints for table `doubts`
---
-ALTER TABLE `doubts`
-  ADD CONSTRAINT `doubts_ibfk_1` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`),
-  ADD CONSTRAINT `doubts_ibfk_2` FOREIGN KEY (`teacher_id`) REFERENCES `teachers` (`id`) ON DELETE SET NULL;
-
---
--- Constraints for table `feedback`
---
-ALTER TABLE `feedback`
-  ADD CONSTRAINT `feedback_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`);
-
---
--- Constraints for table `fees`
---
-ALTER TABLE `fees`
-  ADD CONSTRAINT `fees_ibfk_1` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `forum_posts`
---
-ALTER TABLE `forum_posts`
-  ADD CONSTRAINT `forum_posts_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `forum_replies`
---
-ALTER TABLE `forum_replies`
-  ADD CONSTRAINT `forum_replies_ibfk_1` FOREIGN KEY (`post_id`) REFERENCES `forum_posts` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `forum_replies_ibfk_2` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `helpdesk_tickets`
---
-ALTER TABLE `helpdesk_tickets`
-  ADD CONSTRAINT `helpdesk_tickets_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `live_attendance`
---
-ALTER TABLE `live_attendance`
-  ADD CONSTRAINT `live_attendance_ibfk_1` FOREIGN KEY (`class_id`) REFERENCES `live_classes` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `live_attendance_ibfk_2` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `live_doubts`
---
-ALTER TABLE `live_doubts`
-  ADD CONSTRAINT `live_doubts_ibfk_1` FOREIGN KEY (`class_id`) REFERENCES `live_classes` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `live_doubts_ibfk_2` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `live_doubt_replies`
---
-ALTER TABLE `live_doubt_replies`
-  ADD CONSTRAINT `live_doubt_replies_ibfk_1` FOREIGN KEY (`doubt_id`) REFERENCES `live_doubts` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `live_doubt_replies_ibfk_2` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `live_messages`
---
-ALTER TABLE `live_messages`
-  ADD CONSTRAINT `live_messages_ibfk_1` FOREIGN KEY (`class_id`) REFERENCES `live_classes` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `live_messages_ibfk_2` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `messages`
---
-ALTER TABLE `messages`
-  ADD CONSTRAINT `messages_ibfk_1` FOREIGN KEY (`sender_id`) REFERENCES `users` (`id`),
-  ADD CONSTRAINT `messages_ibfk_2` FOREIGN KEY (`receiver_id`) REFERENCES `users` (`id`);
-
---
--- Constraints for table `notices`
---
-ALTER TABLE `notices`
-  ADD CONSTRAINT `fk_notices_batch` FOREIGN KEY (`batch_id`) REFERENCES `batches` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `notifications`
---
-ALTER TABLE `notifications`
-  ADD CONSTRAINT `notifications_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `payout_requests`
---
-ALTER TABLE `payout_requests`
-  ADD CONSTRAINT `payout_requests_ibfk_1` FOREIGN KEY (`teacher_id`) REFERENCES `teachers` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `recordings`
---
-ALTER TABLE `recordings`
-  ADD CONSTRAINT `recordings_ibfk_1` FOREIGN KEY (`class_id`) REFERENCES `live_classes` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `results`
---
-ALTER TABLE `results`
-  ADD CONSTRAINT `results_ibfk_1` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `results_ibfk_2` FOREIGN KEY (`exam_id`) REFERENCES `exams` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `salary`
---
-ALTER TABLE `salary`
-  ADD CONSTRAINT `salary_ibfk_1` FOREIGN KEY (`teacher_id`) REFERENCES `teachers` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `salary_requests`
---
-ALTER TABLE `salary_requests`
-  ADD CONSTRAINT `salary_requests_ibfk_1` FOREIGN KEY (`teacher_id`) REFERENCES `teachers` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `schedules`
---
-ALTER TABLE `schedules`
-  ADD CONSTRAINT `schedules_ibfk_1` FOREIGN KEY (`teacher_id`) REFERENCES `teachers` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `schedules_ibfk_2` FOREIGN KEY (`batch_id`) REFERENCES `batches` (`id`) ON DELETE SET NULL;
-
---
--- Constraints for table `students`
---
-ALTER TABLE `students`
-  ADD CONSTRAINT `students_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `submissions`
---
-ALTER TABLE `submissions`
-  ADD CONSTRAINT `submissions_ibfk_1` FOREIGN KEY (`assignment_id`) REFERENCES `assignments` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `submissions_ibfk_2` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `teachers`
---
-ALTER TABLE `teachers`
-  ADD CONSTRAINT `teachers_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `teacher_attendance`
---
-ALTER TABLE `teacher_attendance`
-  ADD CONSTRAINT `teacher_attendance_ibfk_1` FOREIGN KEY (`teacher_id`) REFERENCES `teachers` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `teacher_attendance_ibfk_2` FOREIGN KEY (`marked_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
-
---
--- Constraints for table `test_attempts`
---
-ALTER TABLE `test_attempts`
-  ADD CONSTRAINT `test_attempts_ibfk_1` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `test_attempts_ibfk_2` FOREIGN KEY (`exam_id`) REFERENCES `exams` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `test_questions`
---
-ALTER TABLE `test_questions`
-  ADD CONSTRAINT `test_questions_ibfk_1` FOREIGN KEY (`exam_id`) REFERENCES `exams` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `transactions`
---
-ALTER TABLE `transactions`
-  ADD CONSTRAINT `transactions_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`);
--- --------------------------------------------------------
-
---
--- Table structure for table `ai_settings`
---
-
-CREATE TABLE IF NOT EXISTS `ai_settings` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `setting_key` varchar(60) NOT NULL UNIQUE,
-  `setting_value` text DEFAULT NULL,
-  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `ai_chat_logs`
---
-
-CREATE TABLE IF NOT EXISTS `ai_chat_logs` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `user_id` int(11) DEFAULT NULL,
-  `user_role` varchar(20) DEFAULT 'guest',
-  `user_name` varchar(100) DEFAULT 'Guest',
-  `user_message` text DEFAULT NULL,
-  `bot_response` text DEFAULT NULL,
-  `provider` varchar(50) DEFAULT 'groq',
-  `model` varchar(100) DEFAULT NULL,
-  `status` enum('success','error') DEFAULT 'success',
-  `error_message` text DEFAULT NULL,
-  `latency_ms` int(11) DEFAULT 0,
-  `tokens_used` int(11) DEFAULT 0,
-  `ip_address` varchar(45) DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-COMMIT;
+LOCK TABLES `webrtc_signals` WRITE;
+/*!40000 ALTER TABLE `webrtc_signals` DISABLE KEYS */;
+/*!40000 ALTER TABLE `webrtc_signals` ENABLE KEYS */;
+UNLOCK TABLES;
+/*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
+/*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
+/*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
 /*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
+/*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
+
+-- Dump completed on 2026-12-15 22:48:07

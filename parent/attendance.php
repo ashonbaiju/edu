@@ -6,49 +6,35 @@ require_once '_parent_helper.php';
 $month = $_GET['month'] ?? date('Y-m');
 
 // Regular attendance
-$att = $conn->query("SELECT * FROM attendance WHERE student_id=$sid AND DATE_FORMAT(date,'%Y-%m')='$month' ORDER BY date DESC");
-$present = $conn->query("SELECT COUNT(*) as c FROM attendance WHERE student_id=$sid AND status='present'")->fetch_assoc()['c'];
-$absent  = $conn->query("SELECT COUNT(*) as c FROM attendance WHERE student_id=$sid AND status='absent'")->fetch_assoc()['c'];
-$late    = $conn->query("SELECT COUNT(*) as c FROM attendance WHERE student_id=$sid AND status='late'")->fetch_assoc()['c'];
+$att = $conn->query("SELECT *, att_date as date FROM attendance WHERE context_type='batch_daily' AND user_id=$sid AND DATE_FORMAT(att_date,'%Y-%m')='$month' ORDER BY att_date DESC");
+$present = $conn->query("SELECT COUNT(*) as c FROM attendance WHERE context_type='batch_daily' AND user_id=$sid AND status='present'")->fetch_assoc()['c'];
+$absent  = $conn->query("SELECT COUNT(*) as c FROM attendance WHERE context_type='batch_daily' AND user_id=$sid AND status='absent'")->fetch_assoc()['c'];
+$late    = $conn->query("SELECT COUNT(*) as c FROM attendance WHERE context_type='batch_daily' AND user_id=$sid AND status='late'")->fetch_assoc()['c'];
 $total   = $present + $absent + $late;
 $pct     = $total > 0 ? round(($present / $total) * 100) : 0;
 
 // Live class attendance
 $live_att = $conn->query("
     SELECT la.*, lc.title, lc.duration_minutes, lc.scheduled_at
-    FROM live_attendance la
-    JOIN live_classes lc ON la.class_id=lc.id
-    WHERE la.student_id=$sid
+    FROM attendance la
+    JOIN sessions lc ON la.context_id=lc.id AND lc.session_type='live_class'
+    WHERE la.context_type='live_class' AND la.user_id=$sid
     ORDER BY la.join_time DESC LIMIT 15
-");
-
-// Ensure exam_attendance table exists
-$conn->query("
-    CREATE TABLE IF NOT EXISTS `exam_attendance` (
-        `id` INT AUTO_INCREMENT PRIMARY KEY,
-        `exam_id` INT NOT NULL,
-        `student_id` INT NOT NULL,
-        `status` ENUM('present','absent') NOT NULL DEFAULT 'present',
-        `marked_by` INT NULL,
-        `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        UNIQUE KEY `uniq_exam_student` (`exam_id`, `student_id`)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
 ");
 
 // Exam attendance
 $exam_att = $conn->query("
-    SELECT DISTINCT e.id, e.title, e.exam_date, e.total_marks, sub.name AS subject_name,
-           ta.submitted_at, r.marks_obtained, exa.status AS manual_status
-    FROM exams e
-    LEFT JOIN subjects sub ON e.subject_id = sub.id
-    LEFT JOIN test_attempts ta ON ta.exam_id = e.id AND ta.student_id = $sid
-    LEFT JOIN results r ON r.exam_id = e.id AND r.student_id = $sid
-    LEFT JOIN exam_attendance exa ON exa.exam_id = e.id AND exa.student_id = $sid
-    WHERE e.batch_id IS NULL
-       OR e.batch_id IN (SELECT batch_id FROM batch_students WHERE student_id = $sid)
-       OR ta.id IS NOT NULL
+    SELECT DISTINCT e.id, e.title, e.exam_date, e.total_marks, sub.setting_value AS subject_name,
+           r.created_at AS submitted_at, r.marks_obtained, exa.status AS manual_status
+    FROM assessments e
+    LEFT JOIN app_settings sub ON e.subject_id = sub.id AND sub.setting_group = 'subject'
+    LEFT JOIN assessment_results r ON r.assessment_id = e.id AND r.student_id = $sid
+    LEFT JOIN attendance exa ON exa.context_type = 'exam' AND exa.context_id = e.id AND exa.user_id = $sid
+    WHERE e.assessment_type != 'aptitude'
+      AND (e.batch_id IS NULL
+       OR e.batch_id IN (SELECT batch_id FROM batch_enrollments WHERE student_id = $sid AND status = 'approved')
        OR r.id IS NOT NULL
-       OR exa.id IS NOT NULL
+       OR exa.id IS NOT NULL)
     ORDER BY COALESCE(e.exam_date, DATE(e.created_at)) DESC, e.id DESC
     LIMIT 15
 ");

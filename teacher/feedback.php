@@ -2,20 +2,19 @@
 require_once '../includes/header.php';
 requireRole('teacher');
 
-$uid = $_SESSION['user_id'];
-$tid = $conn->query("SELECT id FROM teachers WHERE user_id=$uid")->fetch_assoc()['id'];
+$uid = (int)$_SESSION['user_id'];
 $msg = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'submit') {
     $rating  = (int)$_POST['rating'];
     $comment = trim($_POST['comment']);
-    $stmt = $conn->prepare("INSERT INTO feedback (user_id, rating, comment) VALUES (?,?,?)");
+    $stmt = $conn->prepare("INSERT INTO support_tickets (entry_type, user_id, target_type, rating, body) VALUES ('feedback',?,'platform',?,?)");
     $stmt->bind_param('iis', $uid, $rating, $comment);
     $stmt->execute();
     $msg = '<div class="alert alert-success">Thank you for your feedback!</div>';
 }
 
-$history = $conn->query("SELECT * FROM feedback WHERE user_id=$uid ORDER BY created_at DESC");
+$history = $conn->query("SELECT *, body AS comment FROM support_tickets WHERE entry_type='feedback' AND user_id=$uid ORDER BY created_at DESC");
 ?>
 <div class="page-header">
     <div><h1>Platform Feedback</h1><p>Share your experience to help us improve the system</p></div>

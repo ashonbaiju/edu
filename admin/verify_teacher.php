@@ -71,10 +71,10 @@ $tid = (int)($_GET['id'] ?? 0);
 if (!$tid) {
     require_once '../includes/header.php';
     $allTeachers = $conn->query("
-        SELECT t.id, u.name, u.email, t.qualification, t.verification_status, t.aadhar_file, t.certificate_file, t.aadhar_status, t.certificate_status, t.ocr_analysis
-        FROM teachers t
-        JOIN users u ON t.user_id = u.id
-        ORDER BY (t.verification_status = 'submitted') DESC, (t.verification_status != 'verified') DESC, t.id DESC
+        SELECT id, name, email, qualification, verification_status, aadhar_file, certificate_file, aadhar_status, certificate_status, ocr_analysis
+        FROM users
+        WHERE role = 'teacher'
+        ORDER BY (verification_status = 'submitted') DESC, (verification_status != 'verified') DESC, id DESC
     ");
     ?>
     <div class="page-header">
@@ -157,10 +157,9 @@ if (!$tid) {
 }
 
 $teacherPre = $conn->query("
-    SELECT t.*, u.name, u.email, u.status
-    FROM teachers t
-    JOIN users u ON t.user_id = u.id
-    WHERE t.id = $tid
+    SELECT *, id AS user_id
+    FROM users
+    WHERE id = $tid AND role = 'teacher'
 ")->fetch_assoc();
 
 if (!$teacherPre) {
@@ -190,7 +189,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
     }
 
     $escaped = $conn->real_escape_string(json_encode($existing, JSON_UNESCAPED_UNICODE));
-    $ok = $conn->query("UPDATE teachers SET ocr_analysis='$escaped' WHERE id=$tid");
+    $ok = $conn->query("UPDATE users SET ocr_analysis='$escaped' WHERE id=$tid");
     echo json_encode(['success' => (bool)$ok]);
     exit;
 }
@@ -198,10 +197,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
 $msg = '';
 
 $teacherPre = $conn->query("
-    SELECT t.*, u.name, u.email, u.status 
-    FROM teachers t 
-    JOIN users u ON t.user_id = u.id 
-    WHERE t.id = $tid
+    SELECT *, id AS user_id
+    FROM users
+    WHERE id = $tid AND role = 'teacher'
 ")->fetch_assoc();
 
 if (!$teacherPre) {
@@ -215,10 +213,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $doc = $_POST['doc'] ?? '';
         $docStatus = ($_POST['doc_status'] ?? '') === 'rejected' ? 'rejected' : 'verified';
         if ($doc === 'aadhaar') {
-            $conn->query("UPDATE teachers SET aadhar_status='$docStatus' WHERE id=$tid");
+            $conn->query("UPDATE users SET aadhar_status='$docStatus' WHERE id=$tid");
             $msg = '<div class="alert alert-' . ($docStatus === 'verified' ? 'success' : 'warning') . '">Aadhaar document marked as <strong>' . ucfirst($docStatus) . '</strong>. Click <strong>Verify Teacher</strong> when ready to mark the teacher Verified.</div>';
         } elseif ($doc === 'certificate') {
-            $conn->query("UPDATE teachers SET certificate_status='$docStatus' WHERE id=$tid");
+            $conn->query("UPDATE users SET certificate_status='$docStatus' WHERE id=$tid");
             $msg = '<div class="alert alert-' . ($docStatus === 'verified' ? 'success' : 'warning') . '">Educational Certificate marked as <strong>' . ucfirst($docStatus) . '</strong>. Click <strong>Verify Teacher</strong> when ready to mark the teacher Verified.</div>';
         }
     } elseif ($action === 'verify') {
@@ -230,26 +228,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 . implode(' ', array_map('htmlspecialchars', $preGate['issues']))
                 . '). Run OCR Verification below or tick Manual Admin Override if physically verified.</div>';
         } else {
-            $conn->query("UPDATE teachers SET verification_status='verified', approval_status='approved' WHERE id=$tid");
-            $conn->query("UPDATE users SET status='active' WHERE id=(SELECT user_id FROM teachers WHERE id=$tid)");
+            $conn->query("UPDATE users SET verification_status='verified', approval_status='approved', status='active' WHERE id=$tid");
             $msg = '<div class="alert alert-success">Teacher has been verified! Status is now <strong>Verified</strong>.</div>';
         }
     } elseif ($action === 'reject') {
-        $conn->query("UPDATE teachers SET verification_status='rejected' WHERE id=$tid");
+        $conn->query("UPDATE users SET verification_status='rejected' WHERE id=$tid");
         $msg = '<div class="alert alert-danger">Teacher verification rejected. Status remains <strong>Not Verified</strong> until re-submitted and verified.</div>';
     } elseif ($action === 'unverify') {
         $hasAnyDoc = !empty($teacherPre['aadhar_file']) || !empty($teacherPre['certificate_file']);
         $fallbackStatus = $hasAnyDoc ? 'submitted' : 'pending_submission';
-        $conn->query("UPDATE teachers SET verification_status='$fallbackStatus' WHERE id=$tid");
+        $conn->query("UPDATE users SET verification_status='$fallbackStatus' WHERE id=$tid");
         $msg = '<div class="alert alert-info">Teacher verification status set back to <strong>Not Verified</strong>.</div>';
     }
 }
 
 $teacher = $conn->query("
-    SELECT t.*, u.name, u.email, u.status
-    FROM teachers t
-    JOIN users u ON t.user_id = u.id
-    WHERE t.id = $tid
+    SELECT *, id AS user_id
+    FROM users
+    WHERE id = $tid AND role = 'teacher'
 ")->fetch_assoc();
 
 if (!$teacher) {

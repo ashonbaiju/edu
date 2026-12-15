@@ -6,7 +6,7 @@
 require_once __DIR__ . '/includes/header.php';
 requireLogin();
 
-$uid  = $_SESSION['user_id'];
+$uid  = (int)$_SESSION['user_id'];
 $role = $_SESSION['role'];
 $filter_class = (int)($_GET['class_id'] ?? 0);
 
@@ -14,82 +14,80 @@ if ($role === 'student' && !empty($studentFeeStatus['is_restricted'])) {
     renderStudentFeeLockedPageAndExit($studentFeeStatus, 'Recorded Classes');
 }
 
+$whereParts = [
+    "lc.session_type = 'live_class'",
+    "((lc.recordings_json IS NOT NULL AND lc.recordings_json != '' AND lc.recordings_json != '[]') OR (lc.recording_url IS NOT NULL AND lc.recording_url != ''))"
+];
 if ($role === 'teacher') {
-    $tid = $conn->query("SELECT id FROM teachers WHERE user_id=$uid")->fetch_assoc()['id'] ?? 0;
-    $sql = "
-        SELECT r.*, lc.title as class_title, lc.status as class_status,
-               lc.start_time, lc.end_time, b.name as batch_name,
-               u.name as teacher_name
-        FROM recordings r
-        JOIN live_classes lc ON r.class_id=lc.id
-        LEFT JOIN batches b ON lc.batch_id=b.id
-        LEFT JOIN teachers t ON lc.teacher_id=t.id
-        LEFT JOIN users u ON t.user_id=u.id
-        WHERE lc.teacher_id=$tid
-        " . ($filter_class ? " AND r.class_id=$filter_class" : "") . "
-        ORDER BY lc.id DESC, r.id ASC
-    ";
+    $whereParts[] = "lc.teacher_id = $uid";
 } elseif ($role === 'student') {
-    $sid = $conn->query("SELECT id FROM students WHERE user_id=$uid")->fetch_assoc()['id'] ?? 0;
-    $sql = "
-        SELECT r.*, lc.title as class_title, lc.status as class_status,
-               lc.start_time, lc.end_time, b.name as batch_name,
-               u.name as teacher_name
-        FROM recordings r
-        JOIN live_classes lc ON r.class_id=lc.id
-        LEFT JOIN batches b ON lc.batch_id=b.id
-        LEFT JOIN teachers t ON lc.teacher_id=t.id
-        LEFT JOIN users u ON t.user_id=u.id
-        WHERE (b.id IN (SELECT batch_id FROM batch_students WHERE student_id=$sid)
-               OR lc.batch_id = 0
-               OR lc.batch_id IS NULL)
-        " . ($filter_class ? " AND r.class_id=$filter_class" : "") . "
-        ORDER BY lc.id DESC, r.id ASC
-    ";
-} else {
-    // Admin: all recordings
-    $sql = "
-        SELECT r.*, lc.title as class_title, lc.status as class_status,
-               lc.start_time, lc.end_time, b.name as batch_name,
-               u.name as teacher_name
-        FROM recordings r
-        JOIN live_classes lc ON r.class_id=lc.id
-        LEFT JOIN batches b ON lc.batch_id=b.id
-        LEFT JOIN teachers t ON lc.teacher_id=t.id
-        LEFT JOIN users u ON t.user_id=u.id
-        " . ($filter_class ? "WHERE r.class_id=$filter_class" : "") . "
-        ORDER BY lc.id DESC, r.id ASC
-    ";
+    $whereParts[] = "(b.id IN (SELECT batch_id FROM batch_enrollments WHERE student_id=$uid AND status='approved') OR lc.batch_id = 0 OR lc.batch_id IS NULL)";
 }
+if ($filter_class) {
+    $whereParts[] = "lc.id = $filter_class";
+}
+
+$sql = "
+    SELECT lc.id AS class_id, lc.title AS class_title, lc.status AS class_status,
+           lc.start_time, lc.end_time, lc.recording_url, lc.recordings_json, lc.created_at,
+           b.name AS batch_name, u.name AS teacher_name
+    FROM sessions lc
+    LEFT JOIN batches b ON lc.batch_id = b.id
+    LEFT JOIN users u ON lc.teacher_id = u.id
+    WHERE " . implode(' AND ', $whereParts) . "
+    ORDER BY lc.id DESC
+";
 $recordings = $conn->query($sql);
 
 $classes = [];
 if ($recordings && $recordings->num_rows > 0) {
     while ($row = $recordings->fetch_assoc()) {
         $cid = (int)$row['class_id'];
-        if (!isset($classes[$cid])) {
-            $classes[$cid] = [
-                'class_id'     => $cid,
-                'class_title'  => $row['class_title'] ?? 'Live Class',
-                'class_status' => $row['class_status'] ?? 'ended',
-                'start_time'   => $row['start_time'],
-                'end_time'     => $row['end_time'],
-                'batch_name'   => $row['batch_name'] ?? 'General',
-                'teacher_name' => $row['teacher_name'] ?? 'Teacher',
-                'created_at'   => $row['created_at'],
-                'total_size'   => 0,
-                'parts'        => []
+        $parts = [];
+        if (!empty($row['recordings_json'])) {
+            $decoded = json_decode($row['recordings_json'], true);
+            if (is_array($decoded)) {
+                foreach ($decoded as $idx => $p) {
+                    if (empty($p['file_path'])) continue;
+                    $fsize = (int)($p['file_size'] ?? 0);
+                    $parts[] = [
+                        'id'         => (int)($p['id'] ?? ($idx + 1)),
+                        'file_path'  => $p['file_path'],
+                        'url'        => BASE_URL . $p['file_path'],
+                        'size'       => $fsize,
+                        'size_mb'    => $fsize > 0 ? (round($fsize / 1024 / 1024, 1) . ' MB') : '0 MB',
+                        'created_at' => $p['created_at'] ?? $row['created_at']
+                    ];
+                }
+            }
+        }
+        if (empty($parts) && !empty($row['recording_url'])) {
+            $fpath = $row['recording_url'];
+            $abs = __DIR__ . '/' . ltrim($fpath, '/');
+            $fsize = file_exists($abs) ? (int)filesize($abs) : 0;
+            $parts[] = [
+                'id'         => 1,
+                'file_path'  => $fpath,
+                'url'        => BASE_URL . $fpath,
+                'size'       => $fsize,
+                'size_mb'    => $fsize > 0 ? (round($fsize / 1024 / 1024, 1) . ' MB') : '0 MB',
+                'created_at' => $row['created_at']
             ];
         }
-        $fsize = (int)($row['file_size'] ?? 0);
-        $classes[$cid]['total_size'] += $fsize;
-        $classes[$cid]['parts'][] = [
-            'id'        => (int)$row['id'],
-            'file_path' => $row['file_path'],
-            'url'       => BASE_URL . $row['file_path'],
-            'size'      => $fsize,
-            'size_mb'   => $fsize > 0 ? (round($fsize / 1024 / 1024, 1) . ' MB') : '0 MB',
-            'created_at'=> $row['created_at']
+        if (empty($parts)) continue;
+        $totalSize = 0;
+        foreach ($parts as $pt) { $totalSize += $pt['size']; }
+        $classes[$cid] = [
+            'class_id'     => $cid,
+            'class_title'  => $row['class_title'] ?? 'Live Class',
+            'class_status' => $row['class_status'] ?? 'ended',
+            'start_time'   => $row['start_time'],
+            'end_time'     => $row['end_time'],
+            'batch_name'   => $row['batch_name'] ?? 'General',
+            'teacher_name' => $row['teacher_name'] ?? 'Teacher',
+            'created_at'   => $row['created_at'],
+            'total_size'   => $totalSize,
+            'parts'        => $parts
         ];
     }
 }

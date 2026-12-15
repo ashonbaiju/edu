@@ -49,9 +49,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $ins_p->execute();
                         $parent_uid = $conn->insert_id;
 
-                        // 4. Get Student ID (from students table)
-                        $st_res = $conn->query("SELECT id FROM students WHERE user_id = {$student_user['id']}");
-                        $student_id = $st_res->fetch_assoc()['id'] ?? 0;
+                        // 4. Student ID is users.id directly
+                        $student_id = (int)$student_user['id'];
 
                         if ($student_id) {
                             // 5. Link Parent and Student

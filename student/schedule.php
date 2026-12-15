@@ -1,8 +1,8 @@
 <?php
 require_once '../includes/header.php';
 requireRole('student');
-$uid     = $_SESSION['user_id'];
-$student = $conn->query("SELECT s.id FROM students s WHERE s.user_id=$uid")->fetch_assoc();
+$uid     = (int)$_SESSION['user_id'];
+$student = $conn->query("SELECT id FROM users WHERE id=$uid AND role='student'")->fetch_assoc();
 
 if (!$student) {
     echo "<div class='alert alert-danger'>Student profile not found.</div>";
@@ -28,8 +28,8 @@ if (isset($_GET['msg'])) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'request_enrollment') {
     $bid = (int)($_POST['batch_id'] ?? 0);
     if ($bid > 0) {
-        $enrolled  = $conn->query("SELECT id FROM batch_students WHERE batch_id=$bid AND student_id=$sid")->num_rows;
-        $requested = $conn->query("SELECT id FROM admission_requests WHERE batch_id=$bid AND student_id=$sid AND status='pending'")->num_rows;
+        $enrolled  = $conn->query("SELECT id FROM batch_enrollments WHERE batch_id=$bid AND student_id=$sid AND status='approved'")->num_rows;
+        $requested = $conn->query("SELECT id FROM batch_enrollments WHERE batch_id=$bid AND student_id=$sid AND status='pending'")->num_rows;
         if ($enrolled) {
             header("Location: schedule.php?tab=browse&msg=enrolled");
             exit;
@@ -37,7 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reque
             header("Location: schedule.php?tab=browse&msg=pending");
             exit;
         } else {
-            $stmt = $conn->prepare("INSERT INTO admission_requests (student_id, batch_id) VALUES (?,?)");
+            $stmt = $conn->prepare("INSERT INTO batch_enrollments (student_id, batch_id, status) VALUES (?,?,'pending')");
             if ($stmt) {
                 $stmt->bind_param('ii', $sid, $bid);
                 if ($stmt->execute()) {
@@ -53,15 +53,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reque
 
 // Get schedule from teacher schedules for enrolled batches
 $schedule = $conn->query("
-    SELECT sch.*, b.name as batch_name, sub.name as subject_name, u.name as teacher_name
-    FROM schedules sch
+    SELECT sch.*, COALESCE(sch.slot_start, TIME(sch.start_time)) as start_time, COALESCE(sch.slot_end, TIME(sch.end_time)) as end_time,
+           sch.remarks as notes, b.name as batch_name, sub.setting_value as subject_name, u.name as teacher_name
+    FROM sessions sch
     JOIN batches b ON sch.batch_id=b.id
-    JOIN batch_students bs ON bs.batch_id=b.id
-    LEFT JOIN subjects sub ON b.subject_id=sub.id
-    LEFT JOIN teachers t ON b.teacher_id=t.id
-    LEFT JOIN users u ON t.user_id=u.id
-    WHERE bs.student_id=$sid
-    ORDER BY FIELD(sch.day_of_week,'Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'), sch.start_time
+    JOIN batch_enrollments bs ON bs.batch_id=b.id AND bs.status='approved'
+    LEFT JOIN app_settings sub ON b.subject_id=sub.id AND sub.setting_group='subject'
+    LEFT JOIN users u ON b.teacher_id=u.id
+    WHERE sch.session_type='weekly_schedule' AND bs.student_id=$sid
+    ORDER BY FIELD(sch.day_of_week,'Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'), start_time
 ");
 
 $days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
@@ -73,27 +73,25 @@ if ($schedule) {
 // Also get upcoming live classes
 $live = $conn->query("
     SELECT lc.*, b.name as batch_name, u.name as teacher_name
-    FROM live_classes lc
+    FROM sessions lc
     JOIN batches b ON lc.batch_id=b.id
-    JOIN batch_students bs ON bs.batch_id=b.id
-    LEFT JOIN teachers t ON lc.teacher_id=t.id
-    LEFT JOIN users u ON t.user_id=u.id
-    WHERE bs.student_id=$sid AND lc.status IN ('scheduled','live')
+    JOIN batch_enrollments bs ON bs.batch_id=b.id AND bs.status='approved'
+    LEFT JOIN users u ON lc.teacher_id=u.id
+    WHERE lc.session_type='live_class' AND bs.student_id=$sid AND lc.status IN ('scheduled','live')
     ORDER BY lc.scheduled_at ASC
     LIMIT 10
 ");
 
 // Browse Batches query
 $all_batches = $conn->query("
-    SELECT b.*, sub.name as subject_name, u.name as teacher_name,
-           (SELECT COUNT(*) FROM batch_students bs WHERE bs.batch_id=b.id) as enrolled,
-           (SELECT id FROM batch_students WHERE batch_id=b.id AND student_id=$sid) as is_enrolled,
-           (SELECT id FROM admission_requests WHERE batch_id=b.id AND student_id=$sid AND status='pending') as has_request
+    SELECT b.*, sub.setting_value as subject_name, u.name as teacher_name,
+           (SELECT COUNT(*) FROM batch_enrollments bs WHERE bs.batch_id=b.id AND bs.status='approved') as enrolled,
+           (SELECT id FROM batch_enrollments WHERE batch_id=b.id AND student_id=$sid AND status='approved' LIMIT 1) as is_enrolled,
+           (SELECT id FROM batch_enrollments WHERE batch_id=b.id AND student_id=$sid AND status='pending' LIMIT 1) as has_request
     FROM batches b
-    LEFT JOIN subjects sub ON b.subject_id=sub.id
-    LEFT JOIN teachers t ON b.teacher_id=t.id
-    LEFT JOIN users u ON t.user_id=u.id
-    WHERE b.status='active'
+    LEFT JOIN app_settings sub ON b.subject_id=sub.id AND sub.setting_group='subject'
+    LEFT JOIN users u ON b.teacher_id=u.id
+    WHERE b.batch_type='online_batch' AND b.status='active'
     ORDER BY b.id DESC
 ");
 ?>

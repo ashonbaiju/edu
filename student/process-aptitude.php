@@ -3,16 +3,15 @@ require_once '../includes/auth.php';
 require_once '../config/db.php';
 requireRole('student');
 require_once '../includes/ensure_aptitude_tables.php';
-ensureAptitudeTables($conn);
+$aptExamId = (int)ensureAptitudeTables($conn);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !isset($_POST['answer'])) {
     header("Location: dashboard.php");
     exit;
 }
 
-$uid = $_SESSION['user_id'];
-$student = $conn->query("SELECT s.id FROM students s WHERE s.user_id=$uid")->fetch_assoc();
-$sid = $student['id'];
+$uid = (int)$_SESSION['user_id'];
+$sid = $uid;
 
 $answers = $_POST['answer']; // Array of question_id => selected_option
 $scores = [
@@ -26,24 +25,27 @@ $scores = [
 $total_score = 0;
 $detailed_data = [];
 
-// Prepare query for correct answers
-$ids = implode(',', array_keys($answers));
-$questions_q = $conn->query("SELECT id, correct_answer, category FROM aptitude_questions WHERE id IN ($ids)");
-
+// Load aptitude questions from assessments.questions_json
+$aptRow = $conn->query("SELECT questions_json FROM assessments WHERE id=$aptExamId LIMIT 1")->fetch_assoc();
+$allAptQs = $aptRow ? (json_decode((string)($aptRow['questions_json'] ?? '[]'), true) ?: []) : [];
 $correct_info = [];
-while ($q = $questions_q->fetch_assoc()) {
-    $correct_info[$q['id']] = $q;
+foreach ($allAptQs as $q) {
+    $correct_info[(int)($q['id'] ?? 0)] = $q;
 }
 
 foreach ($answers as $q_id => $ans) {
-    $is_correct = ($ans === $correct_info[$q_id]['correct_answer']) ? 1 : 0;
+    $qidInt = (int)$q_id;
+    if (!isset($correct_info[$qidInt])) continue;
+    $is_correct = ($ans === ($correct_info[$qidInt]['correct_answer'] ?? '')) ? 1 : 0;
     if ($is_correct) {
-        $category = $correct_info[$q_id]['category'];
-        $scores[$category]++;
+        $category = $correct_info[$qidInt]['category'] ?? 'logical';
+        if (isset($scores[$category])) {
+            $scores[$category]++;
+        }
         $total_score++;
     }
     $detailed_data[] = [
-        'q_id' => $q_id,
+        'q_id' => $qidInt,
         'ans' => $ans,
         'correct' => $is_correct
     ];
@@ -63,31 +65,31 @@ $path_map = [
 ];
 $learning_path = $path_map[$interest_area];
 
-// Save Result
-$stmt = $conn->prepare("INSERT INTO aptitude_results (student_id, total_score, logical_score, quant_score, verbal_score, gk_score, analytical_score, problem_solving_score, interest_area, learning_path) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-$stmt->bind_param('iiiiiiisss', 
-    $sid, 
-    $total_score, 
-    $scores['logical'], 
-    $scores['quant'], 
-    $scores['verbal'], 
-    $scores['gk'], 
-    $scores['analytical'], 
-    $scores['problem_solving'], 
-    $interest_area, 
+$answersJson = json_encode($answers);
+$catScoresJson = json_encode([
+    'logical'         => $scores['logical'],
+    'quant'           => $scores['quant'],
+    'verbal'          => $scores['verbal'],
+    'gk'              => $scores['gk'],
+    'analytical'      => $scores['analytical'],
+    'problem_solving' => $scores['problem_solving'],
+    'detailed'        => $detailed_data,
+]);
+
+// Save Result in assessment_results
+$stmt = $conn->prepare("INSERT INTO assessment_results (assessment_id, student_id, answers_json, marks_obtained, total_marks, is_evaluated, is_published, category_scores_json, interest_area, learning_path) VALUES (?, ?, ?, ?, 30, 1, 1, ?, ?, ?)");
+$stmt->bind_param('iisdsss',
+    $aptExamId,
+    $sid,
+    $answersJson,
+    $total_score,
+    $catScoresJson,
+    $interest_area,
     $learning_path
 );
 
 if ($stmt->execute()) {
     $result_id = $stmt->insert_id;
-    
-    // Save detailed answers
-    $ans_stmt = $conn->prepare("INSERT INTO aptitude_answers (result_id, question_id, selected_answer, is_correct) VALUES (?, ?, ?, ?)");
-    foreach ($detailed_data as $data) {
-        $ans_stmt->bind_param('iisi', $result_id, $data['q_id'], $data['ans'], $data['correct']);
-        $ans_stmt->execute();
-    }
-    
     header("Location: aptitude-results.php?id=" . $result_id);
     exit;
 } else {

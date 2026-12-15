@@ -7,8 +7,7 @@ require_once '../includes/auth.php';
 require_once '../config/db.php';
 requireRole('teacher');
 
-$teacher = $conn->query("SELECT t.id FROM teachers t WHERE t.user_id={$_SESSION['user_id']}")->fetch_assoc();
-$tid = $teacher['id'];
+$tid = (int)$_SESSION['user_id'];
 $msg = '';
 
 // 1. Handle actions BEFORE including header.php (which starts HTML output)
@@ -16,12 +15,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
     if ($action === 'create') {
-        $title     = $conn->real_escape_string($_POST['title']);
+        $title     = trim((string)($_POST['title'] ?? ''));
         $batch_id  = (int)$_POST['batch_id'];
         $scheduled = $_POST['scheduled_at'];
         $duration  = (int)($_POST['duration_minutes'] ?? 60);
         $room_id   = 'room-' . uniqid();
-        $stmt = $conn->prepare("INSERT INTO live_classes (title,batch_id,teacher_id,room_id,scheduled_at,duration_minutes) VALUES (?,?,?,?,?,?)");
+        $stmt = $conn->prepare("INSERT INTO sessions (session_type,title,batch_id,teacher_id,room_id,scheduled_at,duration_minutes) VALUES ('live_class',?,?,?,?,?,?)");
         $stmt->bind_param('siissi', $title, $batch_id, $tid, $room_id, $scheduled, $duration);
         if ($stmt->execute()) {
             $newClassId = (int)$conn->insert_id;
@@ -33,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'start') {
         $lcid = (int)$_POST['class_id'];
         $nowIst = date('Y-m-d H:i:s');
-        $conn->query("UPDATE live_classes SET status='live', start_time=IFNULL(start_time,'$nowIst') WHERE id=$lcid AND teacher_id=$tid");
+        $conn->query("UPDATE sessions SET status='live', start_time=IFNULL(start_time,'$nowIst') WHERE id=$lcid AND session_type='live_class' AND teacher_id=$tid");
         require_once __DIR__ . '/../includes/notification_helper.php';
         notifyLiveClassEvent($conn, $lcid, 'live');
         header("Location: " . BASE_URL . "live_class_room.php?class_id=$lcid");
@@ -41,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     } elseif ($action === 'delete') {
         $lcid = (int)$_POST['class_id'];
-        $conn->query("DELETE FROM live_classes WHERE id=$lcid AND teacher_id=$tid AND status='scheduled'");
+        $conn->query("DELETE FROM sessions WHERE id=$lcid AND session_type='live_class' AND teacher_id=$tid AND status='scheduled'");
         $msg = '<div class="alert alert-success">Class removed.</div>';
     }
 }
@@ -49,14 +48,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // 2. Now include header (which outputs HTML)
 require_once '../includes/header.php';
 
-$batches = $conn->query("SELECT * FROM batches WHERE teacher_id=$tid AND status='active'");
+$batches = $conn->query("SELECT * FROM batches WHERE teacher_id=$tid AND batch_type='online_batch' AND status='active'");
 $classes = $conn->query("
     SELECT lc.*, b.name as batch_name,
-           (SELECT COUNT(*) FROM live_attendance WHERE class_id=lc.id) as attendees,
-           (SELECT COUNT(*) FROM recordings WHERE class_id=lc.id) as has_rec
-    FROM live_classes lc
+           (SELECT COUNT(*) FROM attendance WHERE context_type='live_class' AND context_id=lc.id) as attendees,
+           IF((lc.recordings_json IS NOT NULL AND lc.recordings_json != '' AND lc.recordings_json != '[]') OR (lc.recording_url IS NOT NULL AND lc.recording_url != ''), 1, 0) as has_rec
+    FROM sessions lc
     LEFT JOIN batches b ON lc.batch_id=b.id
-    WHERE lc.teacher_id=$tid
+    WHERE lc.session_type='live_class' AND lc.teacher_id=$tid
     ORDER BY lc.scheduled_at DESC
     LIMIT 30
 ");
@@ -159,8 +158,8 @@ $view_id = (int)($_GET['view_attendance'] ?? 0);
 if ($view_id) {
     $lc_info = $conn->query("
         SELECT title, batch_id, duration_minutes 
-        FROM live_classes 
-        WHERE id=$view_id AND teacher_id=$tid
+        FROM sessions 
+        WHERE id=$view_id AND session_type='live_class' AND teacher_id=$tid
     ")->fetch_assoc();
     
     if ($lc_info) {
@@ -174,7 +173,7 @@ if ($view_id) {
             // Fetch expected students in the batch and match against their optional room attendance
             $attn_res = $conn->query("
                 SELECT 
-                    s.id as student_id,
+                    u.id as student_id,
                     u.name as student_name,
                     la.join_time,
                     la.leave_time,
@@ -182,11 +181,10 @@ if ($view_id) {
                     la.percentage,
                     la.attention_score,
                     la.attention_state
-                FROM batch_students bs
-                JOIN students s ON bs.student_id = s.id
-                JOIN users u ON s.user_id = u.id
-                LEFT JOIN live_attendance la ON la.student_id = s.id AND la.class_id = $view_id
-                WHERE bs.batch_id = $batch_id
+                FROM batch_enrollments bs
+                JOIN users u ON bs.student_id = u.id
+                LEFT JOIN attendance la ON la.user_id = u.id AND la.context_type = 'live_class' AND la.context_id = $view_id
+                WHERE bs.batch_id = $batch_id AND bs.status = 'approved'
                 ORDER BY la.join_time DESC, u.name ASC
             ");
             while ($row = $attn_res->fetch_assoc()) {
@@ -205,7 +203,7 @@ if ($view_id) {
             // General class: only shows present students
             $attn_res = $conn->query("
                 SELECT 
-                    s.id as student_id,
+                    u.id as student_id,
                     u.name as student_name,
                     la.join_time,
                     la.leave_time,
@@ -213,10 +211,9 @@ if ($view_id) {
                     la.percentage,
                     la.attention_score,
                     la.attention_state
-                FROM live_attendance la
-                JOIN students s ON la.student_id = s.id
-                JOIN users u ON s.user_id = u.id
-                WHERE la.class_id = $view_id
+                FROM attendance la
+                JOIN users u ON la.user_id = u.id
+                WHERE la.context_type = 'live_class' AND la.context_id = $view_id
                 ORDER BY u.name ASC
             ");
             while ($row = $attn_res->fetch_assoc()) {

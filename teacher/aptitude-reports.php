@@ -8,52 +8,27 @@ if ($role !== 'teacher' && $role !== 'admin') {
 
 $tid = 0;
 if ($role === 'teacher') {
-    $t_row = $conn->query("SELECT id FROM teachers WHERE user_id={$_SESSION['user_id']}")->fetch_assoc();
-    $tid = (int)($t_row['id'] ?? 0);
+    $tid = (int)$_SESSION['user_id'];
 }
 
 $tab = $_GET['tab'] ?? 'aptitude';
 $search = isset($_GET['search']) ? $conn->real_escape_string($_GET['search']) : '';
 $batch_filter = isset($_GET['batch_id']) ? (int)$_GET['batch_id'] : 0;
 
-// Ensure ai_predictions and aptitude_results tables exist
-$conn->query("
-    CREATE TABLE IF NOT EXISTS `aptitude_results` (
-        `id` INT AUTO_INCREMENT PRIMARY KEY,
-        `student_id` INT NOT NULL,
-        `total_score` INT NOT NULL DEFAULT 0,
-        `interest_prediction` VARCHAR(255) DEFAULT NULL,
-        `scores` TEXT DEFAULT NULL,
-        `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-");
-$conn->query("
-    CREATE TABLE IF NOT EXISTS `ai_predictions` (
-        `id` INT AUTO_INCREMENT PRIMARY KEY,
-        `student_id` INT NOT NULL,
-        `prediction_type` VARCHAR(50) NOT NULL DEFAULT 'performance',
-        `predicted_value` VARCHAR(100) NOT NULL,
-        `confidence_score` DECIMAL(5,2) NOT NULL DEFAULT 0,
-        `factors` TEXT NULL,
-        `generated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        KEY `idx_student_type` (`student_id`, `prediction_type`)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-");
-
 // Batches dropdown (teacher sees only their own active batches)
-$batch_where = $role === 'teacher' ? "WHERE teacher_id=$tid AND status='active'" : "WHERE status='active'";
+$batch_where = $role === 'teacher' ? "WHERE teacher_id=$tid AND batch_type='online_batch' AND status='active'" : "WHERE batch_type='online_batch' AND status='active'";
 $batches = $conn->query("SELECT id, name FROM batches $batch_where ORDER BY name");
 
+$aiList = [];
 if ($tab === 'ai') {
     require_once '../includes/ml_predictor.php';
     // Auto-generate or upgrade stale AI predictions for students in teacher's batches
     $missing_sql = "
-        SELECT DISTINCT s.id
-        FROM students s
-        JOIN batch_students bs ON s.id = bs.student_id
+        SELECT DISTINCT u.id
+        FROM users u
+        JOIN batch_enrollments bs ON u.id = bs.student_id AND bs.status = 'approved'
         JOIN batches b ON bs.batch_id = b.id
-        LEFT JOIN ai_predictions ap ON ap.student_id = s.id AND ap.prediction_type = 'performance'
-        WHERE (ap.id IS NULL OR ap.factors NOT LIKE '%attention_score_percent%')
+        WHERE u.role = 'student' AND (u.prediction_json IS NULL OR u.prediction_json = '' OR u.prediction_json NOT LIKE '%attention_score_percent%')
     ";
     if ($role === 'teacher') $missing_sql .= " AND b.teacher_id = $tid";
     $missing_res = $conn->query($missing_sql);
@@ -65,30 +40,44 @@ if ($tab === 'ai') {
         generateAllStudentMlPredictions($conn, $missing_ids, true);
     }
 
-    $ai_sql = "SELECT DISTINCT ap.*, u.name as student_name, s.roll_number, s.grade, b.name as batch_name
-               FROM ai_predictions ap
-               JOIN students s ON ap.student_id = s.id
-               JOIN users u ON s.user_id = u.id
-               JOIN batch_students bs ON s.id = bs.student_id
+    $ai_sql = "SELECT DISTINCT u.id, u.name as student_name, u.roll_number, u.grade, u.prediction_json, b.name as batch_name
+               FROM users u
+               JOIN batch_enrollments bs ON u.id = bs.student_id AND bs.status = 'approved'
                JOIN batches b ON bs.batch_id = b.id
-               WHERE ap.prediction_type = 'performance'";
+               WHERE u.role = 'student' AND u.prediction_json IS NOT NULL AND u.prediction_json != ''";
     if ($role === 'teacher') $ai_sql .= " AND b.teacher_id = $tid";
-    if ($search) $ai_sql .= " AND (u.name LIKE '%$search%' OR s.roll_number LIKE '%$search%')";
+    if ($search) $ai_sql .= " AND (u.name LIKE '%$search%' OR u.roll_number LIKE '%$search%')";
     if ($batch_filter) $ai_sql .= " AND b.id = $batch_filter";
-    $ai_sql .= " ORDER BY ap.confidence_score ASC";
-    $ai_results = $conn->query($ai_sql);
+    $ai_res = $conn->query($ai_sql);
+    if ($ai_res) {
+        while ($uRow = $ai_res->fetch_assoc()) {
+            $pj = json_decode((string)$uRow['prediction_json'], true);
+            if (!is_array($pj)) continue;
+            $aiList[] = [
+                'student_name'     => $uRow['student_name'],
+                'roll_number'      => $uRow['roll_number'],
+                'grade'            => $uRow['grade'],
+                'batch_name'       => $uRow['batch_name'],
+                'predicted_value'  => $pj['predicted_value'] ?? 'Medium Risk',
+                'confidence_score' => (float)($pj['confidence_score'] ?? 0),
+                'factors'          => is_array($pj['factors'] ?? null) ? json_encode($pj['factors']) : ($pj['factors'] ?? '{}'),
+                'generated_at'     => $pj['generated_at'] ?? date('Y-m-d H:i:s'),
+            ];
+        }
+        usort($aiList, function ($a, $b) { return $a['confidence_score'] <=> $b['confidence_score']; });
+    }
 } else {
     // Query to get student aptitude results
-    $sql = "SELECT r.*, u.name as student_name, s.roll_number, b.name as batch_name 
-            FROM aptitude_results r 
-            JOIN students s ON r.student_id = s.id 
-            JOIN users u ON s.user_id = u.id 
-            LEFT JOIN batch_students bs ON s.id = bs.student_id
+    $sql = "SELECT r.*, r.marks_obtained AS total_score, u.name as student_name, u.roll_number, b.name as batch_name 
+            FROM assessment_results r 
+            JOIN assessments a ON r.assessment_id = a.id AND a.assessment_type = 'aptitude'
+            JOIN users u ON r.student_id = u.id 
+            LEFT JOIN batch_enrollments bs ON u.id = bs.student_id AND bs.status = 'approved'
             LEFT JOIN batches b ON bs.batch_id = b.id
             WHERE 1=1";
 
     if ($role === 'teacher') $sql .= " AND b.teacher_id = $tid";
-    if ($search) $sql .= " AND (u.name LIKE '%$search%' OR s.roll_number LIKE '%$search%')";
+    if ($search) $sql .= " AND (u.name LIKE '%$search%' OR u.roll_number LIKE '%$search%')";
     if ($batch_filter) $sql .= " AND b.id = $batch_filter";
 
     $sql .= " ORDER BY r.created_at DESC";
@@ -132,7 +121,7 @@ if ($tab === 'ai') {
 <?php if ($tab === 'ai'): ?>
 <div class="table-card">
     <div class="table-header">
-        <h3>AI Performance Predictions (<?= $ai_results ? $ai_results->num_rows : 0 ?>)</h3>
+        <h3>AI Performance Predictions (<?= count($aiList) ?>)</h3>
     </div>
     <div class="table-responsive">
         <table>
@@ -147,10 +136,10 @@ if ($tab === 'ai') {
                 </tr>
             </thead>
             <tbody>
-                <?php if (!$ai_results || $ai_results->num_rows === 0): ?>
+                <?php if (empty($aiList)): ?>
                 <tr><td colspan="6" style="text-align:center;padding:30px;color:var(--text-secondary);">No AI performance predictions found for your batch students.</td></tr>
                 <?php else: ?>
-                <?php while ($p = $ai_results->fetch_assoc()):
+                <?php foreach ($aiList as $p):
                     $factors = json_decode((string)$p['factors'], true) ?: [];
                     $risk_class = $p['predicted_value'] === 'Low Risk' ? 'badge-success' : ($p['predicted_value'] === 'Medium Risk' ? 'badge-warning' : 'badge-danger');
                     $mlGrade = $factors['ml_grade'] ?? ($p['confidence_score'] >= 80 ? 'Excellent' : ($p['confidence_score'] >= 60 ? 'Good' : ($p['confidence_score'] >= 40 ? 'Average' : 'Needs Improvement')));
@@ -183,7 +172,7 @@ if ($tab === 'ai') {
                     </td>
                     <td><?= date('M d, Y', strtotime($p['generated_at'])) ?></td>
                 </tr>
-                <?php endwhile; ?>
+                <?php endforeach; ?>
                 <?php endif; ?>
             </tbody>
         </table>

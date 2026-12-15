@@ -1,26 +1,24 @@
 <?php
 require_once '../includes/header.php';
 require_once '../includes/ensure_aptitude_tables.php';
-ensureAptitudeTables($conn);
+$aptExamId = (int)ensureAptitudeTables($conn);
 
 $role = $_SESSION['role'];
-$uid  = $_SESSION['user_id'];
+$uid  = (int)$_SESSION['user_id'];
 $result_id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
 
 if ($role === 'student') {
-    $student_q = $conn->query("SELECT s.id FROM students s WHERE s.user_id=$uid");
-    $student = $student_q->fetch_assoc();
-    $sid = $student['id'];
+    $sid = $uid;
     
     if ($result_id > 0) {
-        $res_q = $conn->query("SELECT r.*, u.name as student_name FROM aptitude_results r JOIN students s ON r.student_id=s.id JOIN users u ON s.user_id=u.id WHERE r.id=$result_id AND r.student_id=$sid");
+        $res_q = $conn->query("SELECT r.*, r.marks_obtained AS total_score, u.name as student_name FROM assessment_results r JOIN assessments a ON r.assessment_id=a.id AND a.assessment_type='aptitude' JOIN users u ON r.student_id=u.id WHERE r.id=$result_id AND r.student_id=$sid");
     } else {
-        $res_q = $conn->query("SELECT r.*, u.name as student_name FROM aptitude_results r JOIN students s ON r.student_id=s.id JOIN users u ON s.user_id=u.id WHERE r.student_id=$sid ORDER BY r.created_at DESC LIMIT 1");
+        $res_q = $conn->query("SELECT r.*, r.marks_obtained AS total_score, u.name as student_name FROM assessment_results r JOIN assessments a ON r.assessment_id=a.id AND a.assessment_type='aptitude' JOIN users u ON r.student_id=u.id WHERE r.student_id=$sid ORDER BY r.created_at DESC LIMIT 1");
     }
 } else {
     // Teacher/Admin can view any result if index is provided
     if ($result_id > 0) {
-        $res_q = $conn->query("SELECT r.*, u.name as student_name FROM aptitude_results r JOIN students s ON r.student_id=s.id JOIN users u ON s.user_id=u.id WHERE r.id=$result_id");
+        $res_q = $conn->query("SELECT r.*, r.marks_obtained AS total_score, u.name as student_name FROM assessment_results r JOIN assessments a ON r.assessment_id=a.id AND a.assessment_type='aptitude' JOIN users u ON r.student_id=u.id WHERE r.id=$result_id");
     } else {
         die("Invalid Access: Result ID required.");
     }
@@ -34,14 +32,15 @@ if (!$res) {
     exit;
 }
 
+$cats = json_decode((string)($res['category_scores_json'] ?? '{}'), true) ?: [];
 $labels = ["Logical", "Quantitative", "Verbal", "G.K.", "Analytical", "Problem Solving"];
 $data = [
-    $res['logical_score'], 
-    $res['quant_score'], 
-    $res['verbal_score'], 
-    $res['gk_score'], 
-    $res['analytical_score'], 
-    $res['problem_solving_score']
+    (int)($cats['logical'] ?? 0),
+    (int)($cats['quant'] ?? 0),
+    (int)($cats['verbal'] ?? 0),
+    (int)($cats['gk'] ?? 0),
+    (int)($cats['analytical'] ?? 0),
+    (int)($cats['problem_solving'] ?? 0)
 ];
 
 // Normalize data for 0-5 scale

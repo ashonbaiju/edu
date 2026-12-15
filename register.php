@@ -34,15 +34,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->bind_param('sssss', $name, $email, $hashed, $role, $status);
                 if ($stmt->execute()) {
                     $uid = $conn->insert_id;
-                    // Create role-specific profile
+                    // Store role-specific profile fields directly on users
                     if ($role === 'student') {
                         $rn = 'STU' . str_pad($uid, 4, '0', STR_PAD_LEFT);
-                        $ins = $conn->prepare("INSERT INTO students (user_id, roll_number, phone) VALUES (?,?,?)");
-                        $ins->bind_param('iss', $uid, $rn, $phone);
+                        $ins = $conn->prepare("UPDATE users SET roll_number=?, phone=? WHERE id=?");
+                        $ins->bind_param('ssi', $rn, $phone, $uid);
                         $ins->execute();
                     } elseif ($role === 'teacher') {
-                        $ins = $conn->prepare("INSERT INTO teachers (user_id, phone, approval_status) VALUES (?,?,'approved')");
-                        $ins->bind_param('is', $uid, $phone);
+                        $ins = $conn->prepare("UPDATE users SET phone=?, approval_status='approved', verification_status='pending_submission' WHERE id=?");
+                        $ins->bind_param('si', $phone, $uid);
                         $ins->execute();
                     }
                     // Auto-login after registration (except admin)

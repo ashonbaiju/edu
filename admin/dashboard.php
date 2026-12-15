@@ -3,18 +3,18 @@ require_once '../includes/header.php';
 requireRole('admin');
 
 // Stats
-$total_students = $conn->query("SELECT COUNT(*) as cnt FROM students")->fetch_assoc()['cnt'];
-$total_teachers = $conn->query("SELECT COUNT(*) as cnt FROM teachers WHERE approval_status='approved'")->fetch_assoc()['cnt'];
-$total_batches = $conn->query("SELECT COUNT(*) as cnt FROM batches WHERE status='active'")->fetch_assoc()['cnt'];
-$pending_fees = $conn->query("SELECT COUNT(*) as cnt FROM fees WHERE status='unpaid' OR status='overdue'")->fetch_assoc()['cnt'];
-$pending_teachers = $conn->query("SELECT COUNT(*) as cnt FROM teachers WHERE verification_status != 'verified' OR approval_status='pending'")->fetch_assoc()['cnt'];
-$open_complaints = $conn->query("SELECT COUNT(*) as cnt FROM complaints WHERE status='open'")->fetch_assoc()['cnt'];
+$total_students = $conn->query("SELECT COUNT(*) as cnt FROM users WHERE role='student'")->fetch_assoc()['cnt'];
+$total_teachers = $conn->query("SELECT COUNT(*) as cnt FROM users WHERE role='teacher' AND approval_status='approved'")->fetch_assoc()['cnt'];
+$total_batches = $conn->query("SELECT COUNT(*) as cnt FROM batches WHERE batch_type='online_batch' AND status='active'")->fetch_assoc()['cnt'];
+$pending_fees = $conn->query("SELECT COUNT(*) as cnt FROM finance_ledger WHERE entry_type='fee' AND (status='unpaid' OR status='overdue')")->fetch_assoc()['cnt'];
+$pending_teachers = $conn->query("SELECT COUNT(*) as cnt FROM users WHERE role='teacher' AND (verification_status != 'verified' OR approval_status='pending')")->fetch_assoc()['cnt'];
+$open_complaints = $conn->query("SELECT COUNT(*) as cnt FROM support_tickets WHERE entry_type='complaint' AND status='open'")->fetch_assoc()['cnt'];
 
 // Recent students
-$recent_students = $conn->query("SELECT u.name, u.email, u.avatar, s.roll_number, s.grade, s.admission_date, u.status FROM students s JOIN users u ON s.user_id=u.id ORDER BY s.id DESC LIMIT 8");
+$recent_students = $conn->query("SELECT name, email, avatar, roll_number, grade, admission_date, status FROM users WHERE role='student' ORDER BY id DESC LIMIT 8");
 
 // Recent notices
-$notices = $conn->query("SELECT * FROM notices ORDER BY is_pinned DESC, created_at DESC LIMIT 5");
+$notices = $conn->query("SELECT *, body AS content, COALESCE(sub_type, 'all') AS target_role FROM communications WHERE channel_type='notice' ORDER BY is_pinned DESC, created_at DESC LIMIT 5");
 ?>
 
 <div class="hero-strip">

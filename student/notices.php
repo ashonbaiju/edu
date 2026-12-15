@@ -2,9 +2,8 @@
 require_once '../includes/header.php';
 requireRole('student');
 
-$uid = $_SESSION['user_id'];
-$student = $conn->query("SELECT id FROM students WHERE user_id=$uid")->fetch_assoc();
-$sid = $student['id'];
+$uid = (int)$_SESSION['user_id'];
+$sid = $uid;
 
 // Fetch notices for the student:
 // 1. General notices for 'all' or 'student' role with no specific batch_id
@@ -12,12 +11,14 @@ $sid = $student['id'];
 // Notices
 $sid_int = (int)($sid ?? 0);
 $notices = $conn->query("
-    SELECT n.*, b.name as batch_name, u.name as author_name, u.role as author_role
-    FROM notices n
-    LEFT JOIN batches b ON n.batch_id = b.id
-    LEFT JOIN users u ON n.created_by = u.id
-    WHERE (n.target_role IN ('all', 'student') AND n.batch_id IS NULL)
-       OR ($sid_int > 0 AND n.batch_id IN (SELECT batch_id FROM batch_students WHERE student_id=$sid_int))
+    SELECT n.*, n.body as content, n.sub_type as target_role, n.target_id as batch_id, n.sender_id as created_by,
+           b.name as batch_name, u.name as author_name, u.role as author_role
+    FROM communications n
+    LEFT JOIN batches b ON n.target_id = b.id
+    LEFT JOIN users u ON n.sender_id = u.id
+    WHERE n.channel_type = 'notice'
+      AND ((n.sub_type IN ('all', 'student') AND (n.target_id IS NULL OR n.target_id = 0))
+       OR ($sid_int > 0 AND n.target_id IN (SELECT batch_id FROM batch_enrollments WHERE student_id=$sid_int AND status='approved')))
     ORDER BY n.is_pinned DESC, n.created_at DESC
 ");
 ?>

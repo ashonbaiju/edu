@@ -17,52 +17,51 @@ function fetchVal($conn, $sql) {
     return array_values($row)[0] ?? 0;
 }
 
-$present = fetchVal($conn, "SELECT COUNT(*) FROM attendance WHERE student_id=$sid AND status='present'");
-$total_att = fetchVal($conn, "SELECT COUNT(*) FROM attendance WHERE student_id=$sid");
+$present = fetchVal($conn, "SELECT COUNT(*) FROM attendance WHERE context_type='batch_daily' AND user_id=$sid AND status='present'");
+$total_att = fetchVal($conn, "SELECT COUNT(*) FROM attendance WHERE context_type='batch_daily' AND user_id=$sid");
 $att_pct = $total_att > 0 ? round(($present / $total_att) * 100) : 0;
 
 // Use NULLIF to prevent division by zero
-$avg_marks = fetchVal($conn, "SELECT AVG(r.marks_obtained / NULLIF(e.total_marks, 0) * 100) FROM results r JOIN exams e ON r.exam_id=e.id WHERE r.student_id=$sid");
+$avg_marks = fetchVal($conn, "SELECT AVG(r.marks_obtained / NULLIF(COALESCE(NULLIF(r.total_marks, 0), e.total_marks), 0) * 100) FROM assessment_results r JOIN assessments e ON r.assessment_id=e.id WHERE r.student_id=$sid AND e.assessment_type!='aptitude'");
 $avg_marks = round($avg_marks, 1);
 
-$unpaid_fees = (int)fetchVal($conn, "SELECT COUNT(*) FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue','partial')");
-$total_fee_due = (float)fetchVal($conn, "SELECT COALESCE(SUM(amount), 0) FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue','partial')");
+$unpaid_fees = (int)fetchVal($conn, "SELECT COUNT(*) FROM finance_ledger WHERE entry_type='fee' AND user_id=$sid AND status IN ('unpaid','overdue','partial')");
+$total_fee_due = (float)fetchVal($conn, "SELECT COALESCE(SUM(amount), 0) FROM finance_ledger WHERE entry_type='fee' AND user_id=$sid AND status IN ('unpaid','overdue','partial')");
 
-$live_now = fetchVal($conn, "SELECT COUNT(DISTINCT lc.id) FROM live_classes lc JOIN batch_students bs ON lc.batch_id=bs.batch_id WHERE bs.student_id=$sid AND lc.status='live'");
+$live_now = fetchVal($conn, "SELECT COUNT(DISTINCT lc.id) FROM sessions lc JOIN batch_enrollments bs ON lc.batch_id=bs.batch_id AND bs.status='approved' WHERE lc.session_type='live_class' AND bs.student_id=$sid AND lc.status='live'");
 
-$pending_assign = fetchVal($conn, "SELECT COUNT(*) FROM assignments a JOIN batch_students bs ON bs.batch_id=a.batch_id WHERE bs.student_id=$sid AND a.id NOT IN (SELECT assignment_id FROM submissions WHERE student_id=$sid)");
+$pending_assign = fetchVal($conn, "SELECT COUNT(*) FROM learning_resources a JOIN batch_enrollments bs ON bs.batch_id=a.batch_id AND bs.status='approved' WHERE a.resource_kind='assignment' AND bs.student_id=$sid AND a.id NOT IN (SELECT assignment_id FROM submissions WHERE student_id=$sid)");
 
 // ── Upcoming Classes ──
 $upcoming = $conn->query("
     SELECT lc.*, b.name as batch_name, u.name as teacher_name
-    FROM live_classes lc
+    FROM sessions lc
     JOIN batches b ON lc.batch_id=b.id
-    JOIN batch_students bs ON bs.batch_id=b.id
-    LEFT JOIN teachers t ON lc.teacher_id=t.id
-    LEFT JOIN users u ON t.user_id=u.id
-    WHERE bs.student_id=$sid AND lc.status IN ('scheduled','live')
+    JOIN batch_enrollments bs ON bs.batch_id=b.id AND bs.status='approved'
+    LEFT JOIN users u ON lc.teacher_id=u.id
+    WHERE lc.session_type='live_class' AND bs.student_id=$sid AND lc.status IN ('scheduled','live')
     ORDER BY lc.scheduled_at ASC LIMIT 4
 ");
 if (!$upcoming) die("Query Error (Upcoming): " . $conn->error);
 
 // ── Recent Results ──
 $results = $conn->query("
-    SELECT r.*, e.title as exam_title, sub.name as subject_name, e.total_marks
-    FROM results r JOIN exams e ON r.exam_id=e.id
-    LEFT JOIN subjects sub ON e.subject_id=sub.id
-    WHERE r.student_id=$sid ORDER BY r.created_at DESC LIMIT 5
+    SELECT r.*, e.title as exam_title, sub.setting_value as subject_name, COALESCE(NULLIF(r.total_marks, 0), e.total_marks) as total_marks
+    FROM assessment_results r JOIN assessments e ON r.assessment_id=e.id
+    LEFT JOIN app_settings sub ON e.subject_id=sub.id AND sub.setting_group='subject'
+    WHERE r.student_id=$sid AND e.assessment_type!='aptitude' ORDER BY r.created_at DESC LIMIT 5
 ");
 if (!$results) die("Query Error (Results): " . $conn->error);
 
 // ── Notices ──
 $notices = $conn->query("
-    SELECT * FROM notices WHERE target_role IN ('all','parent','student')
+    SELECT *, body as content, sub_type as target_role FROM communications WHERE channel_type='notice' AND sub_type IN ('all','parent','student')
     ORDER BY is_pinned DESC, created_at DESC LIMIT 4
 ");
 if (!$notices) die("Query Error (Notices): " . $conn->error);
 
 // ── Pending Fees ──
-$pending_fees_list = $conn->query("SELECT * FROM fees WHERE student_id=$sid AND status IN ('unpaid','overdue','partial') ORDER BY COALESCE(due_date, '9999-12-31') ASC, id DESC LIMIT 5");
+$pending_fees_list = $conn->query("SELECT *, title_desc as description FROM finance_ledger WHERE entry_type='fee' AND user_id=$sid AND status IN ('unpaid','overdue','partial') ORDER BY COALESCE(due_date, '9999-12-31') ASC, id DESC LIMIT 5");
 if (!$pending_fees_list) die("Query Error (Fees): " . $conn->error);
 ?>
 

@@ -9,22 +9,22 @@ requireRole('admin');
 $tab = $_GET['tab'] ?? 'classes';
 
 // Summary statistics
-$total_classes  = $conn->query("SELECT COUNT(*) as c FROM live_classes")->fetch_assoc()['c'] ?? 0;
-$live_now       = $conn->query("SELECT COUNT(*) as c FROM live_classes WHERE status='live'")->fetch_assoc()['c'] ?? 0;
-$total_rec      = $conn->query("SELECT COUNT(*) as c FROM recordings")->fetch_assoc()['c'] ?? 0;
-$total_attn     = $conn->query("SELECT COUNT(*) as c FROM live_attendance")->fetch_assoc()['c'] ?? 0;
-$avg_pct        = $conn->query("SELECT AVG(percentage) as a FROM live_attendance WHERE percentage > 0")->fetch_assoc()['a'] ?? 0;
+$total_classes  = $conn->query("SELECT COUNT(*) as c FROM sessions WHERE session_type='live_class'")->fetch_assoc()['c'] ?? 0;
+$live_now       = $conn->query("SELECT COUNT(*) as c FROM sessions WHERE session_type='live_class' AND status='live'")->fetch_assoc()['c'] ?? 0;
+$total_rec      = $conn->query("SELECT COUNT(*) as c FROM sessions WHERE session_type='live_class' AND ((recordings_json IS NOT NULL AND recordings_json != '' AND recordings_json != '[]') OR (recording_url IS NOT NULL AND recording_url != ''))")->fetch_assoc()['c'] ?? 0;
+$total_attn     = $conn->query("SELECT COUNT(*) as c FROM attendance WHERE context_type='live_class'")->fetch_assoc()['c'] ?? 0;
+$avg_pct        = $conn->query("SELECT AVG(percentage) as a FROM attendance WHERE context_type='live_class' AND percentage > 0")->fetch_assoc()['a'] ?? 0;
 
 // Classes list
 $classes = $conn->query("
     SELECT lc.*, b.name as batch_name, u.name as teacher_name,
-           (SELECT COUNT(*) FROM live_attendance WHERE class_id=lc.id) as attendees,
-           (SELECT AVG(percentage) FROM live_attendance WHERE class_id=lc.id AND percentage>0) as avg_pct,
-           (SELECT COUNT(*) FROM recordings WHERE class_id=lc.id) as has_rec
-    FROM live_classes lc
+           (SELECT COUNT(*) FROM attendance WHERE context_type='live_class' AND context_id=lc.id) as attendees,
+           (SELECT AVG(percentage) FROM attendance WHERE context_type='live_class' AND context_id=lc.id AND percentage>0) as avg_pct,
+           IF((lc.recordings_json IS NOT NULL AND lc.recordings_json != '' AND lc.recordings_json != '[]') OR (lc.recording_url IS NOT NULL AND lc.recording_url != ''), 1, 0) as has_rec
+    FROM sessions lc
     LEFT JOIN batches b ON lc.batch_id=b.id
-    LEFT JOIN teachers t ON lc.teacher_id=t.id
-    LEFT JOIN users u ON t.user_id=u.id
+    LEFT JOIN users u ON lc.teacher_id=u.id
+    WHERE lc.session_type='live_class'
     ORDER BY lc.scheduled_at DESC
     LIMIT 50
 ");
@@ -36,10 +36,9 @@ if ($tab === 'attendance' && $view_id) {
     $attn_data = $conn->query("
         SELECT la.*, u.name as student_name, la.join_time, la.leave_time,
                la.duration, la.percentage, la.attention_score, la.attention_state
-        FROM live_attendance la
-        JOIN students s ON la.student_id=s.id
-        JOIN users u ON s.user_id=u.id
-        WHERE la.class_id=$view_id
+        FROM attendance la
+        JOIN users u ON la.user_id=u.id
+        WHERE la.context_type='live_class' AND la.context_id=$view_id
         ORDER BY la.join_time ASC
     ");
 }
@@ -136,7 +135,7 @@ if ($tab === 'attendance' && $view_id) {
 
 <?php if ($view_id && $attn_data): ?>
 <?php
-$lc_info = $conn->query("SELECT lc.title, u.name as teacher_name FROM live_classes lc LEFT JOIN teachers t ON lc.teacher_id=t.id LEFT JOIN users u ON t.user_id=u.id WHERE lc.id=$view_id")->fetch_assoc();
+$lc_info = $conn->query("SELECT lc.title, u.name as teacher_name FROM sessions lc LEFT JOIN users u ON lc.teacher_id=u.id WHERE lc.id=$view_id AND lc.session_type='live_class'")->fetch_assoc();
 ?>
 <div class="table-card">
     <div class="table-header">

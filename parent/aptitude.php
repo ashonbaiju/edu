@@ -6,26 +6,46 @@ require_once '../includes/ml_predictor.php';
 
 // Ensure live XGBoost ML performance prediction is up-to-date for this child
 $mlChildPred = mlPredictStudent($conn, (int)$sid);
-$existingMl = $conn->query("SELECT id, factors FROM ai_predictions WHERE student_id=" . (int)$sid . " AND prediction_type='performance' LIMIT 1")->fetch_assoc();
-if (!$existingMl || strpos((string)$existingMl['factors'], 'attention_score_percent') === false) {
+$predRow = $conn->query("SELECT prediction_json FROM users WHERE id=" . (int)$sid . " LIMIT 1")->fetch_assoc();
+$existingMl = !empty($predRow['prediction_json']) ? json_decode($predRow['prediction_json'], true) : null;
+$factorsStr = is_array($existingMl['factors'] ?? null) ? json_encode($existingMl['factors']) : (string)($existingMl['factors'] ?? '');
+if (!$existingMl || strpos($factorsStr, 'attention_score_percent') === false) {
     generateAllStudentMlPredictions($conn, [(int)$sid], true);
+    $predRow = $conn->query("SELECT prediction_json FROM users WHERE id=" . (int)$sid . " LIMIT 1")->fetch_assoc();
+    $existingMl = !empty($predRow['prediction_json']) ? json_decode($predRow['prediction_json'], true) : null;
 }
 
-// Get aptitude test results (if aptitude_results table exists)
-$apt_results = null;
-$table_exists = $conn->query("SHOW TABLES LIKE 'aptitude_results'")->num_rows;
-if ($table_exists) {
-    $apt_results = $conn->query("SELECT * FROM aptitude_results WHERE student_id=$sid ORDER BY created_at DESC LIMIT 1");
-}
+// Get aptitude test results from consolidated assessment_results
+$apt_results = $conn->query("SELECT r.*, r.category_scores_json AS scores FROM assessment_results r JOIN assessments a ON r.assessment_id=a.id WHERE a.assessment_type='aptitude' AND r.student_id=$sid ORDER BY r.created_at DESC LIMIT 1");
 
-// Also check ai_predictions for aptitude insights
-$predictions = $conn->query("SELECT * FROM ai_predictions WHERE student_id=$sid ORDER BY generated_at DESC LIMIT 5");
+// AI prediction insight rows from prediction_json
+$predRows = [];
+if (is_array($existingMl) && isset($existingMl['predicted_value'])) {
+    $predRows[] = [
+        'prediction_type'  => 'performance',
+        'predicted_value'  => $existingMl['predicted_value'],
+        'confidence_score' => $existingMl['confidence_score'] ?? 0,
+        'generated_at'     => $existingMl['generated_at'] ?? date('Y-m-d H:i:s'),
+    ];
+}
 ?>
 <div class="page-header"><div><h1>Aptitude Results</h1><p>View <?= htmlspecialchars($child_name) ?>'s aptitude test results & insights</p></div></div>
 
 <?php if ($apt_results && $apt_results->num_rows > 0):
     $apt = $apt_results->fetch_assoc();
-    $scores = json_decode($apt['scores'] ?? '{}', true);
+    $rawCat = json_decode($apt['scores'] ?? '{}', true) ?: [];
+    if (!empty($rawCat['raw_scores'])) {
+        $decodedRaw = is_string($rawCat['raw_scores']) ? json_decode($rawCat['raw_scores'], true) : $rawCat['raw_scores'];
+        if (is_array($decodedRaw) && $decodedRaw) {
+            $scores = $decodedRaw;
+        } else {
+            unset($rawCat['raw_scores']);
+            $scores = $rawCat;
+        }
+    } else {
+        unset($rawCat['raw_scores']);
+        $scores = $rawCat;
+    }
 ?>
 <div class="chart-card" style="margin-bottom:20px;">
     <div class="chart-title">Latest Aptitude Test Result</div>
@@ -93,16 +113,16 @@ $predictions = $conn->query("SELECT * FROM ai_predictions WHERE student_id=$sid 
         <table>
             <thead><tr><th>Type</th><th>Prediction</th><th>Confidence</th><th>Date</th></tr></thead>
             <tbody>
-            <?php if (!$predictions || $predictions->num_rows === 0): ?>
+            <?php if (empty($predRows)): ?>
             <tr><td colspan="4" style="text-align:center;padding:30px;color:var(--text-secondary);">No AI predictions generated yet.</td></tr>
-            <?php else: while ($p = $predictions->fetch_assoc()): ?>
+            <?php else: foreach ($predRows as $p): ?>
             <tr>
                 <td><span class="badge-pill badge-info"><?= htmlspecialchars($p['prediction_type']) ?></span></td>
                 <td style="max-width:300px;"><?= htmlspecialchars($p['predicted_value']) ?></td>
                 <td><span class="badge-pill <?= $p['confidence_score'] >= 70 ? 'badge-success' : 'badge-warning' ?>"><?= $p['confidence_score'] ?>%</span></td>
                 <td><?= date('M d, Y', strtotime($p['generated_at'])) ?></td>
             </tr>
-            <?php endwhile; endif; ?>
+            <?php endforeach; endif; ?>
             </tbody>
         </table>
     </div>

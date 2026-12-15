@@ -1,21 +1,20 @@
 <?php
 require_once '../includes/header.php';
 requireRole('student');
-$uid     = $_SESSION['user_id'];
-$student = $conn->query("SELECT s.*, u.name FROM students s JOIN users u ON s.user_id=u.id WHERE s.user_id=$uid")->fetch_assoc();
-$sid     = $student['id'];
+$uid     = (int)$_SESSION['user_id'];
+$sid     = $uid;
 ensureExamSchema($conn);
 
 // Overall stats
-$results_query = $conn->query("SELECT r.marks_obtained, COALESCE(NULLIF(ta.total_questions, 0), e.total_marks) as total_marks, e.exam_type, sub.name as subject_name, e.exam_date FROM results r JOIN exams e ON r.exam_id=e.id LEFT JOIN subjects sub ON e.subject_id=sub.id LEFT JOIN test_attempts ta ON ta.exam_id=e.id AND ta.student_id=r.student_id WHERE r.student_id=$sid AND COALESCE(r.is_published, 1) = 1 ORDER BY e.exam_date ASC");
+$results_query = $conn->query("SELECT r.marks_obtained, COALESCE(NULLIF(r.total_marks, 0), e.total_marks) as total_marks, e.assessment_type AS exam_type, sub.setting_value as subject_name, e.exam_date FROM assessment_results r JOIN assessments e ON r.assessment_id=e.id LEFT JOIN app_settings sub ON e.subject_id=sub.id AND sub.setting_group='subject' WHERE e.assessment_type != 'aptitude' AND r.student_id=$sid AND COALESCE(r.is_published, 1) = 1 ORDER BY e.exam_date ASC");
 $all_results = [];
 if ($results_query) {
     while ($r = $results_query->fetch_assoc()) $all_results[] = $r;
 }
 
-$att_total_query = $conn->query("SELECT COUNT(*) as c FROM attendance WHERE student_id=$sid");
+$att_total_query = $conn->query("SELECT COUNT(*) as c FROM attendance WHERE context_type='batch_daily' AND user_id=$sid");
 $att_total = $att_total_query ? ($att_total_query->fetch_assoc()['c'] ?? 0) : 0;
-$att_present_query = $conn->query("SELECT COUNT(*) as c FROM attendance WHERE student_id=$sid AND status='present'");
+$att_present_query = $conn->query("SELECT COUNT(*) as c FROM attendance WHERE context_type='batch_daily' AND user_id=$sid AND status='present'");
 $att_present = $att_present_query ? ($att_present_query->fetch_assoc()['c'] ?? 0) : 0;
 $att_pct     = $att_total > 0 ? round(($att_present/$att_total)*100) : 0;
 
@@ -39,7 +38,7 @@ foreach ($subj_scores as $subj => $scores) {
     if ($a > $best_avg) { $best_avg = $a; $best_subject = $subj; }
 }
 
-$pending_query = $conn->query("SELECT COUNT(*) as c FROM assignments a JOIN batch_students bs ON bs.batch_id=a.batch_id WHERE bs.student_id=$sid AND a.id NOT IN (SELECT assignment_id FROM submissions WHERE student_id=$sid)");
+$pending_query = $conn->query("SELECT COUNT(*) as c FROM learning_resources a JOIN batch_enrollments bs ON bs.batch_id=a.batch_id WHERE a.resource_kind='assignment' AND bs.student_id=$sid AND bs.status='approved' AND a.id NOT IN (SELECT assignment_id FROM submissions WHERE student_id=$sid)");
 $pending_assignments = $pending_query ? ($pending_query->fetch_assoc()['c'] ?? 0) : 0;
 
 // AI dummy prediction

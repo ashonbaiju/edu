@@ -5,33 +5,12 @@ requireLogin();
 
 $ptm_id     = (int)($_GET['ptm_id'] ?? $_POST['ptm_id'] ?? 0);
 $session_id = (int)($_GET['session_id'] ?? $_POST['session_id'] ?? 0);
-$uid = $_SESSION['user_id'];
+$uid = (int)$_SESSION['user_id'];
 $role = $_SESSION['role'];
 $name = htmlspecialchars($_SESSION['name']);
 
-// Ensure WebRTC 1:1 room tables exist
-$conn->query("CREATE TABLE IF NOT EXISTS session_peers (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    session_id INT NOT NULL,
-    user_id INT NOT NULL,
-    user_name VARCHAR(150),
-    user_role VARCHAR(30),
-    last_ping TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uniq_session_user (session_id, user_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-$conn->query("CREATE TABLE IF NOT EXISTS session_signals (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    session_id INT NOT NULL,
-    from_user INT NOT NULL,
-    to_user INT NOT NULL,
-    signal_type VARCHAR(50),
-    signal_data TEXT,
-    is_read TINYINT(1) DEFAULT 0,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-
 if ($ptm_id > 0 && !$session_id) {
-    $session_id = 9000000 + $ptm_id;
+    $session_id = $ptm_id;
 }
 if (!$session_id) {
     die("<script>alert('Invalid session.');history.back();</script>");
@@ -53,35 +32,54 @@ if ($ajax) {
     $room_id = (int)($_POST['session_id'] ?? $session_id);
 
     if ($ajax === 'ping') {
-        $conn->query("INSERT INTO session_peers (session_id, user_id, user_name, user_role, last_ping) VALUES ($room_id, $uid, '$name_esc', '$role', NOW()) ON DUPLICATE KEY UPDATE last_ping=NOW(), user_name='$name_esc', user_role='$role'");
-        $conn->query("DELETE FROM session_peers WHERE last_ping < DATE_SUB(NOW(), INTERVAL 10 SECOND)");
-        $peers = $conn->query("SELECT user_id, user_name, user_role FROM session_peers WHERE session_id=$room_id AND user_id != $uid");
+        $peerKey = $room_id . '_' . $uid;
+        $peerJson = json_encode(['user_name' => $name, 'user_role' => $role]);
+        $stmt = $conn->prepare("INSERT INTO webrtc_signals (session_id, from_user, to_user, signal_type, peer_key, signal_data, last_ping) VALUES (?, ?, 0, 'peer_ping', ?, ?, NOW()) ON DUPLICATE KEY UPDATE last_ping=NOW(), signal_data=VALUES(signal_data)");
+        if ($stmt) {
+            $stmt->bind_param('iiss', $room_id, $uid, $peerKey, $peerJson);
+            $stmt->execute();
+            $stmt->close();
+        }
+        $conn->query("DELETE FROM webrtc_signals WHERE signal_type='peer_ping' AND last_ping < DATE_SUB(NOW(), INTERVAL 10 SECOND)");
+        $peers = $conn->query("SELECT from_user AS user_id, signal_data FROM webrtc_signals WHERE session_id=$room_id AND signal_type='peer_ping' AND from_user != $uid ORDER BY last_ping ASC");
         $list = [];
-        while ($p = $peers->fetch_assoc()) $list[] = ['user_id' => (int)$p['user_id'], 'user_name' => $p['user_name'], 'user_role' => $p['user_role']];
+        if ($peers) {
+            while ($p = $peers->fetch_assoc()) {
+                $meta = json_decode($p['signal_data'] ?? '', true) ?: [];
+                $list[] = ['user_id' => (int)$p['user_id'], 'user_name' => $meta['user_name'] ?? 'User', 'user_role' => $meta['user_role'] ?? 'student'];
+            }
+        }
         echo json_encode(['success' => true, 'peers' => $list]);
         exit;
     }
 
     if ($ajax === 'send_signal') {
         $to = (int)($_POST['to'] ?? 0);
-        $type = $conn->real_escape_string($_POST['type'] ?? '');
-        $data = $conn->real_escape_string($_POST['data'] ?? '');
+        $type = trim($_POST['type'] ?? '');
+        $data = trim($_POST['data'] ?? '');
         if ($to && $type && $data) {
-            $conn->query("INSERT INTO session_signals (session_id, from_user, to_user, signal_type, signal_data) VALUES ($room_id, $uid, $to, '$type', '$data')");
+            $stmt = $conn->prepare("INSERT INTO webrtc_signals (session_id, from_user, to_user, signal_type, peer_key, signal_data, is_read) VALUES (?, ?, ?, ?, NULL, ?, 0)");
+            if ($stmt) {
+                $stmt->bind_param('iiiss', $room_id, $uid, $to, $type, $data);
+                $stmt->execute();
+                $stmt->close();
+            }
         }
         echo json_encode(['success' => true]);
         exit;
     }
 
     if ($ajax === 'get_signals') {
-        $res = $conn->query("SELECT id, from_user, signal_type, signal_data FROM session_signals WHERE session_id=$room_id AND to_user=$uid AND is_read=0 ORDER BY id ASC");
+        $res = $conn->query("SELECT id, from_user, signal_type, signal_data FROM webrtc_signals WHERE session_id=$room_id AND to_user=$uid AND signal_type != 'peer_ping' AND is_read=0 ORDER BY id ASC");
         $signals = []; $ids = [];
-        while ($s = $res->fetch_assoc()) {
-            $signals[] = ['id' => (int)$s['id'], 'from_user' => (int)$s['from_user'], 'signal_type' => $s['signal_type'], 'signal_data' => $s['signal_data']];
-            $ids[] = (int)$s['id'];
+        if ($res) {
+            while ($s = $res->fetch_assoc()) {
+                $signals[] = ['id' => (int)$s['id'], 'from_user' => (int)$s['from_user'], 'signal_type' => $s['signal_type'], 'signal_data' => $s['signal_data']];
+                $ids[] = (int)$s['id'];
+            }
         }
-        if ($ids) $conn->query("UPDATE session_signals SET is_read=1 WHERE id IN (" . implode(',', $ids) . ")");
-        if (rand(1,100)===50) $conn->query("DELETE FROM session_signals WHERE created_at < DATE_SUB(NOW(), INTERVAL 30 MINUTE)");
+        if ($ids) $conn->query("UPDATE webrtc_signals SET is_read=1 WHERE id IN (" . implode(',', $ids) . ")");
+        if (rand(1,100)===50) $conn->query("DELETE FROM webrtc_signals WHERE signal_type != 'peer_ping' AND created_at < DATE_SUB(NOW(), INTERVAL 30 MINUTE)");
         echo json_encode(['success' => true, 'signals' => $signals]);
         exit;
     }
@@ -89,35 +87,47 @@ if ($ajax) {
     if ($ajax === 'chat') {
         $msg = trim($_POST['msg'] ?? '');
         if ($msg) {
-            $msg = $conn->real_escape_string($msg);
-            $conn->query("INSERT INTO live_messages (class_id, user_id, message) VALUES ($room_id, $uid, '$msg')");
-            echo json_encode(['success' => true, 'id' => $conn->insert_id]);
+            $stmt = $conn->prepare("INSERT INTO communications (channel_type, target_id, sender_id, body) VALUES ('session_chat', ?, ?, ?)");
+            $insertId = 0;
+            if ($stmt) {
+                $stmt->bind_param('iis', $room_id, $uid, $msg);
+                $stmt->execute();
+                $insertId = (int)$conn->insert_id;
+                $stmt->close();
+            }
+            echo json_encode(['success' => true, 'id' => $insertId]);
         } else {
             $since = (int)($_POST['since'] ?? 0);
-            $msgs = $conn->query("SELECT lm.id, lm.message, lm.created_at, u.name, u.role FROM live_messages lm JOIN users u ON lm.user_id=u.id WHERE lm.class_id=$room_id AND lm.id > $since ORDER BY lm.id ASC LIMIT 50");
+            $msgs = $conn->query("SELECT lm.id, lm.body AS message, lm.created_at, u.name, u.role FROM communications lm JOIN users u ON lm.sender_id=u.id WHERE lm.channel_type='session_chat' AND lm.target_id=$room_id AND lm.id > $since ORDER BY lm.id ASC LIMIT 50");
             $data = [];
-            while ($m = $msgs->fetch_assoc()) $data[] = $m;
+            if ($msgs) {
+                while ($m = $msgs->fetch_assoc()) $data[] = $m;
+            }
             echo json_encode(['success' => true, 'messages' => $data]);
         }
         exit;
     }
 
     if ($ajax === 'end') {
-        $conn->query("DELETE FROM session_peers WHERE session_id=$room_id");
-        $conn->query("DELETE FROM session_signals WHERE session_id=$room_id");
+        $conn->query("DELETE FROM webrtc_signals WHERE session_id=$room_id");
         if ($ptm_id > 0) {
-            $conn->query("UPDATE ptm_requests SET status='completed', meeting_status='ended' WHERE id=$ptm_id AND teacher_id=(SELECT id FROM teachers WHERE user_id=$uid)");
+            $conn->query("UPDATE sessions SET status='completed', meeting_status='ended' WHERE id=$ptm_id AND session_type='ptm' AND teacher_id=$uid");
         } else {
-            $conn->query("UPDATE session_bookings SET status='completed' WHERE id=$room_id AND teacher_id=(SELECT id FROM teachers WHERE user_id=$uid)");
+            $conn->query("UPDATE sessions SET status='completed' WHERE id=$room_id AND session_type='one_on_one' AND teacher_id=$uid");
         }
         echo json_encode(['success' => true]);
         exit;
     }
 
     if ($ajax === 'participants') {
-        $parts = $conn->query("SELECT sp.user_id, sp.user_name AS name, sp.user_role AS role FROM session_peers sp WHERE sp.session_id=$room_id ORDER BY sp.last_ping ASC");
+        $parts = $conn->query("SELECT from_user AS user_id, signal_data FROM webrtc_signals WHERE session_id=$room_id AND signal_type='peer_ping' ORDER BY last_ping ASC");
         $data = [];
-        while ($p = $parts->fetch_assoc()) $data[] = ['user_id' => (int)$p['user_id'], 'name' => $p['name'], 'role' => $p['role']];
+        if ($parts) {
+            while ($p = $parts->fetch_assoc()) {
+                $meta = json_decode($p['signal_data'] ?? '', true) ?: [];
+                $data[] = ['user_id' => (int)$p['user_id'], 'name' => $meta['user_name'] ?? 'User', 'role' => $meta['user_role'] ?? 'student'];
+            }
+        }
         echo json_encode(['success' => true, 'participants' => $data]);
         exit;
     }
@@ -133,14 +143,12 @@ if ($ptm_id > 0) {
     require_once __DIR__ . '/includes/notification_helper.php';
 
     $ptm = $conn->query("
-        SELECT ptm.*, pu.name AS parent_name, tu.name AS teacher_name, tu.id AS teacher_user_id, su.name AS student_name
-        FROM ptm_requests ptm
+        SELECT ptm.*, pu.name AS parent_name, tu.name AS teacher_name, ptm.teacher_id AS teacher_user_id, su.name AS student_name
+        FROM sessions ptm
         JOIN users pu ON ptm.parent_id = pu.id
-        JOIN teachers t ON ptm.teacher_id = t.id
-        JOIN users tu ON t.user_id = tu.id
-        JOIN students s ON ptm.student_id = s.id
-        JOIN users su ON s.user_id = su.id
-        WHERE ptm.id = $ptm_id
+        JOIN users tu ON ptm.teacher_id = tu.id
+        JOIN users su ON ptm.student_id = su.id
+        WHERE ptm.id = $ptm_id AND ptm.session_type = 'ptm'
     ")->fetch_assoc();
 
     if (!$ptm) die("<script>alert('PTM request not found.');history.back();</script>");
@@ -154,7 +162,7 @@ if ($ptm_id > 0) {
 
     // Mark PTM video call as live and notify parent when teacher opens the room
     if ($is_teacher && $ptm['status'] === 'approved' && ($ptm['meeting_status'] ?? 'not_started') !== 'live') {
-        $conn->query("UPDATE ptm_requests SET meeting_status='live' WHERE id=$ptm_id");
+        $conn->query("UPDATE sessions SET meeting_status='live' WHERE id=$ptm_id");
         notifyPtmStatusUpdated($conn, (int)$ptm['parent_id'], (string)$ptm['teacher_name'], 'live');
     }
 
@@ -165,13 +173,11 @@ if ($ptm_id > 0) {
     $back_url      = $is_teacher ? 'teacher/ptm.php' : 'parent/ptm.php';
 } else {
     $session = $conn->query("
-        SELECT sb.*, u.name as teacher_name, u2.name as student_name, s.user_id as student_user_id, t.user_id as teacher_user_id
-        FROM session_bookings sb
-        JOIN teachers t ON sb.teacher_id = t.id
-        JOIN users u ON t.user_id = u.id
-        JOIN students s ON sb.student_id = s.id
-        JOIN users u2 ON s.user_id = u2.id
-        WHERE sb.id = $session_id
+        SELECT sb.*, u.name as teacher_name, u2.name as student_name, sb.student_id as student_user_id, sb.teacher_id as teacher_user_id
+        FROM sessions sb
+        JOIN users u ON sb.teacher_id = u.id
+        JOIN users u2 ON sb.student_id = u2.id
+        WHERE sb.id = $session_id AND sb.session_type = 'one_on_one'
     ")->fetch_assoc();
 
     if (!$session) die("<script>alert('Session not found.');history.back();</script>");

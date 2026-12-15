@@ -14,17 +14,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $amount = floatval($_POST['amount']);
         $month  = $_POST['month'];
         $year   = (int)$_POST['year'];
-        $stmt   = $conn->prepare("INSERT INTO salary (teacher_id, amount, month, year, status) VALUES (?,?,?,?,'pending')");
+        $stmt   = $conn->prepare("INSERT INTO finance_ledger (entry_type, user_id, amount, period_month, period_year, status) VALUES ('salary',?,?,?,?, 'pending')");
         $stmt->bind_param('idsi', $tid, $amount, $month, $year);
         $stmt->execute();
         $msg = '<div class="alert alert-success"><i class="fa-solid fa-check"></i> Salary record added!</div>';
     } elseif ($action === 'mark_paid') {
         $sid = (int)$_POST['salary_id'];
-        $conn->query("UPDATE salary SET status='paid', paid_date=CURDATE() WHERE id=$sid");
+        $conn->query("UPDATE finance_ledger SET status='paid', paid_date=CURDATE() WHERE id=$sid AND entry_type='salary'");
         $msg = '<div class="alert alert-success">Salary marked as paid!</div>';
     } elseif ($action === 'delete') {
         $sid = (int)$_POST['salary_id'];
-        $conn->query("DELETE FROM salary WHERE id=$sid");
+        $conn->query("DELETE FROM finance_ledger WHERE id=$sid AND entry_type='salary'");
         $msg = '<div class="alert alert-success">Record deleted.</div>';
     }
     
@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $req_id = (int)$_POST['request_id'];
         $status = $_POST['status'];
         $remarks = $_POST['admin_remarks'];
-        $stmt = $conn->prepare("UPDATE salary_requests SET status=?, admin_remarks=? WHERE id=?");
+        $stmt = $conn->prepare("UPDATE finance_ledger SET status=?, details_text=? WHERE id=? AND entry_type='salary_request'");
         $stmt->bind_param('ssi', $status, $remarks, $req_id);
         $stmt->execute();
         $msg = '<div class="alert alert-success"><i class="fa-solid fa-check"></i> Request updated to ' . ucfirst($status) . '!</div>';
@@ -43,26 +43,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // Data queries
 $salaries = $conn->query("
-    SELECT sal.*, u.name as teacher_name, t.specialization
-    FROM salary sal
-    JOIN teachers t ON sal.teacher_id = t.id
-    JOIN users u ON t.user_id = u.id
+    SELECT sal.*, sal.period_month AS month, sal.period_year AS year, u.name as teacher_name, u.specialization
+    FROM finance_ledger sal
+    JOIN users u ON sal.user_id = u.id
+    WHERE sal.entry_type = 'salary'
     ORDER BY sal.id DESC
 ");
 
 $requests = $conn->query("
-    SELECT sr.*, u.name as teacher_name
-    FROM salary_requests sr
-    JOIN teachers t ON sr.teacher_id = t.id
-    JOIN users u ON t.user_id = u.id
+    SELECT sr.*, sr.title_desc AS reason, sr.details_text AS admin_remarks, u.name as teacher_name
+    FROM finance_ledger sr
+    JOIN users u ON sr.user_id = u.id
+    WHERE sr.entry_type = 'salary_request'
     ORDER BY sr.status = 'pending' DESC, sr.created_at DESC
 ");
 
-$teachers  = $conn->query("SELECT t.id, u.name, t.salary as base_salary FROM teachers t JOIN users u ON t.user_id=u.id WHERE t.approval_status='approved' ORDER BY u.name");
+$teachers  = $conn->query("SELECT id, name, salary as base_salary FROM users WHERE role='teacher' AND approval_status='approved' ORDER BY name");
 
-$total_paid    = $conn->query("SELECT SUM(amount) as t FROM salary WHERE status='paid'")->fetch_assoc()['t'] ?? 0;
-$total_pending = $conn->query("SELECT SUM(amount) as t FROM salary WHERE status='pending'")->fetch_assoc()['t'] ?? 0;
-$pending_reqs  = $conn->query("SELECT COUNT(*) as c FROM salary_requests WHERE status='pending'")->fetch_assoc()['c'] ?? 0;
+$total_paid    = $conn->query("SELECT SUM(amount) as t FROM finance_ledger WHERE entry_type='salary' AND status='paid'")->fetch_assoc()['t'] ?? 0;
+$total_pending = $conn->query("SELECT SUM(amount) as t FROM finance_ledger WHERE entry_type='salary' AND status='pending'")->fetch_assoc()['t'] ?? 0;
+$pending_reqs  = $conn->query("SELECT COUNT(*) as c FROM finance_ledger WHERE entry_type='salary_request' AND status='pending'")->fetch_assoc()['c'] ?? 0;
 ?>
 <div class="page-header">
     <div><h1>Salary Management</h1><p>Manage teacher salaries and advance requests</p></div>

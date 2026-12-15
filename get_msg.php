@@ -24,22 +24,22 @@ if (!$with && !$batch_id) {
 
 if ($with) {
     // Mark messages as read for this conversation
-    $conn->query("UPDATE messages SET is_read = 1 WHERE sender_id = $with AND receiver_id = $me");
+    $conn->query("UPDATE communications SET is_read = 1 WHERE channel_type = 'dm' AND sender_id = $with AND target_id = $me");
 
     // Fetch chat history (DM)
-    $sql = "SELECT m.*, u.name as sender_name 
-            FROM messages m 
+    $sql = "SELECT m.*, m.body AS message, m.created_at AS sent_at, u.name as sender_name 
+            FROM communications m 
             JOIN users u ON m.sender_id = u.id 
-            WHERE (m.sender_id = $me AND m.receiver_id = $with) 
-               OR (m.sender_id = $with AND m.receiver_id = $me) 
-            ORDER BY m.sent_at ASC";
+            WHERE m.channel_type = 'dm' AND ((m.sender_id = $me AND m.target_id = $with) 
+               OR (m.sender_id = $with AND m.target_id = $me)) 
+            ORDER BY m.created_at ASC";
 } else {
     // Group Chat for Batch
-    $sql = "SELECT m.*, u.name as sender_name 
-            FROM messages m 
+    $sql = "SELECT m.*, m.body AS message, m.created_at AS sent_at, u.name as sender_name 
+            FROM communications m 
             JOIN users u ON m.sender_id = u.id 
-            WHERE m.batch_id = $batch_id 
-            ORDER BY m.sent_at ASC";
+            WHERE m.channel_type = 'batch_chat' AND m.target_id = $batch_id 
+            ORDER BY m.created_at ASC";
 }
 
 $res = $conn->query($sql);

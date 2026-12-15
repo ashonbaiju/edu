@@ -10,18 +10,17 @@ $msg = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'inquire_package') {
     $pkgId = (int)($_POST['package_id'] ?? 0);
     $pkg = $conn->query("
-        SELECT p.*, t.user_id AS teacher_uid, u.name AS teacher_name
-        FROM packages p
-        LEFT JOIN teachers t ON p.teacher_id = t.id
-        LEFT JOIN users u ON t.user_id = u.id
-        WHERE p.id = $pkgId
+        SELECT p.*, p.teacher_id AS teacher_uid, u.name AS teacher_name
+        FROM batches p
+        LEFT JOIN users u ON p.teacher_id = u.id
+        WHERE p.id = $pkgId AND p.batch_type = 'package'
         LIMIT 1
     ")->fetch_assoc();
 
     if ($pkg && !empty($pkg['teacher_uid'])) {
         $teacherUid = (int)$pkg['teacher_uid'];
         $text = "Hi, I would like to enroll my child ({$child_name}) in the package: {$pkg['name']} (₹" . number_format((float)$pkg['price'], 2) . "). Please share the next steps.";
-        $stmt = $conn->prepare("INSERT INTO messages (sender_id, receiver_id, message) VALUES (?, ?, ?)");
+        $stmt = $conn->prepare("INSERT INTO communications (channel_type, sender_id, target_id, body) VALUES ('dm', ?, ?, ?)");
         if ($stmt && $stmt->bind_param('iis', $pid, $teacherUid, $text) && $stmt->execute()) {
             require_once __DIR__ . '/../includes/notification_helper.php';
             notifyNewMessage($conn, $pid, (string)($_SESSION['name'] ?? 'Parent'), $teacherUid, 0, $text);
@@ -32,19 +31,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'inqui
 }
 
 // Mark package notifications as read when visiting Packages page
-$conn->query("UPDATE notifications SET is_read = 1 WHERE user_id = $pid AND type = 'package' AND is_read = 0");
+$conn->query("UPDATE communications SET is_read = 1 WHERE channel_type = 'notification' AND target_id = $pid AND sub_type = 'package' AND is_read = 0");
 
 $typeFilter = $_GET['type'] ?? '';
 $allowedTypes = ['all_subjects', 'specific_subject', 'extracurricular'];
-$whereType = in_array($typeFilter, $allowedTypes, true)
-    ? "WHERE p.type = '" . $conn->real_escape_string($typeFilter) . "'"
-    : '';
+$whereType = "WHERE p.batch_type = 'package'" . (in_array($typeFilter, $allowedTypes, true)
+    ? " AND p.package_type = '" . $conn->real_escape_string($typeFilter) . "'"
+    : '');
 
 $packages = $conn->query("
-    SELECT p.*, u.name AS teacher_name, u.id AS teacher_uid
-    FROM packages p
-    LEFT JOIN teachers t ON p.teacher_id = t.id
-    LEFT JOIN users u ON t.user_id = u.id
+    SELECT p.*, p.package_type AS type, u.name AS teacher_name, u.id AS teacher_uid
+    FROM batches p
+    LEFT JOIN users u ON p.teacher_id = u.id
     $whereType
     ORDER BY p.id DESC
 ");

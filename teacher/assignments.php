@@ -3,8 +3,7 @@ require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/auth.php';
 requireRole('teacher');
 
-$teacher = $conn->query("SELECT t.id FROM teachers t WHERE t.user_id={$_SESSION['user_id']}")->fetch_assoc();
-$tid = $teacher['id'];
+$tid = (int)$_SESSION['user_id'];
 
 $msg = '';
 if (isset($_GET['success'])) $msg = '<div class="alert alert-success">Assignment created!</div>';
@@ -27,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             move_uploaded_file($_FILES['file']['tmp_name'], __DIR__ . '/../uploads/materials/' . $filename);
             $file_path = $filename;
         }
-        $stmt = $conn->prepare("INSERT INTO assignments (title,description,batch_id,due_date,file_path,created_by) VALUES (?,?,?,?,?,?)");
+        $stmt = $conn->prepare("INSERT INTO learning_resources (resource_kind,title,description,batch_id,due_date,file_path,uploaded_by,type) VALUES ('assignment',?,?,?,?,?,?,'assignment')");
         $stmt->bind_param('ssissi', $title, $desc, $bid, $due, $file_path, $uid); 
         if ($stmt->execute()) {
             notifyAssignmentCreated($conn, $bid, $title, $due);
@@ -44,8 +43,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$batches = $conn->query("SELECT * FROM batches WHERE teacher_id=$tid AND status='active'");
-$assignments = $conn->query("SELECT a.*, b.name as batch_name, sub.name as subject_name, (SELECT COUNT(*) FROM submissions s WHERE s.assignment_id=a.id) as sub_count FROM assignments a LEFT JOIN batches b ON a.batch_id=b.id LEFT JOIN subjects sub ON a.subject_id=sub.id WHERE b.teacher_id=$tid ORDER BY a.id DESC");
+$batches = $conn->query("SELECT * FROM batches WHERE teacher_id=$tid AND batch_type='online_batch' AND status='active'");
+$assignments = $conn->query("SELECT a.*, b.name as batch_name, sub.setting_value as subject_name, (SELECT COUNT(*) FROM submissions s WHERE s.assignment_id=a.id) as sub_count FROM learning_resources a LEFT JOIN batches b ON a.batch_id=b.id LEFT JOIN app_settings sub ON a.subject_id=sub.id AND sub.setting_group='subject' WHERE a.resource_kind='assignment' AND b.teacher_id=$tid ORDER BY a.id DESC");
 
 require_once '../includes/header.php';
 ?>

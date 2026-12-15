@@ -46,49 +46,17 @@ function getDefaultAiConfig() {
  * Ensure database tables exist (non-blocking)
  */
 function ensureAiTablesExist($conn) {
-    if (!$conn || $conn->connect_error) return false;
-
-    $conn->query("
-        CREATE TABLE IF NOT EXISTS `ai_settings` (
-            `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-            `setting_key` VARCHAR(60) NOT NULL UNIQUE,
-            `setting_value` TEXT NULL,
-            `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-    ");
-
-    $conn->query("
-        CREATE TABLE IF NOT EXISTS `ai_chat_logs` (
-            `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-            `user_id` INT NULL,
-            `user_role` VARCHAR(20) DEFAULT 'guest',
-            `user_name` VARCHAR(100) DEFAULT 'Guest',
-            `user_message` TEXT NULL,
-            `bot_response` TEXT NULL,
-            `provider` VARCHAR(50) DEFAULT 'groq',
-            `model` VARCHAR(100) NULL,
-            `status` ENUM('success', 'error') DEFAULT 'success',
-            `error_message` TEXT NULL,
-            `latency_ms` INT DEFAULT 0,
-            `tokens_used` INT DEFAULT 0,
-            `ip_address` VARCHAR(45) NULL,
-            `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-    ");
-
-    return true;
+    return ($conn && !$conn->connect_error);
 }
 
 /**
- * Load AI settings with multi-tier fallback (DB -> JSON file -> Defaults)
+ * Load AI settings from DB (app_settings) with JSON & defaults fallback
  */
 function getAiConfig($conn = null) {
     $defaults = getDefaultAiConfig();
 
-    // 1. Try reading from Database
     if ($conn && !$conn->connect_error) {
-        ensureAiTablesExist($conn);
-        $res = $conn->query("SELECT setting_key, setting_value FROM ai_settings");
+        $res = $conn->query("SELECT setting_key, setting_value FROM app_settings WHERE setting_group = 'ai'");
         if ($res && $res->num_rows > 0) {
             $dbSettings = [];
             while ($row = $res->fetch_assoc()) {
@@ -98,7 +66,6 @@ function getAiConfig($conn = null) {
         }
     }
 
-    // 2. Try reading from JSON config file
     if (file_exists(SETTINGS_JSON_PATH)) {
         $json = @file_get_contents(SETTINGS_JSON_PATH);
         $data = json_decode($json, true);
@@ -111,22 +78,21 @@ function getAiConfig($conn = null) {
 }
 
 /**
- * Save AI settings to both Database and JSON config file
+ * Save AI settings to app_settings table
  */
 function saveAiConfig($conn, $newSettings) {
     $current = getAiConfig($conn);
     $merged = array_merge($current, $newSettings);
 
-    // Save to JSON file
-    @file_put_contents(SETTINGS_JSON_PATH, json_encode($merged, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
-
-    // Save to Database if connected
     if ($conn && !$conn->connect_error) {
-        ensureAiTablesExist($conn);
-        foreach ($merged as $key => $val) {
-            $k = $conn->real_escape_string($key);
-            $v = $conn->real_escape_string((string)$val);
-            $conn->query("INSERT INTO ai_settings (setting_key, setting_value) VALUES ('$k', '$v') ON DUPLICATE KEY UPDATE setting_value = '$v'");
+        $stmt = $conn->prepare("INSERT INTO app_settings (setting_group, setting_key, setting_value) VALUES ('ai', ?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
+        if ($stmt) {
+            foreach ($merged as $key => $val) {
+                $v = (string)$val;
+                $stmt->bind_param('ss', $key, $v);
+                $stmt->execute();
+            }
+            $stmt->close();
         }
     }
 
@@ -134,31 +100,37 @@ function saveAiConfig($conn, $newSettings) {
 }
 
 /**
- * Log AI Interaction to Database (Safely fails silent if DB unreachable)
+ * Log AI Interaction to communications table (channel_type='ai_log')
  */
 function logAiChat($conn, $data) {
     if (!$conn || $conn->connect_error) return false;
 
     try {
-        ensureAiTablesExist($conn);
-        $userId = !empty($data['user_id']) ? (int)$data['user_id'] : "NULL";
-        $role = $conn->real_escape_string($data['user_role'] ?? 'guest');
-        $name = $conn->real_escape_string($data['user_name'] ?? 'Guest');
-        $msg = $conn->real_escape_string($data['user_message'] ?? '');
-        $resp = $conn->real_escape_string($data['bot_response'] ?? '');
-        $provider = $conn->real_escape_string($data['provider'] ?? 'groq');
-        $model = $conn->real_escape_string($data['model'] ?? '');
-        $status = ($data['status'] ?? 'success') === 'error' ? 'error' : 'success';
-        $errMsg = !empty($data['error_message']) ? "'" . $conn->real_escape_string($data['error_message']) . "'" : "NULL";
-        $latency = (int)($data['latency_ms'] ?? 0);
-        $tokens = (int)($data['tokens_used'] ?? 0);
-        $ip = $conn->real_escape_string($_SERVER['REMOTE_ADDR'] ?? '');
+        $userId   = !empty($data['user_id']) ? (int)$data['user_id'] : null;
+        $role     = (string)($data['user_role'] ?? 'guest');
+        $name     = (string)($data['user_name'] ?? 'Guest');
+        $msg      = (string)($data['user_message'] ?? '');
+        $resp     = (string)($data['bot_response'] ?? '');
+        $provider = (string)($data['provider'] ?? 'groq');
+        $model    = (string)($data['model'] ?? '');
+        $status   = ($data['status'] ?? 'success') === 'error' ? 'error' : 'success';
+        $meta     = json_encode([
+            'user_role'     => $role,
+            'user_name'     => $name,
+            'provider'      => $provider,
+            'model'         => $model,
+            'error_message' => $data['error_message'] ?? null,
+            'latency_ms'    => (int)($data['latency_ms'] ?? 0),
+            'tokens_used'   => (int)($data['tokens_used'] ?? 0),
+            'ip_address'    => $_SERVER['REMOTE_ADDR'] ?? '',
+        ]);
 
-        $sql = "INSERT INTO ai_chat_logs 
-                (user_id, user_role, user_name, user_message, bot_response, provider, model, status, error_message, latency_ms, tokens_used, ip_address) 
-                VALUES 
-                ($userId, '$role', '$name', '$msg', '$resp', '$provider', '$model', '$status', $errMsg, $latency, $tokens, '$ip')";
-        return $conn->query($sql);
+        $stmt = $conn->prepare("INSERT INTO communications (channel_type, sub_type, sender_id, title, body, reply_text, status, meta_json) VALUES ('ai_log', ?, ?, ?, ?, ?, ?, ?)");
+        if (!$stmt) return false;
+        $stmt->bind_param('sisssss', $provider, $userId, $model, $msg, $resp, $status, $meta);
+        $ok = $stmt->execute();
+        $stmt->close();
+        return $ok;
     } catch (Exception $e) {
         return false;
     }

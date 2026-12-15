@@ -4,27 +4,27 @@ requireRole('admin');
 
 // ---- Enrollment Report ----
 $enrollment = $conn->query("
-    SELECT b.name as batch_name, sub.name as subject_name, u.name as teacher_name,
+    SELECT b.name as batch_name, sub.setting_value as subject_name, u.name as teacher_name,
            b.grade, b.max_students,
            COUNT(bs.student_id) as enrolled
     FROM batches b
-    LEFT JOIN batch_students bs ON bs.batch_id = b.id
-    LEFT JOIN subjects sub ON b.subject_id = sub.id
-    LEFT JOIN teachers t ON b.teacher_id = t.id
-    LEFT JOIN users u ON t.user_id = u.id
+    LEFT JOIN batch_enrollments bs ON bs.batch_id = b.id AND bs.status = 'approved'
+    LEFT JOIN app_settings sub ON b.subject_id = sub.id AND sub.setting_group = 'subject'
+    LEFT JOIN users u ON b.teacher_id = u.id
+    WHERE b.batch_type = 'online_batch'
     GROUP BY b.id
     ORDER BY b.id DESC
 ");
 
 // ---- Attendance Summary ----
 $att_summary = $conn->query("
-    SELECT u.name, s.roll_number, s.grade,
+    SELECT u.name, u.roll_number, u.grade,
            COUNT(a.id) as total,
            SUM(a.status='present') as present
-    FROM students s
-    JOIN users u ON s.user_id = u.id
-    LEFT JOIN attendance a ON a.student_id = s.id
-    GROUP BY s.id
+    FROM users u
+    LEFT JOIN attendance a ON a.user_id = u.id AND a.context_type = 'batch_daily'
+    WHERE u.role = 'student'
+    GROUP BY u.id
     ORDER BY u.name
     LIMIT 50
 ");
@@ -37,13 +37,14 @@ $fee_summary = $conn->query("
         SUM(CASE WHEN status IN ('unpaid','overdue') THEN amount ELSE 0 END) as pending,
         COUNT(*) as total_records,
         SUM(status='paid') as paid_count
-    FROM fees
+    FROM finance_ledger
+    WHERE entry_type='fee'
 ");
 $fs = $fee_summary->fetch_assoc();
 
-$total_students  = $conn->query("SELECT COUNT(*) as c FROM students")->fetch_assoc()['c'];
-$total_teachers  = $conn->query("SELECT COUNT(*) as c FROM teachers WHERE approval_status='approved'")->fetch_assoc()['c'];
-$total_batches   = $conn->query("SELECT COUNT(*) as c FROM batches WHERE status='active'")->fetch_assoc()['c'];
+$total_students  = $conn->query("SELECT COUNT(*) as c FROM users WHERE role='student'")->fetch_assoc()['c'];
+$total_teachers  = $conn->query("SELECT COUNT(*) as c FROM users WHERE role='teacher' AND approval_status='approved'")->fetch_assoc()['c'];
+$total_batches   = $conn->query("SELECT COUNT(*) as c FROM batches WHERE batch_type='online_batch' AND status='active'")->fetch_assoc()['c'];
 ?>
 <div class="page-header">
     <div><h1>Reports & Analytics</h1><p>Comprehensive overview of institution performance</p></div>

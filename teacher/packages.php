@@ -1,9 +1,8 @@
 <?php
 require_once '../includes/header.php';
 requireRole('teacher');
-$teacher = $conn->query("SELECT t.id FROM teachers t WHERE t.user_id={$_SESSION['user_id']}")->fetch_assoc();
-$tid     = $teacher['id'];
-$uid     = $_SESSION['user_id'];
+$tid     = (int)$_SESSION['user_id'];
+$uid     = $tid;
 $msg     = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -14,7 +13,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $price = floatval($_POST['price']);
         $dur   = (int)$_POST['duration_months'];
         $type  = $_POST['type'];
-        $stmt  = $conn->prepare("INSERT INTO packages (name, description, price, duration_months, type, teacher_id) VALUES (?,?,?,?,?,?)");
+        $stmt  = $conn->prepare("INSERT INTO batches (batch_type, name, description, price, duration_months, package_type, teacher_id, status) VALUES ('package',?,?,?,?,?,?,'active')");
         $stmt->bind_param('ssdisi', $name, $desc, $price, $dur, $type, $tid);
         if ($stmt->execute()) {
             require_once __DIR__ . '/../includes/notification_helper.php';
@@ -23,12 +22,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($action === 'delete') {
         $pid = (int)$_POST['package_id'];
-        $conn->query("DELETE FROM packages WHERE id=$pid AND teacher_id=$tid");
+        $conn->query("DELETE FROM batches WHERE id=$pid AND batch_type='package' AND teacher_id=$tid");
         $msg = '<div class="alert alert-success">Package deleted.</div>';
     }
 }
 
-$packages = $conn->query("SELECT * FROM packages WHERE teacher_id=$tid ORDER BY id DESC");
+$packages = $conn->query("SELECT *, package_type AS type FROM batches WHERE batch_type='package' AND teacher_id=$tid ORDER BY id DESC");
 ?>
 <div class="page-header">
     <div><h1>Packages</h1><p>Create learning packages for students</p></div>

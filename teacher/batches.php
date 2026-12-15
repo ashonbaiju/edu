@@ -3,8 +3,7 @@ require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/auth.php';
 requireRole('teacher');
 
-$teacher = $conn->query("SELECT t.id FROM teachers t WHERE t.user_id={$_SESSION['user_id']}")->fetch_assoc();
-$tid = $teacher['id'];
+$tid = (int)$_SESSION['user_id'];
 $msg = '';
 
 if (isset($_GET['success'])) $msg = '<div class="alert alert-success">Batch request submitted for admin approval!</div>';
@@ -18,8 +17,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $schedule = mysqli_real_escape_string($conn, $_POST['schedule']);
         $max = (int)$_POST['max_students'];
         
-        $sql = "INSERT INTO batches (name, teacher_id, subject_id, grade, schedule, max_students, status) 
-                VALUES ('$name', $tid, $sid, '$grade', '$schedule', $max, 'pending')";
+        $sql = "INSERT INTO batches (batch_type, name, teacher_id, subject_id, grade, schedule, max_students, status) 
+                VALUES ('online_batch', '$name', $tid, $sid, '$grade', '$schedule', $max, 'pending')";
         
         if ($conn->query($sql)) {
             header("Location: batches.php?success=1");
@@ -30,9 +29,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $sid = (int)$_POST['student_id'];
         $ok = $conn->query("SELECT id FROM batches WHERE id=$bid AND teacher_id=$tid")->num_rows;
         if ($ok) {
-            $check = $conn->query("SELECT id FROM batch_students WHERE batch_id=$bid AND student_id=$sid");
-            if ($check->num_rows === 0) {
-                $conn->query("INSERT INTO batch_students (batch_id, student_id) VALUES ($bid, $sid)");
+            $check = $conn->query("SELECT id, status FROM batch_enrollments WHERE batch_id=$bid AND student_id=$sid")->fetch_assoc();
+            if (!$check) {
+                $conn->query("INSERT INTO batch_enrollments (batch_id, student_id, status, enrolled_at) VALUES ($bid, $sid, 'approved', NOW())");
+                $msg = '<div class="alert alert-success">Student enrolled!</div>';
+            } elseif ($check['status'] !== 'approved') {
+                $conn->query("UPDATE batch_enrollments SET status='approved', enrolled_at=NOW() WHERE id={$check['id']}");
                 $msg = '<div class="alert alert-success">Student enrolled!</div>';
             } else {
                 $msg = '<div class="alert alert-warning">Student already in this batch.</div>';
@@ -41,34 +43,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'remove') {
         $bid = (int)$_POST['batch_id'];
         $sid = (int)$_POST['student_id'];
-        $conn->query("DELETE FROM batch_students WHERE batch_id=$bid AND student_id=$sid");
+        $conn->query("DELETE FROM batch_enrollments WHERE batch_id=$bid AND student_id=$sid");
         $msg = '<div class="alert alert-success">Student removed from batch.</div>';
     }
 }
 
 $my_batches = $conn->query("
-    SELECT b.*, sub.name as subject_name,
-           (SELECT COUNT(*) FROM batch_students bs WHERE bs.batch_id=b.id) as enrolled
+    SELECT b.*, sub.setting_value as subject_name,
+           (SELECT COUNT(*) FROM batch_enrollments bs WHERE bs.batch_id=b.id AND bs.status='approved') as enrolled
     FROM batches b
-    LEFT JOIN subjects sub ON b.subject_id=sub.id
-    WHERE b.teacher_id=$tid
+    LEFT JOIN app_settings sub ON b.subject_id=sub.id AND sub.setting_group='subject'
+    WHERE b.teacher_id=$tid AND b.batch_type='online_batch'
     ORDER BY b.id DESC
 ");
 
-$subjects = $conn->query("SELECT * FROM subjects ORDER BY name");
-$all_students = $conn->query("SELECT s.id, u.name, s.roll_number FROM students s JOIN users u ON s.user_id=u.id ORDER BY u.name");
+$subjects = $conn->query("SELECT id, setting_key AS code, setting_value AS name FROM app_settings WHERE setting_group='subject' ORDER BY setting_value");
+$all_students = $conn->query("SELECT id, name, roll_number FROM users WHERE role='student' ORDER BY name");
 
 $selected_batch = (int)($_GET['batch_id'] ?? 0);
 $batch_students_list = [];
 if ($selected_batch) {
     $sq = $conn->query("
-        SELECT s.id, u.name, s.roll_number, s.grade,
-               (SELECT COUNT(*) FROM attendance WHERE student_id=s.id AND batch_id=$selected_batch) as att_total,
-               (SELECT COUNT(*) FROM attendance WHERE student_id=s.id AND batch_id=$selected_batch AND status='present') as att_present
-        FROM batch_students bs
-        JOIN students s ON bs.student_id=s.id
-        JOIN users u ON s.user_id=u.id
-        WHERE bs.batch_id=$selected_batch
+        SELECT u.id, u.name, u.roll_number, u.grade,
+               (SELECT COUNT(*) FROM attendance WHERE context_type='batch_daily' AND user_id=u.id AND context_id=$selected_batch) as att_total,
+               (SELECT COUNT(*) FROM attendance WHERE context_type='batch_daily' AND user_id=u.id AND context_id=$selected_batch AND status='present') as att_present
+        FROM batch_enrollments bs
+        JOIN users u ON bs.student_id=u.id
+        WHERE bs.batch_id=$selected_batch AND bs.status='approved'
         ORDER BY u.name
     ");
     while ($row = $sq->fetch_assoc()) $batch_students_list[] = $row;
@@ -109,7 +110,7 @@ require_once '../includes/header.php';
 </div>
 
 <?php if ($selected_batch):
-    $current_batch = $conn->query("SELECT b.*, sub.name as sname FROM batches b LEFT JOIN subjects sub ON b.subject_id=sub.id WHERE b.id=$selected_batch AND b.teacher_id=$tid")->fetch_assoc();
+    $current_batch = $conn->query("SELECT b.*, sub.setting_value as sname FROM batches b LEFT JOIN app_settings sub ON b.subject_id=sub.id AND sub.setting_group='subject' WHERE b.id=$selected_batch AND b.teacher_id=$tid")->fetch_assoc();
     if ($current_batch): ?>
 <div class="table-card">
     <div class="table-header">

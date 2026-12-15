@@ -1,8 +1,7 @@
 <?php
 /**
- * Parent Helper — shared child-switching logic
- * Every parent page includes this after header.php.
- * Provides $children[], $child (active child assoc), $sid, $child_user.
+ * Parent Helper — shared child-switching logic (15-Table Edition)
+ * Provides $children[], $child, $sid (student users.id), $child_user, $child_name.
  */
 requireRole('parent');
 require_once __DIR__ . '/../includes/ensure_parent_tables.php';
@@ -10,15 +9,13 @@ ensureParentSchema($conn);
 
 $pid = $_SESSION['user_id'];
 
-// Fetch all linked children
 $children_res = $conn->query("
-    SELECT ps.*, s.id as sid, s.roll_number, s.grade, s.phone as student_phone,
-           s.date_of_birth, s.gender, s.parent_name, s.parent_phone, s.address,
-           u.id as child_uid, u.name as child_name, u.email as child_email, u.avatar as child_avatar,
+    SELECT ps.*, u.id AS sid, u.roll_number, u.grade, u.phone AS student_phone,
+           u.date_of_birth, u.gender, u.parent_name, u.parent_phone, u.address,
+           u.id AS child_uid, u.name AS child_name, u.email AS child_email, u.avatar AS child_avatar,
            ps.relationship
     FROM parent_students ps
-    JOIN students s ON ps.student_id = s.id
-    JOIN users u ON s.user_id = u.id
+    JOIN users u ON ps.student_id = u.id
     WHERE ps.parent_id = $pid
     ORDER BY ps.is_primary DESC, u.name ASC
 ");
@@ -38,10 +35,8 @@ if (count($children) === 0) {
     exit;
 }
 
-// Active child selection (via ?child=student_id or first child)
 $active_child_id = (int)($_GET['child'] ?? $_SESSION['active_child'] ?? $children[0]['sid']);
 
-// Validate the ID belongs to this parent
 $child = null;
 foreach ($children as $c) {
     if ($c['sid'] == $active_child_id) {
@@ -59,7 +54,6 @@ $sid        = $child['sid'];
 $child_user = $child['child_uid'];
 $child_name = $child['child_name'];
 
-// Helper to build child-switcher URL parameter
 function childParam($extra = '') {
     global $active_child_id;
     $sep = strpos($extra, '?') !== false ? '&' : '?';
@@ -68,7 +62,6 @@ function childParam($extra = '') {
 ?>
 
 <?php if (count($children) > 1): ?>
-<!-- Multi-child switcher -->
 <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap;">
     <span style="font-size:0.82rem;color:var(--text-secondary);font-weight:600;">
         <i class="fa-solid fa-child"></i> Viewing for:

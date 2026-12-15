@@ -21,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
         exit;
     }
     $esc = $conn->real_escape_string(json_encode($decoded, JSON_UNESCAPED_UNICODE));
-    $ok = $conn->query("UPDATE teachers SET ocr_analysis='$esc' WHERE user_id=$uidAjax");
+    $ok = $conn->query("UPDATE users SET ocr_analysis='$esc' WHERE id=$uidAjax AND role='teacher'");
     echo json_encode(['success' => (bool)$ok]);
     exit;
 }
@@ -31,8 +31,8 @@ require_once '../includes/ocr_helper.php';
 requireRole('teacher');
 ensureTeacherOcrColumn($conn);
 $uid     = (int)$_SESSION['user_id'];
-$teacher = $conn->query("SELECT t.* FROM teachers t WHERE t.user_id=$uid")->fetch_assoc();
-$tid     = (int)$teacher['id'];
+$teacher = $conn->query("SELECT * FROM users WHERE id=$uid AND role='teacher'")->fetch_assoc();
+$tid     = $uid;
 $msg     = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -48,19 +48,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         handleAvatarUpload($conn, $uid);
 
-        $uStmt = $conn->prepare("UPDATE users SET name=? WHERE id=?");
-        $uStmt->bind_param('si', $name, $uid);
-        $uStmt->execute();
-        $uStmt->close();
-
-        $stmt = $conn->prepare("UPDATE teachers SET qualification=?, specialization=?, phone=?, address=?, gender=?, experience_years=? WHERE id=?");
-        $stmt->bind_param('sssssii', $qual, $spec, $phone, $addr, $gender, $exp, $tid);
+        $stmt = $conn->prepare("UPDATE users SET name=?, qualification=?, specialization=?, phone=?, address=?, gender=?, experience_years=? WHERE id=?");
+        $stmt->bind_param('ssssssii', $name, $qual, $spec, $phone, $addr, $gender, $exp, $uid);
         $stmt->execute();
         $stmt->close();
 
         $_SESSION['name'] = $name;
         $msg = '<div class="alert alert-success">Profile updated!</div>';
-        $teacher = $conn->query("SELECT t.* FROM teachers t WHERE t.user_id=$uid")->fetch_assoc();
+        $teacher = $conn->query("SELECT * FROM users WHERE id=$uid AND role='teacher'")->fetch_assoc();
     } elseif ($action === 'update_verification') {
         $aadharNum = $conn->real_escape_string(trim((string)($_POST['aadhar_number'] ?? ($teacher['aadhar_number'] ?? ''))));
         $uploadDir = __DIR__ . '/../uploads/documents/';
@@ -111,7 +106,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $newAadhaarStatus = $aadharUploaded ? 'pending' : ($teacher['aadhar_status'] ?? 'pending');
             $newCertStatus    = $certUploaded ? 'pending' : ($teacher['certificate_status'] ?? 'pending');
 
-            $sqlUpd = "UPDATE teachers SET
+            $sqlUpd = "UPDATE users SET
                 aadhar_number='$aadharNum',
                 aadhar_file='" . $conn->real_escape_string($aadharFile) . "',
                 certificate_file='" . $conn->real_escape_string($certFile) . "',
@@ -119,11 +114,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 certificate_status='" . $conn->real_escape_string($newCertStatus) . "',
                 ocr_analysis=$ocrSql
                 $newStatusSql
-                WHERE id=$tid";
+                WHERE id=$uid AND role='teacher'";
 
             if ($conn->query($sqlUpd)) {
                 $msg = '<div class="alert alert-success">Verification documents saved and matched with your profile!</div>';
-                $teacher = $conn->query("SELECT t.* FROM teachers t WHERE t.user_id=$uid")->fetch_assoc();
+                $teacher = $conn->query("SELECT * FROM users WHERE id=$uid AND role='teacher'")->fetch_assoc();
             } else {
                 $msg = '<div class="alert alert-danger">Could not update verification details.</div>';
             }

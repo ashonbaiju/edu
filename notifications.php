@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['notif_page_action']))
     if ($act === 'mark_one') {
         $nid = (int)($_POST['notif_id'] ?? 0);
         if ($nid > 0) {
-            $stmt = $conn->prepare("UPDATE notifications SET is_read=1 WHERE id=? AND user_id=?");
+            $stmt = $conn->prepare("UPDATE communications SET is_read=1 WHERE id=? AND channel_type='notification' AND target_id=?");
             if ($stmt) {
                 $stmt->bind_param('ii', $nid, $uid);
                 $stmt->execute();
@@ -32,11 +32,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['notif_page_action']))
         header('Location: notifications.php?' . http_build_query(['status' => $_GET['status'] ?? 'all', 'type' => $_GET['type'] ?? 'all', 'q' => $_GET['q'] ?? '']));
         exit;
     } elseif ($act === 'mark_all') {
-        $conn->query("UPDATE notifications SET is_read=1 WHERE user_id=$uid");
+        $conn->query("UPDATE communications SET is_read=1 WHERE channel_type='notification' AND target_id=$uid");
         header('Location: notifications.php?msg=marked_all');
         exit;
     } elseif ($act === 'delete_read') {
-        $conn->query("DELETE FROM notifications WHERE user_id=$uid AND is_read=1");
+        $conn->query("DELETE FROM communications WHERE channel_type='notification' AND target_id=$uid AND is_read=1");
         header('Location: notifications.php?msg=cleared_read');
         exit;
     }
@@ -48,23 +48,23 @@ $statusFilter = in_array($_GET['status'] ?? 'all', ['all', 'unread', 'read'], tr
 $typeFilter   = trim((string)($_GET['type'] ?? 'all'));
 $search       = trim((string)($_GET['q'] ?? ''));
 
-$totalAll    = safeCountQuery($conn, "SELECT COUNT(*) FROM notifications WHERE user_id=$uid");
-$totalUnread = safeCountQuery($conn, "SELECT COUNT(*) FROM notifications WHERE user_id=$uid AND is_read=0");
+$totalAll    = safeCountQuery($conn, "SELECT COUNT(*) FROM communications WHERE channel_type='notification' AND target_id=$uid");
+$totalUnread = safeCountQuery($conn, "SELECT COUNT(*) FROM communications WHERE channel_type='notification' AND target_id=$uid AND is_read=0");
 $totalRead   = max(0, $totalAll - $totalUnread);
 
-$where = ["user_id = $uid"];
+$where = ["channel_type = 'notification'", "target_id = $uid"];
 if ($statusFilter === 'unread') {
     $where[] = "is_read = 0";
 } elseif ($statusFilter === 'read') {
     $where[] = "is_read = 1";
 }
 if ($typeFilter !== '' && $typeFilter !== 'all') {
-    $where[] = "type = '" . $conn->real_escape_string($typeFilter) . "'";
+    $where[] = "sub_type = '" . $conn->real_escape_string($typeFilter) . "'";
 }
 $whereSql = implode(' AND ', $where);
 
 $allNotifs = [];
-$res = $conn->query("SELECT * FROM notifications WHERE $whereSql ORDER BY is_read ASC, id DESC LIMIT 200");
+$res = $conn->query("SELECT id, target_id AS user_id, title, body AS message, COALESCE(sub_type, 'info') AS type, is_read, created_at FROM communications WHERE $whereSql ORDER BY is_read ASC, id DESC LIMIT 200");
 if ($res) {
     while ($row = $res->fetch_assoc()) {
         if ($search !== '') {

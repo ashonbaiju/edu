@@ -13,8 +13,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['request_ptm'])) {
     $timeVal = $time !== '' ? $time : null;
     $reason = trim((string)($_POST['reason'] ?? ''));
     if ($teacher_id && $date !== '') {
-        $stmt = $conn->prepare("INSERT INTO ptm_requests (parent_id, teacher_id, student_id, requested_date, requested_time, reason) VALUES (?, ?, ?, ?, ?, ?)");
-        if ($stmt && $stmt->bind_param('iiisss', $pid, $teacher_id, $sid, $date, $timeVal, $reason) && $stmt->execute()) {
+        $sched = $date . ' ' . ($timeVal ?: '10:00:00');
+        $stmt = $conn->prepare("INSERT INTO sessions (session_type, parent_id, teacher_id, student_id, title, scheduled_at, status, meeting_status, reason) VALUES ('ptm', ?, ?, ?, 'Parent-Teacher Meeting', ?, 'pending', 'not_started', ?)");
+        if ($stmt && $stmt->bind_param('iiiss', $pid, $teacher_id, $sid, $sched, $reason) && $stmt->execute()) {
             require_once __DIR__ . '/../includes/notification_helper.php';
             notifyPtmRequestCreated($conn, $teacher_id, (string)($_SESSION['name'] ?? 'Parent'), (int)$sid, $date);
             $msg = '<div class="alert alert-success"><i class="fa-solid fa-check-circle"></i> PTM request submitted! The teacher has been notified.</div>';
@@ -26,26 +27,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['request_ptm'])) {
 }
 
 // Mark parent's PTM notifications as read when viewing PTM page
-$conn->query("UPDATE notifications SET is_read = 1 WHERE user_id = $pid AND type = 'ptm' AND is_read = 0");
+$conn->query("UPDATE communications SET is_read = 1 WHERE channel_type = 'notification' AND target_id = $pid AND sub_type = 'ptm' AND is_read = 0");
 
 // Child's teachers
 $teachers = $conn->query("
-    SELECT DISTINCT t.id, u.name, sub.name as subject_name
-    FROM batch_students bs
+    SELECT DISTINCT u.id, u.name, sub.setting_value as subject_name
+    FROM batch_enrollments bs
     JOIN batches b ON bs.batch_id=b.id
-    JOIN teachers t ON b.teacher_id=t.id
-    JOIN users u ON t.user_id=u.id
-    LEFT JOIN subjects sub ON b.subject_id=sub.id
-    WHERE bs.student_id=$sid
+    JOIN users u ON b.teacher_id=u.id
+    LEFT JOIN app_settings sub ON b.subject_id=sub.id AND sub.setting_group='subject'
+    WHERE bs.student_id=$sid AND bs.status='approved'
 ");
 
 // Existing requests
 $requests = $conn->query("
-    SELECT ptm.*, u.name as teacher_name
-    FROM ptm_requests ptm
-    JOIN teachers t ON ptm.teacher_id=t.id
-    JOIN users u ON t.user_id=u.id
-    WHERE ptm.parent_id=$pid AND ptm.student_id=$sid
+    SELECT ptm.*, DATE(ptm.scheduled_at) as requested_date, TIME(ptm.scheduled_at) as requested_time,
+           ptm.remarks as teacher_remarks, u.name as teacher_name
+    FROM sessions ptm
+    JOIN users u ON ptm.teacher_id=u.id
+    WHERE ptm.session_type='ptm' AND ptm.parent_id=$pid AND ptm.student_id=$sid
     ORDER BY ptm.created_at DESC LIMIT 15
 ");
 ?>

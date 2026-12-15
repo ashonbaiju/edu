@@ -1,10 +1,10 @@
 <?php
 require_once '../includes/header.php';
 requireRole('student');
-$uid = $_SESSION['user_id'];
-$student = $conn->query("SELECT s.*, u.name, u.email FROM students s JOIN users u ON s.user_id=u.id WHERE s.user_id=$uid")->fetch_assoc();
+$uid = (int)$_SESSION['user_id'];
+$student = $conn->query("SELECT * FROM users WHERE id=$uid AND role='student'")->fetch_assoc();
 if (!$student) { echo '<div class="alert alert-warning">Student profile not found.</div>'; require_once '../includes/footer.php'; exit; }
-$sid = $student['id'];
+$sid = $uid;
 $msg = '';
 
 // Handle feedback submission
@@ -14,7 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'submi
     $rating       = max(1, min(5, (int)($_POST['rating'] ?? 5)));
     $comment      = trim($_POST['comment'] ?? '');
 
-    $stmt = $conn->prepare("INSERT INTO feedback (user_id, target_user_id, target_type, rating, comment) VALUES (?,?,?,?,?)");
+    $stmt = $conn->prepare("INSERT INTO support_tickets (entry_type, user_id, target_user_id, target_type, rating, body) VALUES ('feedback',?,?,?,?,?)");
     $stmt->bind_param('iisis', $uid, $target_user, $target_type, $rating, $comment);
     $stmt->execute();
     $msg = '<div class="alert alert-success"><i class="fa-solid fa-check"></i> Feedback submitted successfully! Thank you.</div>';
@@ -22,22 +22,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'submi
 
 // Get my teachers for feedback targeting
 $my_teachers = $conn->query("
-    SELECT DISTINCT t.id, u.id as user_id, u.name as teacher_name, sub.name as subject_name
-    FROM batch_students bs
+    SELECT DISTINCT u.id, u.id as user_id, u.name as teacher_name, sub.setting_value as subject_name
+    FROM batch_enrollments bs
     JOIN batches b ON bs.batch_id=b.id
-    JOIN teachers t ON b.teacher_id=t.id
-    JOIN users u ON t.user_id=u.id
-    LEFT JOIN subjects sub ON b.subject_id=sub.id
-    WHERE bs.student_id=$sid
+    JOIN users u ON b.teacher_id=u.id
+    LEFT JOIN app_settings sub ON b.subject_id=sub.id AND sub.setting_group='subject'
+    WHERE bs.student_id=$sid AND bs.status='approved'
     ORDER BY u.name
 ");
 
 // My past feedback
 $my_feedback = $conn->query("
-    SELECT f.*, u.name as target_name
-    FROM feedback f
+    SELECT f.*, f.body as comment, u.name as target_name
+    FROM support_tickets f
     LEFT JOIN users u ON f.target_user_id=u.id
-    WHERE f.user_id=$uid
+    WHERE f.entry_type='feedback' AND f.user_id=$uid
     ORDER BY f.created_at DESC
 ");
 ?>

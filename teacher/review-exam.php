@@ -4,22 +4,16 @@ requireRole('teacher');
 
 ensureExamSchema($conn);
 
-$teacher = $conn->query("SELECT t.id FROM teachers t WHERE t.user_id={$_SESSION['user_id']}")->fetch_assoc();
-if (!$teacher) {
-    echo '<div class="alert alert-danger">Your teacher profile could not be loaded.</div>';
-    require_once '../includes/footer.php';
-    exit;
-}
-$tid = (int)$teacher['id'];
-$teacherUserId = (int)$_SESSION['user_id'];
+$tid = (int)$_SESSION['user_id'];
+$teacherUserId = $tid;
 $exam_id = (int)($_GET['exam_id'] ?? 0);
 
 $exam = $conn->query("
-    SELECT e.*, sub.name AS subject_name, b.name AS batch_name
-    FROM exams e
+    SELECT e.*, e.assessment_type AS exam_type, sub.setting_value AS subject_name, b.name AS batch_name
+    FROM assessments e
     LEFT JOIN batches b ON e.batch_id = b.id
-    LEFT JOIN subjects sub ON e.subject_id = sub.id
-    WHERE e.id = $exam_id AND (b.teacher_id = $tid OR e.created_by = $teacherUserId)
+    LEFT JOIN app_settings sub ON e.subject_id = sub.id AND sub.setting_group = 'subject'
+    WHERE e.id = $exam_id AND e.assessment_type != 'aptitude' AND (b.teacher_id = $tid OR e.created_by = $teacherUserId)
     LIMIT 1
 ")->fetch_assoc();
 
@@ -29,9 +23,9 @@ if (!$exam) {
     exit;
 }
 
-// Fetch questions for this exam
-$qRes = $conn->query("SELECT * FROM test_questions WHERE exam_id = $exam_id ORDER BY id ASC");
-$questions = $qRes ? $qRes->fetch_all(MYSQLI_ASSOC) : [];
+// Fetch questions for this exam from questions_json
+$questions = json_decode((string)($exam['questions_json'] ?? '[]'), true);
+if (!is_array($questions)) $questions = [];
 $textQuestionCount = 0;
 $totalQuestionMarks = 0.0;
 foreach ($questions as $q) {
@@ -46,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'grade
     $publishMode = ($_POST['publish_mode'] ?? 'publish') === 'draft' ? 'draft' : 'publish';
     $remarks     = trim((string)($_POST['remarks'] ?? ''));
 
-    $attemptRow = $conn->query("SELECT * FROM test_attempts WHERE id = $attemptId AND exam_id = $exam_id LIMIT 1")->fetch_assoc();
+    $attemptRow = $conn->query("SELECT *, answers_json AS answers, question_marks_json AS question_marks, remarks AS teacher_remarks FROM assessment_results WHERE id = $attemptId AND assessment_id = $exam_id LIMIT 1")->fetch_assoc();
     if (!$attemptRow) {
         $msg = '<div class="alert alert-danger">Attempt not found for this exam.</div>';
     } else {
@@ -95,27 +89,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'grade
             $studentId    = (int)$attemptRow['student_id'];
 
             if ($publishMode === 'publish') {
-                $stmt = $conn->prepare("UPDATE test_attempts SET score=?, total_questions=?, question_marks=?, teacher_remarks=?, is_evaluated=1, evaluated_at=NOW() WHERE id=? AND exam_id=?");
+                $stmt = $conn->prepare("UPDATE assessment_results SET marks_obtained=?, total_marks=?, question_marks_json=?, remarks=?, grade_letter=?, is_evaluated=1, is_published=1, evaluated_at=NOW() WHERE id=? AND assessment_id=?");
                 $totalMaxInt = (int)round($totalMax);
-                $stmt->bind_param('dissii', $totalAwarded, $totalMaxInt, $qMarksJson, $remarks, $attemptId, $exam_id);
+                $stmt->bind_param('disssii', $totalAwarded, $totalMaxInt, $qMarksJson, $remarks, $grade, $attemptId, $exam_id);
                 $okAttempt = $stmt->execute();
                 $stmt->close();
 
                 if ($okAttempt) {
-                    $rCheck = $conn->query("SELECT id FROM results WHERE exam_id=$exam_id AND student_id=$studentId LIMIT 1")->fetch_assoc();
-                    if ($rCheck) {
-                        $rid = (int)$rCheck['id'];
-                        $stmt2 = $conn->prepare("UPDATE results SET marks_obtained=?, grade_letter=?, remarks=?, is_published=1 WHERE id=?");
-                        $stmt2->bind_param('dssi', $totalAwarded, $grade, $remarks, $rid);
-                        $stmt2->execute();
-                        $stmt2->close();
-                    } else {
-                        $stmt2 = $conn->prepare("INSERT INTO results (student_id, exam_id, marks_obtained, grade_letter, remarks, is_published) VALUES (?,?,?,?,?,1)");
-                        $stmt2->bind_param('iidss', $studentId, $exam_id, $totalAwarded, $grade, $remarks);
-                        $stmt2->execute();
-                        $stmt2->close();
-                    }
-
                     $notified = notifyExamResultPublished($conn, $exam_id, $studentId, $totalAwarded, $denom, $grade);
                     $msg = '<div class="alert alert-success"><i class="fa-solid fa-check-circle"></i> Result published! Total: <strong>'
                         . $totalAwarded . '/' . $denom . ' (' . $pct . '%)</strong> · Grade: <strong>' . htmlspecialchars($grade) . '</strong>'
@@ -124,7 +104,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'grade
                     $msg = '<div class="alert alert-danger">Could not save evaluation: ' . htmlspecialchars($conn->error) . '</div>';
                 }
             } else {
-                $stmt = $conn->prepare("UPDATE test_attempts SET score=?, total_questions=?, question_marks=?, teacher_remarks=?, is_evaluated=0 WHERE id=? AND exam_id=?");
+                $stmt = $conn->prepare("UPDATE assessment_results SET marks_obtained=?, total_marks=?, question_marks_json=?, remarks=?, is_evaluated=0 WHERE id=? AND assessment_id=?");
                 $totalMaxInt = (int)round($totalMax);
                 $stmt->bind_param('dissii', $totalAwarded, $totalMaxInt, $qMarksJson, $remarks, $attemptId, $exam_id);
                 if ($stmt->execute()) {
@@ -139,14 +119,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'grade
 }
 
 $attemptsRes = $conn->query("
-    SELECT ta.*, s.roll_number, u.name AS student_name,
-           r.marks_obtained AS res_marks, r.grade_letter AS res_grade, r.is_published AS res_published
-    FROM test_attempts ta
-    JOIN students s ON ta.student_id = s.id
-    JOIN users u ON s.user_id = u.id
-    LEFT JOIN results r ON r.exam_id = ta.exam_id AND r.student_id = ta.student_id
-    WHERE ta.exam_id = $exam_id
-    ORDER BY ta.is_evaluated ASC, ta.submitted_at DESC
+    SELECT ta.*, u.roll_number, u.name AS student_name,
+           ta.answers_json AS answers, ta.question_marks_json AS question_marks,
+           ta.marks_obtained AS score, ta.total_marks AS total_questions,
+           ta.remarks AS teacher_remarks, ta.created_at AS submitted_at,
+           ta.marks_obtained AS res_marks, ta.grade_letter AS res_grade, ta.is_published AS res_published
+    FROM assessment_results ta
+    JOIN users u ON ta.student_id = u.id
+    WHERE ta.assessment_id = $exam_id
+    ORDER BY ta.is_evaluated ASC, ta.created_at DESC
 ");
 $attempts = $attemptsRes ? $attemptsRes->fetch_all(MYSQLI_ASSOC) : [];
 

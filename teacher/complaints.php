@@ -8,13 +8,13 @@ $msg = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'submit') {
     $subject = trim($_POST['subject']);
     $desc    = trim($_POST['description']);
-    $stmt = $conn->prepare("INSERT INTO complaints (user_id, subject, description) VALUES (?,?,?)");
+    $stmt = $conn->prepare("INSERT INTO support_tickets (entry_type, user_id, subject, body) VALUES ('complaint',?,?,?)");
     $stmt->bind_param('iss', $uid, $subject, $desc);
     $stmt->execute();
     $msg = '<div class="alert alert-success">Complaint submitted to administration!</div>';
 }
 
-$history = $conn->query("SELECT * FROM complaints WHERE user_id=$uid ORDER BY created_at DESC");
+$history = $conn->query("SELECT *, body AS description FROM support_tickets WHERE entry_type='complaint' AND user_id=$uid ORDER BY created_at DESC");
 ?>
 <div class="page-header">
     <div><h1>Complaints Center</h1><p>Report issues directly to administration</p></div>

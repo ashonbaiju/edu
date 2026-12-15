@@ -12,7 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
     if (!in_array($priority, ['low', 'medium', 'high'])) $priority = 'medium';
 
     if ($subject !== '' && $message !== '') {
-        $stmt = $conn->prepare("INSERT INTO helpdesk_tickets (user_id, subject, message, priority, status) VALUES (?, ?, ?, ?, 'open')");
+        $stmt = $conn->prepare("INSERT INTO support_tickets (entry_type, user_id, subject, body, priority, status) VALUES ('ticket', ?, ?, ?, ?, 'open')");
         $stmt->bind_param('isss', $uid, $subject, $message, $priority);
         if ($stmt->execute()) {
             $msg = '<div class="alert alert-success">Support ticket submitted! Our team will respond shortly.</div>';
@@ -22,7 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
     }
 }
 
-$tickets = $conn->query("SELECT * FROM helpdesk_tickets WHERE user_id=$uid ORDER BY created_at DESC");
+$tickets = $conn->query("SELECT *, body as message FROM support_tickets WHERE entry_type='ticket' AND user_id=$uid ORDER BY created_at DESC");
 ?>
 <div class="page-header">
     <div><h1>Help Desk</h1><p>Submit support tickets and track admin responses</p></div>

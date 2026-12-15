@@ -2,33 +2,7 @@
 require_once '../includes/header.php';
 requireRole('student');
 
-$student = $conn->query("SELECT s.id FROM students s WHERE s.user_id=" . (int)$_SESSION['user_id'] . " LIMIT 1")->fetch_assoc();
-$sid = (int)($student['id'] ?? 0);
-
-// Ensure attention_score columns exist on live_attendance safely
-try {
-    $laCol = $conn->query("SHOW COLUMNS FROM `live_attendance` LIKE 'attention_score'");
-    if ($laCol && $laCol->num_rows === 0) {
-        $conn->query("ALTER TABLE `live_attendance` ADD COLUMN `attention_score` DECIMAL(5,2) NULL DEFAULT NULL, ADD COLUMN `attention_state` VARCHAR(50) NULL DEFAULT NULL, ADD COLUMN `drowsy_alerts` INT NOT NULL DEFAULT 0, ADD COLUMN `absent_alerts` INT NOT NULL DEFAULT 0, ADD COLUMN `attention_updated_at` TIMESTAMP NULL DEFAULT NULL");
-    }
-} catch (Throwable $e) {
-}
-
-// Ensure exam_attendance table exists safely
-try {
-    $conn->query("
-        CREATE TABLE IF NOT EXISTS `exam_attendance` (
-            `id` INT AUTO_INCREMENT PRIMARY KEY,
-            `exam_id` INT NOT NULL,
-            `student_id` INT NOT NULL,
-            `status` ENUM('present','absent') NOT NULL DEFAULT 'present',
-            `marked_by` INT NULL,
-            `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY `uniq_exam_student` (`exam_id`, `student_id`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-    ");
-} catch (Throwable $e) {
-}
+$sid = (int)$_SESSION['user_id'];
 
 $activeBatchParam = (int)($_GET['batch_id'] ?? 0);
 
@@ -36,13 +10,12 @@ $activeBatchParam = (int)($_GET['batch_id'] ?? 0);
 $enrolledBatches = [];
 $bRes = $conn->query("
     SELECT b.id, b.name, b.grade, b.schedule, b.status AS batch_status,
-           sub.name AS subject_name, tu.name AS teacher_name
-    FROM batch_students bs
+           sub.setting_value AS subject_name, tu.name AS teacher_name
+    FROM batch_enrollments bs
     JOIN batches b ON bs.batch_id = b.id
-    LEFT JOIN subjects sub ON b.subject_id = sub.id
-    LEFT JOIN teachers t ON b.teacher_id = t.id
-    LEFT JOIN users tu ON t.user_id = tu.id
-    WHERE bs.student_id = $sid
+    LEFT JOIN app_settings sub ON b.subject_id = sub.id AND sub.setting_group = 'subject'
+    LEFT JOIN users tu ON b.teacher_id = tu.id
+    WHERE bs.student_id = $sid AND bs.status = 'approved' AND b.batch_type = 'online_batch'
     ORDER BY (b.status = 'active') DESC, b.name ASC
 ");
 if ($bRes) {
@@ -54,15 +27,14 @@ if ($bRes) {
 // Also include any batch_id where student already has attendance or live_attendance records (edge safety)
 $extraBatchRes = $conn->query("
     SELECT DISTINCT b.id, b.name, b.grade, b.schedule, b.status AS batch_status,
-           sub.name AS subject_name, tu.name AS teacher_name
+           sub.setting_value AS subject_name, tu.name AS teacher_name
     FROM batches b
-    LEFT JOIN subjects sub ON b.subject_id = sub.id
-    LEFT JOIN teachers t ON b.teacher_id = t.id
-    LEFT JOIN users tu ON t.user_id = tu.id
+    LEFT JOIN app_settings sub ON b.subject_id = sub.id AND sub.setting_group = 'subject'
+    LEFT JOIN users tu ON b.teacher_id = tu.id
     WHERE b.id IN (
-        SELECT batch_id FROM attendance WHERE student_id = $sid AND batch_id IS NOT NULL
+        SELECT context_id FROM attendance WHERE context_type = 'batch_daily' AND user_id = $sid AND context_id > 0
         UNION
-        SELECT lc.batch_id FROM live_attendance la JOIN live_classes lc ON la.class_id = lc.id WHERE la.student_id = $sid AND lc.batch_id IS NOT NULL
+        SELECT lc.batch_id FROM attendance la JOIN sessions lc ON la.context_id = lc.id WHERE la.context_type = 'live_class' AND la.user_id = $sid AND lc.batch_id IS NOT NULL
     )
 ");
 if ($extraBatchRes) {
@@ -78,7 +50,7 @@ if ($extraBatchRes) {
 $dailyByBatch = [];
 $monthlyByBatch = [];
 $attSummaryByBatch = [];
-$attRes = $conn->query("SELECT * FROM attendance WHERE student_id = $sid ORDER BY date DESC, id DESC");
+$attRes = $conn->query("SELECT *, context_id AS batch_id, att_date AS date FROM attendance WHERE context_type = 'batch_daily' AND user_id = $sid ORDER BY att_date DESC, id DESC");
 if ($attRes) {
     while ($ar = $attRes->fetch_assoc()) {
         $bid = !empty($ar['batch_id']) ? (int)$ar['batch_id'] : 0;
@@ -112,10 +84,9 @@ $batchInClause = !empty($batchIdsList) ? implode(',', array_map('intval', $batch
 $lcRes = $conn->query("
     SELECT lc.id AS class_id, lc.title, lc.batch_id, lc.scheduled_at, lc.start_time, lc.end_time, lc.status AS class_status, lc.created_at,
            la.id AS att_id, la.join_time, la.leave_time, la.duration, la.percentage, la.attention_score, la.attention_state, la.drowsy_alerts, la.absent_alerts
-    FROM live_classes lc
-    LEFT JOIN live_attendance la ON la.class_id = lc.id AND la.student_id = $sid
-    WHERE lc.batch_id IN ($batchInClause)
-       OR la.id IS NOT NULL
+    FROM sessions lc
+    LEFT JOIN attendance la ON la.context_type = 'live_class' AND la.context_id = lc.id AND la.user_id = $sid
+    WHERE lc.session_type = 'live_class' AND (lc.batch_id IN ($batchInClause) OR la.id IS NOT NULL)
     ORDER BY COALESCE(la.join_time, lc.start_time, lc.scheduled_at, lc.created_at) DESC, lc.id DESC
 ");
 if ($lcRes) {
@@ -143,18 +114,14 @@ if ($lcRes) {
 // Preload exams per batch
 $examsByBatch = [];
 $examRes = $conn->query("
-    SELECT DISTINCT e.id, e.title, e.exam_date, e.total_marks, e.batch_id, sub.name AS subject_name,
-           ta.submitted_at, r.marks_obtained, r.grade_letter, exa.status AS manual_status, e.created_at
-    FROM exams e
-    LEFT JOIN subjects sub ON e.subject_id = sub.id
-    LEFT JOIN test_attempts ta ON ta.exam_id = e.id AND ta.student_id = $sid
-    LEFT JOIN results r ON r.exam_id = e.id AND r.student_id = $sid
-    LEFT JOIN exam_attendance exa ON exa.exam_id = e.id AND exa.student_id = $sid
-    WHERE e.batch_id IN ($batchInClause)
-       OR e.batch_id IS NULL
-       OR ta.id IS NOT NULL
-       OR r.id IS NOT NULL
-       OR exa.id IS NOT NULL
+    SELECT DISTINCT e.id, e.title, e.exam_date, e.total_marks, e.batch_id, sub.setting_value AS subject_name,
+           ta.created_at AS submitted_at, ta.marks_obtained, ta.grade_letter, exa.status AS manual_status, e.created_at
+    FROM assessments e
+    LEFT JOIN app_settings sub ON e.subject_id = sub.id AND sub.setting_group = 'subject'
+    LEFT JOIN assessment_results ta ON ta.assessment_id = e.id AND ta.student_id = $sid
+    LEFT JOIN attendance exa ON exa.context_type = 'exam' AND exa.context_id = e.id AND exa.user_id = $sid
+    WHERE e.assessment_type != 'aptitude'
+      AND (e.batch_id IN ($batchInClause) OR e.batch_id IS NULL OR ta.id IS NOT NULL OR exa.id IS NOT NULL)
     ORDER BY COALESCE(e.exam_date, DATE(e.created_at)) DESC, e.id DESC
 ");
 if ($examRes) {

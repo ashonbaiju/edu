@@ -3,20 +3,20 @@
 require_once '../includes/header.php';
 require_once '_parent_helper.php';
 
-$batch_ids_res = $conn->query("SELECT batch_id FROM batch_students WHERE student_id=$sid");
+$batch_ids_res = $conn->query("SELECT batch_id FROM batch_enrollments WHERE student_id=$sid AND status='approved'");
 $bids = [];
 while ($r = $batch_ids_res->fetch_assoc()) $bids[] = $r['batch_id'];
 $batch_in = $bids ? implode(',', $bids) : '0';
 
 $schedule = $conn->query("
-    SELECT sc.*, b.name as batch_name, sub.name as subject_name, u.name as teacher_name
-    FROM schedules sc
+    SELECT sc.*, COALESCE(sc.slot_start, TIME(sc.start_time)) as start_time, COALESCE(sc.slot_end, TIME(sc.end_time)) as end_time,
+           b.name as batch_name, sub.setting_value as subject_name, u.name as teacher_name
+    FROM sessions sc
     JOIN batches b ON sc.batch_id=b.id
-    LEFT JOIN subjects sub ON b.subject_id=sub.id
-    LEFT JOIN teachers t ON b.teacher_id=t.id
-    LEFT JOIN users u ON t.user_id=u.id
-    WHERE sc.batch_id IN ($batch_in)
-    ORDER BY FIELD(sc.day_of_week,'Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'), sc.start_time
+    LEFT JOIN app_settings sub ON b.subject_id=sub.id AND sub.setting_group='subject'
+    LEFT JOIN users u ON b.teacher_id=u.id
+    WHERE sc.session_type='weekly_schedule' AND sc.batch_id IN ($batch_in)
+    ORDER BY FIELD(sc.day_of_week,'Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'), start_time
 ");
 
 $days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];

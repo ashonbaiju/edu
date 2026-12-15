@@ -1,20 +1,18 @@
 <?php
 require_once '../includes/header.php';
 requireRole('teacher');
-$teacher = $conn->query("SELECT t.id FROM teachers t WHERE t.user_id={$_SESSION['user_id']}")->fetch_assoc();
-$tid = (int)($teacher['id'] ?? 0);
+$tid = (int)$_SESSION['user_id'];
 
 $students = $conn->query("
-    SELECT DISTINCT s.id, u.name, u.email, u.avatar, s.roll_number, s.grade,
-           (SELECT COUNT(*) FROM attendance WHERE student_id=s.id) as att_total,
-           (SELECT COUNT(*) FROM attendance WHERE student_id=s.id AND status='present') as att_present,
-           (SELECT COUNT(*) FROM submissions sub2 JOIN assignments a2 ON sub2.assignment_id=a2.id WHERE sub2.student_id=s.id AND a2.batch_id IN (SELECT id FROM batches WHERE teacher_id=$tid)) as submissions_count,
+    SELECT DISTINCT u.id, u.name, u.email, u.avatar, u.roll_number, u.grade,
+           (SELECT COUNT(*) FROM attendance WHERE context_type='batch_daily' AND user_id=u.id) as att_total,
+           (SELECT COUNT(*) FROM attendance WHERE context_type='batch_daily' AND user_id=u.id AND status='present') as att_present,
+           (SELECT COUNT(*) FROM submissions sub2 JOIN learning_resources a2 ON sub2.assignment_id=a2.id WHERE a2.resource_kind='assignment' AND sub2.student_id=u.id AND a2.batch_id IN (SELECT id FROM batches WHERE teacher_id=$tid)) as submissions_count,
            b.name as batch_name
-    FROM batch_students bs
+    FROM batch_enrollments bs
     JOIN batches b ON bs.batch_id = b.id
-    JOIN students s ON bs.student_id = s.id
-    JOIN users u ON s.user_id = u.id
-    WHERE b.teacher_id = $tid
+    JOIN users u ON bs.student_id = u.id
+    WHERE b.teacher_id = $tid AND b.batch_type = 'online_batch' AND bs.status = 'approved'
     ORDER BY u.name
 ");
 ?>
