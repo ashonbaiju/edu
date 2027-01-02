@@ -78,6 +78,10 @@
       min-height: 960px;
       grid-template-columns: 148px 1fr 120px 1fr 272px;
     }
+    .stage.dense-7 {
+      min-height: 1184px;
+      grid-template-columns: 148px 1fr 118px 1fr 272px;
+    }
 
     svg.wires {
       position: absolute;
@@ -124,7 +128,8 @@
       background: #ffffff;
     }
     .stage.dense-5 .entity,
-    .stage.dense-6 .entity {
+    .stage.dense-6 .entity,
+    .stage.dense-7 .entity {
       min-height: 104px;
     }
     .entity small {
@@ -151,6 +156,7 @@
     }
     .stage.dense-5 .col-processes { gap: 46px; padding: 10px 0; }
     .stage.dense-6 .col-processes { gap: 48px; padding: 10px 0; }
+    .stage.dense-7 .col-processes { gap: 50px; padding: 24px 0; }
 
     .process {
       width: 148px;
@@ -177,6 +183,11 @@
       height: 120px;
       padding: 29px 6px 6px;
     }
+    .stage.dense-7 .process {
+      width: 118px;
+      height: 118px;
+      padding: 28px 6px 6px;
+    }
 
     .process::before {
       content: "";
@@ -188,6 +199,7 @@
     }
     .stage.dense-5 .process::before { top: 29px; }
     .stage.dense-6 .process::before { top: 26px; }
+    .stage.dense-7 .process::before { top: 25px; }
 
     .process .p-num {
       position: absolute;
@@ -199,7 +211,8 @@
       font-weight: 800;
       color: #1e3a8a;
     }
-    .stage.dense-6 .process .p-num { top: 5px; }
+    .stage.dense-6 .process .p-num,
+    .stage.dense-7 .process .p-num { top: 5px; }
 
     .process .p-name {
       font-size: 13px;
@@ -208,6 +221,7 @@
       color: #0f172a;
     }
     .stage.dense-6 .process .p-name { font-size: 12px; }
+    .stage.dense-7 .process .p-name { font-size: 11.5px; }
 
     /* Right Shared Data Stores Column */
     .col-stores {
@@ -233,6 +247,7 @@
     }
     .stage.dense-5 .store { min-height: 58px; }
     .stage.dense-6 .store { min-height: 112px; }
+    .stage.dense-7 .store { min-height: 150px; }
 
     .store .s-id {
       border-right: 1.7px solid #334155;
@@ -414,7 +429,7 @@
     <div class="title-box">
       <h1>EDUSYS – LEVEL 2 DATA FLOW DIAGRAM (PROCESS 4.0: COMMUNICATION &amp; SUPPORT)</h1>
     </div>
-    <div class="stage dense-6" id="stage-4">
+    <div class="stage dense-7" id="stage-4">
       <svg class="wires" id="wires-4"></svg>
       <div class="labels-layer" id="labels-4"></div>
       <div class="col-entities">
@@ -426,13 +441,14 @@
       <div class="col-processes">
         <div class="process" id="P4_1"><div class="p-num">4.1</div><div class="p-name">Message</div></div>
         <div class="process" id="P4_2"><div class="p-num">4.2</div><div class="p-name">Notice</div></div>
-        <div class="process" id="P4_3"><div class="p-num">4.3</div><div class="p-name">Community</div></div>
-        <div class="process" id="P4_4"><div class="p-num">4.4</div><div class="p-name">Complaint</div></div>
-        <div class="process" id="P4_5"><div class="p-num">4.5</div><div class="p-name">Feedback</div></div>
-        <div class="process" id="P4_6"><div class="p-num">4.6</div><div class="p-name">Helpdesk</div></div>
+        <div class="process" id="P4_3"><div class="p-num">4.3</div><div class="p-name">Community<br>Forum</div></div>
+        <div class="process" id="P4_4"><div class="p-num">4.4</div><div class="p-name">Doubts</div></div>
+        <div class="process" id="P4_5"><div class="p-num">4.5</div><div class="p-name">Complaint</div></div>
+        <div class="process" id="P4_6"><div class="p-num">4.6</div><div class="p-name">Feedback</div></div>
+        <div class="process" id="P4_7"><div class="p-num">4.7</div><div class="p-name">Helpdesk</div></div>
       </div>
       <div class="col-stores">
-        <div class="store" id="P4_D12"><div class="s-id">D12</div><div class="s-name">communications<small>Chats, Notices, Forum &amp; Alerts</small></div></div>
+        <div class="store" id="P4_D12"><div class="s-id">D12</div><div class="s-name">communications<small>Chats, Notices, Forum &amp; Doubts</small></div></div>
         <div class="store" id="P4_D13"><div class="s-id">D13</div><div class="s-name">support_tickets<small>Complaints, Feedback &amp; Tickets</small></div></div>
       </div>
     </div>
@@ -483,15 +499,15 @@
       <div class="col-processes">
         <div class="process" id="P6_1"><div class="p-num">6.1</div><div class="p-name">Role-Aware EduBot</div></div>
         <div class="process" id="P6_2"><div class="p-num">6.2</div><div class="p-name">In-Browser OCR</div></div>
-        <div class="process" id="P6_3"><div class="p-num">6.3</div><div class="p-name">XGBoost Prediction</div></div>
+        <div class="process" id="P6_3"><div class="p-num">6.3</div><div class="p-name">ML Model</div></div>
       </div>
       <div class="col-stores">
         <div class="store" id="P6_D15"><div class="s-id">D15</div><div class="s-name">app_settings<small>LLM Provider, Keys &amp; Prompts</small></div></div>
-        <div class="store" id="P6_D12"><div class="s-id">D12</div><div class="s-name">communications<small>EduBot AI Chat Telemetry</small></div></div>
-        <div class="store" id="P6_D9"><div class="s-id">D9</div><div class="s-name">submissions<small>OCR Text &amp; Rubric Score</small></div></div>
-        <div class="store" id="P6_D7"><div class="s-id">D7</div><div class="s-name">attendance<small>Attendance &amp; Attention Input</small></div></div>
-        <div class="store" id="P6_D11"><div class="s-id">D11</div><div class="s-name">assessment_results<small>Exam &amp; Aptitude Features</small></div></div>
-        <div class="store" id="P6_D1"><div class="s-id">D1</div><div class="s-name">users<small>KYC OCR &amp; Risk Prediction</small></div></div>
+        <div class="store" id="P6_D12"><div class="s-id">D12</div><div class="s-name">communications<small>EduBot Usage Metadata Logs</small></div></div>
+        <div class="store" id="P6_D9"><div class="s-id">D9</div><div class="s-name">submissions<small>Submissions, Marks &amp; Feedback</small></div></div>
+        <div class="store" id="P6_D7"><div class="s-id">D7</div><div class="s-name">attendance<small>Attendance &amp; Attention %</small></div></div>
+        <div class="store" id="P6_D11"><div class="s-id">D11</div><div class="s-name">assessment_results<small>Exam Score % (Excl. Aptitude)</small></div></div>
+        <div class="store" id="P6_D1"><div class="s-id">D1</div><div class="s-name">users<small>KYC OCR &amp; ML Prediction JSON</small></div></div>
       </div>
     </div>
   </div>
@@ -504,13 +520,13 @@
         procs: ['P1_1', 'P1_2', 'P1_3', 'P1_4'],
         stores: ['P1_D1', 'P1_D2'],
         leftEdges: [
-          { ent: 'P1_S',  proc: 'P1_1', dir: 'in',  label: 'student details' },
+          { ent: 'P1_S',  proc: 'P1_1', dir: 'in',  label: 'student credentials' },
           { ent: 'P1_S',  proc: 'P1_1', dir: 'out', label: 'Student login status' },
-          { ent: 'P1_T',  proc: 'P1_1', dir: 'in',  label: 'Teacher details' },
+          { ent: 'P1_T',  proc: 'P1_1', dir: 'in',  label: 'Teacher credentials' },
           { ent: 'P1_T',  proc: 'P1_1', dir: 'out', label: 'Teacher login status' },
-          { ent: 'P1_A',  proc: 'P1_1', dir: 'in',  label: 'Admin details' },
+          { ent: 'P1_A',  proc: 'P1_1', dir: 'in',  label: 'Admin credentials' },
           { ent: 'P1_A',  proc: 'P1_1', dir: 'out', label: 'Admin login status' },
-          { ent: 'P1_Pa', proc: 'P1_1', dir: 'in',  label: 'Parent details' },
+          { ent: 'P1_Pa', proc: 'P1_1', dir: 'in',  label: 'Parent credentials' },
           { ent: 'P1_Pa', proc: 'P1_1', dir: 'out', label: 'parent login status' },
 
           { ent: 'P1_S',  proc: 'P1_2', dir: 'in',  label: 'student details' },
@@ -523,7 +539,7 @@
           { ent: 'P1_S',  proc: 'P1_3', dir: 'in',  label: 'Link Consent Flag' },
           { ent: 'P1_S',  proc: 'P1_3', dir: 'out', label: 'Linked Parent Name & ID' },
           { ent: 'P1_A',  proc: 'P1_3', dir: 'out', label: 'Parent & Child ID List' },
-          { ent: 'P1_Pa', proc: 'P1_3', dir: 'in',  label: 'Child Roll No & Parent ID' },
+          { ent: 'P1_Pa', proc: 'P1_3', dir: 'in',  label: 'Child email & Parent ID' },
           { ent: 'P1_Pa', proc: 'P1_3', dir: 'out', label: 'Linked Child Name & ID' },
 
           { ent: 'P1_T',  proc: 'P1_4', dir: 'in',  label: 'Aadhaar & PAN Files' },
@@ -546,7 +562,7 @@
         p2p: [
           { from: 'P1_2', to: 'P1_1', label: 'New Email & Password' },
           { from: 'P1_2', to: 'P1_3', label: 'Parent ID & Email' },
-          { from: 'P1_1', to: 'P1_4', railSide: 'L', offset: 22, gapAfter: 'P1_3', label: 'Teacher ID & Session' }
+          { from: 'P1_1', to: 'P1_4', railSide: 'L', offset: 22, gapAfter: 'P1_3', label: 'Teacher ID' }
         ]
       },
       {
@@ -567,7 +583,7 @@
           { ent: 'P2_T',  proc: 'P2_2', dir: 'in',  label: 'Student Enrollment Status' },
           { ent: 'P2_T',  proc: 'P2_2', dir: 'out', label: 'Pending Join List' },
           { ent: 'P2_A',  proc: 'P2_2', dir: 'in',  label: 'Admission Status' },
-          { ent: 'P2_A',  proc: 'P2_2', dir: 'out', label: 'Enrolled Student Roster' },
+          { ent: 'P2_A',  proc: 'P2_2', dir: 'out', label: 'Enrolled Student List' },
           { ent: 'P2_Pa', proc: 'P2_2', dir: 'out', label: 'Child Batch List' },
 
           { ent: 'P2_S',  proc: 'P2_3', dir: 'out', label: 'Attendance Dates & %' },
@@ -577,13 +593,14 @@
 
           { ent: 'P2_S',  proc: 'P2_4', dir: 'in',  label: 'Homework File' },
           { ent: 'P2_S',  proc: 'P2_4', dir: 'out', label: 'Study PDFs & Marks' },
-          { ent: 'P2_T',  proc: 'P2_4', dir: 'in',  label: 'Task PDFs & OCR Marks' },
+          { ent: 'P2_T',  proc: 'P2_4', dir: 'in',  label: 'Assignment PDFs & Marks' },
           { ent: 'P2_T',  proc: 'P2_4', dir: 'out', label: 'Student Submission Files' },
           { ent: 'P2_Pa', proc: 'P2_4', dir: 'out', label: 'Child Task Marks' },
 
+          { ent: 'P2_S',  proc: 'P2_5', dir: 'out', label: 'Exam & Aptitude Questions' },
           { ent: 'P2_S',  proc: 'P2_5', dir: 'in',  label: 'Exam & Aptitude Answers' },
           { ent: 'P2_S',  proc: 'P2_5', dir: 'out', label: 'Scores & Grades' },
-          { ent: 'P2_T',  proc: 'P2_5', dir: 'in',  label: 'MCQ Bank & Marks' },
+          { ent: 'P2_T',  proc: 'P2_5', dir: 'in',  label: 'Question Bank & Marks' },
           { ent: 'P2_T',  proc: 'P2_5', dir: 'out', label: 'Student Exam Answers' },
           { ent: 'P2_A',  proc: 'P2_5', dir: 'out', label: 'Aptitude Score Report' },
           { ent: 'P2_Pa', proc: 'P2_5', dir: 'out', label: 'Child Score Card' }
@@ -597,7 +614,7 @@
           { proc: 'P2_3', store: 'P2_D7',  dir: 'in',  label: 'Date & Attendance Flags' },
           { proc: 'P2_3', store: 'P2_D7',  dir: 'out', label: 'Attendance History Rows' },
           { proc: 'P2_4', store: 'P2_D8',  dir: 'in',  label: 'Study PDFs & Task Text' },
-          { proc: 'P2_4', store: 'P2_D8',  dir: 'out', label: 'Resource Files & Prompts' },
+          { proc: 'P2_4', store: 'P2_D8',  dir: 'out', label: 'Resource Files & Details' },
           { proc: 'P2_4', store: 'P2_D9',  dir: 'in',  label: 'Submission Files & Marks' },
           { proc: 'P2_4', store: 'P2_D9',  dir: 'out', label: 'Pending Submission Rows' },
           { proc: 'P2_5', store: 'P2_D10', dir: 'in',  label: 'MCQ & Aptitude Items' },
@@ -630,7 +647,7 @@
 
           { ent: 'P3_S',  proc: 'P3_3', dir: 'in',  label: 'Webcam Gaze & Pose' },
           { ent: 'P3_T',  proc: 'P3_3', dir: 'out', label: 'Student Focus Scores' },
-          { ent: 'P3_A',  proc: 'P3_3', dir: 'out', label: 'Session Attendance Rows' },
+          { ent: 'P3_A',  proc: 'P3_3', dir: 'out', label: 'Session Attendance details' },
 
           { ent: 'P3_S',  proc: 'P3_4', dir: 'in',  label: '1:1 Slot & Topic' },
           { ent: 'P3_S',  proc: 'P3_4', dir: 'out', label: '1:1 Room URL & Video' },
@@ -663,7 +680,7 @@
       {
         suffix: '4',
         entities: ['P4_S', 'P4_T', 'P4_A', 'P4_Pa'],
-        procs: ['P4_1', 'P4_2', 'P4_3', 'P4_4', 'P4_5', 'P4_6'],
+        procs: ['P4_1', 'P4_2', 'P4_3', 'P4_4', 'P4_5', 'P4_6', 'P4_7'],
         stores: ['P4_D12', 'P4_D13'],
         leftEdges: [
           { ent: 'P4_S',  proc: 'P4_1', dir: 'in',  label: '1:1 Message Text' },
@@ -680,56 +697,55 @@
           { ent: 'P4_A',  proc: 'P4_2', dir: 'in',  label: 'Role Notice Text' },
           { ent: 'P4_Pa', proc: 'P4_2', dir: 'out', label: 'Child Notice Text' },
 
-          { ent: 'P4_S',  proc: 'P4_3', dir: 'in',  label: 'Doubt / Forum Post' },
-          { ent: 'P4_S',  proc: 'P4_3', dir: 'out', label: 'Solutions & Forum Posts' },
-          { ent: 'P4_T',  proc: 'P4_3', dir: 'in',  label: 'Doubt Answer Text' },
-          { ent: 'P4_T',  proc: 'P4_3', dir: 'out', label: 'Batch Doubt List' },
+          { ent: 'P4_S',  proc: 'P4_3', dir: 'in',  label: 'Forum Post & Reply' },
+          { ent: 'P4_S',  proc: 'P4_3', dir: 'out', label: 'Forum Threads & Replies' },
 
-          { ent: 'P4_S',  proc: 'P4_4', dir: 'in',  label: 'Complaint Text' },
-          { ent: 'P4_S',  proc: 'P4_4', dir: 'out', label: 'Complaint Status & Reply' },
-          { ent: 'P4_T',  proc: 'P4_4', dir: 'in',  label: 'Issue Description Text' },
-          { ent: 'P4_T',  proc: 'P4_4', dir: 'out', label: 'Issue Reply & Status' },
-          { ent: 'P4_A',  proc: 'P4_4', dir: 'in',  label: 'Complaint Reply Text' },
-          { ent: 'P4_A',  proc: 'P4_4', dir: 'out', label: 'Pending Complaint List' },
-          { ent: 'P4_Pa', proc: 'P4_4', dir: 'in',  label: 'Parent Complaint Text' },
-          { ent: 'P4_Pa', proc: 'P4_4', dir: 'out', label: 'Admin Reply Text' },
+          { ent: 'P4_S',  proc: 'P4_4', dir: 'in',  label: 'Doubt Title & Question' },
+          { ent: 'P4_S',  proc: 'P4_4', dir: 'out', label: 'Doubt Status & Answer' },
+          { ent: 'P4_T',  proc: 'P4_4', dir: 'in',  label: 'Doubt Answer & Status' },
+          { ent: 'P4_T',  proc: 'P4_4', dir: 'out', label: 'Batch Doubt List' },
 
-          { ent: 'P4_S',  proc: 'P4_5', dir: 'in',  label: 'Rating & Review Text' },
-          { ent: 'P4_T',  proc: 'P4_5', dir: 'out', label: 'Feedback Scores & Text' },
-          { ent: 'P4_A',  proc: 'P4_5', dir: 'out', label: 'All Feedback Rows' },
-          { ent: 'P4_Pa', proc: 'P4_5', dir: 'in',  label: 'Parent Rating & Review' },
+          { ent: 'P4_S',  proc: 'P4_5', dir: 'in',  label: 'Complaint Text' },
+          { ent: 'P4_S',  proc: 'P4_5', dir: 'out', label: 'Complaint Status & Reply' },
+          { ent: 'P4_T',  proc: 'P4_5', dir: 'in',  label: 'Issue Description Text' },
+          { ent: 'P4_T',  proc: 'P4_5', dir: 'out', label: 'Issue Reply & Status' },
+          { ent: 'P4_A',  proc: 'P4_5', dir: 'in',  label: 'Complaint Reply Text' },
+          { ent: 'P4_A',  proc: 'P4_5', dir: 'out', label: 'Pending Complaint List' },
+          { ent: 'P4_Pa', proc: 'P4_5', dir: 'in',  label: 'Parent Complaint Text' },
+          { ent: 'P4_Pa', proc: 'P4_5', dir: 'out', label: 'Admin Reply Text' },
 
-          { ent: 'P4_S',  proc: 'P4_6', dir: 'in',  label: 'Ticket Subject & Text' },
-          { ent: 'P4_S',  proc: 'P4_6', dir: 'out', label: 'Ticket Reply & Status' },
-          { ent: 'P4_T',  proc: 'P4_6', dir: 'in',  label: 'Helpdesk Ticket Text' },
-          { ent: 'P4_T',  proc: 'P4_6', dir: 'out', label: 'Ticket Reply & Status' },
-          { ent: 'P4_A',  proc: 'P4_6', dir: 'in',  label: 'Ticket Solution Text' },
-          { ent: 'P4_A',  proc: 'P4_6', dir: 'out', label: 'Open Ticket List' },
-          { ent: 'P4_Pa', proc: 'P4_6', dir: 'out', label: 'Ticket Status Text' }
+          { ent: 'P4_S',  proc: 'P4_6', dir: 'in',  label: 'Rating & Review Text' },
+          { ent: 'P4_T',  proc: 'P4_6', dir: 'out', label: 'Feedback Scores & Text' },
+          { ent: 'P4_A',  proc: 'P4_6', dir: 'out', label: 'All Feedback Rows' },
+          { ent: 'P4_Pa', proc: 'P4_6', dir: 'in',  label: 'Parent Rating & Review' },
+
+          { ent: 'P4_S',  proc: 'P4_7', dir: 'in',  label: 'Ticket Subject & Text' },
+          { ent: 'P4_S',  proc: 'P4_7', dir: 'out', label: 'Ticket Reply & Status' },
+          { ent: 'P4_T',  proc: 'P4_7', dir: 'in',  label: 'Helpdesk Ticket Text' },
+          { ent: 'P4_T',  proc: 'P4_7', dir: 'out', label: 'Ticket Reply & Status' },
+          { ent: 'P4_A',  proc: 'P4_7', dir: 'in',  label: 'Ticket Solution Text' },
+          { ent: 'P4_A',  proc: 'P4_7', dir: 'out', label: 'Open Ticket List' },
+          { ent: 'P4_Pa', proc: 'P4_7', dir: 'out', label: 'Ticket Status Text' }
         ],
         rightEdges: [
           { proc: 'P4_1', store: 'P4_D12', dir: 'in',  label: 'Message Text & Read Flag' },
           { proc: 'P4_1', store: 'P4_D12', dir: 'out', label: 'Message History Rows' },
           { proc: 'P4_2', store: 'P4_D12', dir: 'in',  label: 'Notice Text & Audience' },
           { proc: 'P4_2', store: 'P4_D12', dir: 'out', label: 'Active Notice Rows' },
-          { proc: 'P4_3', store: 'P4_D12', dir: 'in',  label: 'Doubt & Reply Rows' },
+          { proc: 'P4_3', store: 'P4_D12', dir: 'in',  label: 'Forum Post Rows' },
           { proc: 'P4_3', store: 'P4_D12', dir: 'out', label: 'Forum Thread Rows' },
-          { proc: 'P4_4', store: 'P4_D12', dir: 'in',  label: 'Complaint Notice Text' },
-          { proc: 'P4_4', store: 'P4_D13', dir: 'in',  label: 'Complaint & Reply Rows' },
-          { proc: 'P4_4', store: 'P4_D13', dir: 'out', label: 'Open Complaint Rows' },
-          { proc: 'P4_5', store: 'P4_D13', dir: 'in',  label: 'Rating & Review Rows' },
-          { proc: 'P4_5', store: 'P4_D13', dir: 'out', label: 'Feedback Summary Rows' },
-          { proc: 'P4_6', store: 'P4_D12', dir: 'in',  label: 'Ticket Notice Text' },
-          { proc: 'P4_6', store: 'P4_D13', dir: 'in',  label: 'Ticket Reply & Status' },
-          { proc: 'P4_6', store: 'P4_D13', dir: 'out', label: 'Open Ticket Rows' }
+          { proc: 'P4_4', store: 'P4_D12', dir: 'in',  label: 'Doubt & Answer Rows' },
+          { proc: 'P4_4', store: 'P4_D12', dir: 'out', label: 'Student Doubt Rows' },
+          { proc: 'P4_5', store: 'P4_D12', dir: 'in',  label: 'Complaint Notice Text' },
+          { proc: 'P4_5', store: 'P4_D13', dir: 'in',  label: 'Complaint & Reply Rows' },
+          { proc: 'P4_5', store: 'P4_D13', dir: 'out', label: 'Open Complaint Rows' },
+          { proc: 'P4_6', store: 'P4_D13', dir: 'in',  label: 'Rating & Review Rows' },
+          { proc: 'P4_6', store: 'P4_D13', dir: 'out', label: 'Feedback Summary Rows' },
+          { proc: 'P4_7', store: 'P4_D12', dir: 'in',  label: 'Ticket Notice Text' },
+          { proc: 'P4_7', store: 'P4_D13', dir: 'in',  label: 'Ticket Reply & Status' },
+          { proc: 'P4_7', store: 'P4_D13', dir: 'out', label: 'Open Ticket Rows' }
         ],
-        p2p: [
-          { from: 'P4_1', to: 'P4_2', laneX: -14, labelAlign: 'end',   label: 'Unread Message Count' },
-          { from: 'P4_2', to: 'P4_1', laneX: 14,  labelAlign: 'start', label: 'Read Notice IDs' },
-          { from: 'P4_3', to: 'P4_4', label: 'Unresolved Doubt ID' },
-          { from: 'P4_4', to: 'P4_6', railSide: 'L', offset: 22, gapAfter: 'P4_5', labelAlign: 'end',   label: 'Complaint ID & Details' },
-          { from: 'P4_6', to: 'P4_4', railSide: 'R', offset: 22, gapAfter: 'P4_5', labelAlign: 'start', label: 'Ticket ID & Status' }
-        ]
+        p2p: []
       },
       {
         suffix: '5',
@@ -789,14 +805,14 @@
           { ent: 'P6_T',  proc: 'P6_1', dir: 'in',  label: 'Teacher Prompt Text' },
           { ent: 'P6_T',  proc: 'P6_1', dir: 'out', label: 'AI Answer Text' },
           { ent: 'P6_A',  proc: 'P6_1', dir: 'in',  label: 'LLM Keys & System Prompt' },
-          { ent: 'P6_A',  proc: 'P6_1', dir: 'out', label: 'AI Chat Log Rows' },
+          { ent: 'P6_A',  proc: 'P6_1', dir: 'out', label: 'AI Usage Metadata' },
           { ent: 'P6_Pa', proc: 'P6_1', dir: 'in',  label: 'Parent Question Text' },
           { ent: 'P6_Pa', proc: 'P6_1', dir: 'out', label: 'AI Answer Text' },
 
-          { ent: 'P6_T',  proc: 'P6_2', dir: 'in',  label: 'Homework & KYC Images' },
-          { ent: 'P6_T',  proc: 'P6_2', dir: 'out', label: 'OCR Text & Rubric Score' },
-          { ent: 'P6_A',  proc: 'P6_2', dir: 'in',  label: 'KYC Document Images' },
-          { ent: 'P6_A',  proc: 'P6_2', dir: 'out', label: 'OCR Match % Score' },
+          { ent: 'P6_T',  proc: 'P6_2', dir: 'in',  label: 'Submission & KYC Images' },
+          { ent: 'P6_T',  proc: 'P6_2', dir: 'out', label: 'OCR Text & AI Feedback' },
+          { ent: 'P6_A',  proc: 'P6_2', dir: 'in',  label: 'Teacher ID & Doc Scope' },
+          { ent: 'P6_A',  proc: 'P6_2', dir: 'out', label: 'OCR Match % & Issues' },
 
           { ent: 'P6_S',  proc: 'P6_3', dir: 'out', label: 'Predicted Score & Risk' },
           { ent: 'P6_T',  proc: 'P6_3', dir: 'out', label: 'Batch Risk Scores' },
@@ -804,20 +820,21 @@
           { ent: 'P6_Pa', proc: 'P6_3', dir: 'out', label: 'Child Score Forecast' }
         ],
         rightEdges: [
-          { proc: 'P6_1', store: 'P6_D15', dir: 'in',  label: 'LLM Keys & Prompt Text' },
-          { proc: 'P6_1', store: 'P6_D15', dir: 'out', label: 'Active LLM Key & Prompt' },
-          { proc: 'P6_1', store: 'P6_D12', dir: 'in',  label: 'AI Chat Log Row' },
-          { proc: 'P6_2', store: 'P6_D9',  dir: 'in',  label: 'OCR Text & Rubric Score' },
-          { proc: 'P6_2', store: 'P6_D9',  dir: 'out', label: 'Submission Image Paths' },
-          { proc: 'P6_2', store: 'P6_D1',  dir: 'in',  label: 'OCR Match % & KYC Flag' },
-          { proc: 'P6_2', store: 'P6_D1',  dir: 'out', label: 'KYC Image Paths' },
-          { proc: 'P6_3', store: 'P6_D7',  dir: 'out', label: 'Attendance & Focus %' },
-          { proc: 'P6_3', store: 'P6_D11', dir: 'out', label: 'Exam & Aptitude Scores' },
+          { proc: 'P6_1', store: 'P6_D15', dir: 'in',  label: 'LLM Keys & System Prompt' },
+          { proc: 'P6_1', store: 'P6_D15', dir: 'out', label: 'Active LLM Key & System Prompt' },
+          { proc: 'P6_1', store: 'P6_D12', dir: 'in',  label: 'Usage Metadata Row' },
+          { proc: 'P6_1', store: 'P6_D12', dir: 'out', label: 'Usage Metadata Rows' },
+          { proc: 'P6_2', store: 'P6_D9',  dir: 'in',  label: 'Marks & Feedback' },
+          { proc: 'P6_2', store: 'P6_D9',  dir: 'out', label: 'Submission File Paths' },
+          { proc: 'P6_2', store: 'P6_D1',  dir: 'in',  label: 'OCR Analysis JSON' },
+          { proc: 'P6_2', store: 'P6_D1',  dir: 'out', label: 'KYC File Paths & Profile' },
+          { proc: 'P6_3', store: 'P6_D9',  dir: 'out', label: 'Assignment Marks' },
+          { proc: 'P6_3', store: 'P6_D7',  dir: 'out', label: 'Attendance & Attention %' },
+          { proc: 'P6_3', store: 'P6_D11', dir: 'out', label: 'Exam Score %' },
           { proc: 'P6_3', store: 'P6_D1',  dir: 'in',  label: 'Predicted Score & Risk' }
         ],
         p2p: [
-          { from: 'P6_1', to: 'P6_2', label: 'LLM Rubric Prompt' },
-          { from: 'P6_2', to: 'P6_3', label: 'OCR Rubric Score' }
+          { from: 'P6_1', to: 'P6_2', label: 'AI OCR Analysis Reply' }
         ]
       }
     ];
@@ -1088,23 +1105,32 @@
           return (a.dir === 'in' ? 0 : 1) - (b.dir === 'in' ? 0 : 1);
         });
         const sb = boxes[stId];
-        const span = Math.min(sb.height - 14, Math.max(14, (list.length - 1) * 14));
+        const span = Math.min(sb.height - 14, Math.max(16, (list.length - 1) * 16));
         const offs = spreadOffsets(list.length, span);
         list.forEach((e, i) => { e._yStore = sb.cy + offs[i]; });
       });
 
       const rZoneStart = procBox0.right + 236;
-      const rZoneEnd = storeBox0.left - 18;
-      const rOrdered = [...cfg.rightEdges].sort((a, b) => {
+      const rZoneEnd = storeBox0.left - 22;
+      // Planar (zero-crossing) bus ordering within each store:
+      // - Going DOWN (yL < y2): lower wire (larger yL) turns first (smaller bx)
+      // - Going UP   (yL > y2): upper wire (smaller yL) turns first (smaller bx)
+      // Skip strictly horizontal wires so angled wires get extra spacing.
+      const rAngled = cfg.rightEdges.filter(e => Math.abs(e._yLabelR - e._yStore) >= 1.5);
+      const rOrdered = [...rAngled].sort((a, b) => {
         const sa = storeOrder[a.store], sb = storeOrder[b.store];
         if (sa !== sb) return sa - sb;
-        const dp = procOrder[a.proc] - procOrder[b.proc];
-        if (dp !== 0) return dp;
-        return (a.dir === 'in' ? 0 : 1) - (b.dir === 'in' ? 0 : 1);
+        const aDown = a._yStore > a._yLabelR;
+        const bDown = b._yStore > b._yLabelR;
+        if (aDown !== bDown) return aDown ? -1 : 1;
+        // Same store & same vertical direction -> exact non-crossing order
+        return aDown
+          ? (b._yLabelR - a._yLabelR)
+          : (a._yLabelR - b._yLabelR);
       });
       const rBusStep = (rZoneEnd - rZoneStart) / Math.max(1, rOrdered.length - 1);
       rOrdered.forEach((e, i) => {
-        e._busXR = rZoneStart + i * rBusStep;
+        e._busXR = rOrdered.length === 1 ? (rZoneStart + rZoneEnd) / 2 : rZoneStart + i * rBusStep;
       });
 
       const rLabelCenter = (procBox0.right + 30 + rZoneStart) / 2;

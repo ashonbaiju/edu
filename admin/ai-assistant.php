@@ -89,7 +89,7 @@ $searchQuery = trim($_GET['q'] ?? '');
 $todayYmd    = date('Y-m-d');
 $logsList    = [];
 
-$allAiRes = $conn->query("SELECT * FROM communications WHERE channel_type='ai_log' ORDER BY id DESC LIMIT 1000");
+$allAiRes = $conn->query("SELECT id, sub_type, title, status, meta_json, created_at FROM communications WHERE channel_type='ai_log' ORDER BY id DESC LIMIT 1000");
 if ($allAiRes) {
     while ($row = $allAiRes->fetch_assoc()) {
         $meta = json_decode((string)($row['meta_json'] ?? ''), true) ?: [];
@@ -99,8 +99,6 @@ if ($allAiRes) {
         $mod   = (string)($meta['model'] ?? $row['title'] ?? '');
         $lat   = (int)($meta['latency_ms'] ?? 0);
         $errM  = (string)($meta['error_message'] ?? '');
-        $uMsg  = (string)($row['body'] ?? '');
-        $bResp = (string)($row['reply_text'] ?? '');
         $st    = (string)($row['status'] ?? 'success');
 
         $totalQueries++;
@@ -111,7 +109,7 @@ if ($allAiRes) {
 
         if ($filterRole !== '' && $uRole !== strtolower($filterRole)) continue;
         if ($searchQuery !== '') {
-            $hay = $uMsg . ' ' . $bResp . ' ' . $uName;
+            $hay = $uName . ' ' . $prov . ' ' . $mod;
             if (stripos($hay, $searchQuery) === false) continue;
         }
         if (count($logsList) < 60) {
@@ -119,8 +117,6 @@ if ($allAiRes) {
                 'created_at'    => $row['created_at'],
                 'user_name'     => $uName,
                 'user_role'     => $uRole,
-                'user_message'  => $uMsg,
-                'bot_response'  => $bResp,
                 'provider'      => $prov,
                 'model'         => $mod,
                 'latency_ms'    => $lat,
@@ -233,7 +229,7 @@ $successRate = $totalQueries > 0 ? round(($successCount / $totalQueries) * 100, 
             
             <!-- Filters -->
             <form method="GET" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-                <input type="text" name="q" value="<?= htmlspecialchars($searchQuery) ?>" placeholder="Search questions..." class="form-control" style="width:200px; padding:6px 12px; font-size:0.85rem;">
+                <input type="text" name="q" value="<?= htmlspecialchars($searchQuery) ?>" placeholder="Search user or model..." class="form-control" style="width:200px; padding:6px 12px; font-size:0.85rem;">
                 <select name="role" class="form-control" style="width:130px; padding:6px 10px; font-size:0.85rem;" onchange="this.form.submit()">
                     <option value="">All Roles</option>
                     <option value="student" <?= $filterRole === 'student' ? 'selected' : '' ?>>Students</option>
@@ -260,8 +256,6 @@ $successRate = $totalQueries > 0 ? round(($successCount / $totalQueries) * 100, 
                         <th>Time</th>
                         <th>User</th>
                         <th>Role</th>
-                        <th>Question / Prompt</th>
-                        <th>AI Response Preview</th>
                         <th>Provider / Model</th>
                         <th>Latency</th>
                         <th>Status</th>
@@ -288,12 +282,6 @@ $successRate = $totalQueries > 0 ? round(($successCount / $totalQueries) * 100, 
                                         <?= htmlspecialchars($log['user_role']) ?>
                                     </span>
                                 </td>
-                                <td style="max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="<?= htmlspecialchars($log['user_message']) ?>">
-                                    <strong><?= htmlspecialchars(mb_substr($log['user_message'], 0, 70)) ?><?= mb_strlen($log['user_message']) > 70 ? '...' : '' ?></strong>
-                                </td>
-                                <td style="max-width:280px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-secondary);" title="<?= htmlspecialchars($log['bot_response']) ?>">
-                                    <?= htmlspecialchars(mb_substr(strip_tags($log['bot_response']), 0, 80)) ?><?= mb_strlen($log['bot_response']) > 80 ? '...' : '' ?>
-                                </td>
                                 <td>
                                     <span class="badge badge-info" style="font-size:0.72rem; text-transform:uppercase;">
                                         <?= htmlspecialchars($log['provider']) ?>
@@ -316,9 +304,9 @@ $successRate = $totalQueries > 0 ? round(($successCount / $totalQueries) * 100, 
                         <?php endforeach; ?>
                     <?php else: ?>
                         <tr>
-                            <td colspan="8" style="text-align:center; padding:40px; color:var(--text-muted);">
+                            <td colspan="6" style="text-align:center; padding:40px; color:var(--text-muted);">
                                 <i class="fa-solid fa-inbox" style="font-size:2rem; margin-bottom:10px; display:block;"></i>
-                                No AI queries recorded yet. Questions asked through the EduBot chat widget will appear here live!
+                                No AI usage logs recorded yet. Metadata from EduBot queries will appear here live.
                             </td>
                         </tr>
                     <?php endif; ?>

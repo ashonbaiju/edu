@@ -109,8 +109,6 @@ function logAiChat($conn, $data) {
         $userId   = !empty($data['user_id']) ? (int)$data['user_id'] : null;
         $role     = (string)($data['user_role'] ?? 'guest');
         $name     = (string)($data['user_name'] ?? 'Guest');
-        $msg      = (string)($data['user_message'] ?? '');
-        $resp     = (string)($data['bot_response'] ?? '');
         $provider = (string)($data['provider'] ?? 'groq');
         $model    = (string)($data['model'] ?? '');
         $status   = ($data['status'] ?? 'success') === 'error' ? 'error' : 'success';
@@ -125,9 +123,10 @@ function logAiChat($conn, $data) {
             'ip_address'    => $_SERVER['REMOTE_ADDR'] ?? '',
         ]);
 
-        $stmt = $conn->prepare("INSERT INTO communications (channel_type, sub_type, sender_id, title, body, reply_text, status, meta_json) VALUES ('ai_log', ?, ?, ?, ?, ?, ?, ?)");
+        // Privacy: log metadata only (do not store user prompts or AI responses)
+        $stmt = $conn->prepare("INSERT INTO communications (channel_type, sub_type, sender_id, title, body, reply_text, status, meta_json) VALUES ('ai_log', ?, ?, ?, NULL, NULL, ?, ?)");
         if (!$stmt) return false;
-        $stmt->bind_param('sisssss', $provider, $userId, $model, $msg, $resp, $status, $meta);
+        $stmt->bind_param('sisss', $provider, $userId, $model, $status, $meta);
         $ok = $stmt->execute();
         $stmt->close();
         return $ok;
